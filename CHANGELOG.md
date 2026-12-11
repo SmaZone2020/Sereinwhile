@@ -2,7 +2,7 @@
 ## Unreleased
 - Documented client-initiated Service connections and target-owned AI sessions and local permissions for remote application control (SW-0027).
 
-Software implementation has not begun in this archive. No release tag created.
+- Verified the Docker-hosted .NET and React build, the local AI abstraction, and the Windows and Android MAUI template builds with reproducible Phase 0 fixtures (SW-0001).
 
 ## 0.3.0-design — 2026-12-11
 - Accepted engineering governance, English source/prompt requirements, task IDs, Git/release rules and Apache-2.0 target.

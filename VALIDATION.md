@@ -1,4 +1,7 @@
 # Archive validation
+
+The following checks describe the original design archive. Subsequent engineering results are recorded in the [SW-0001 technology verification](tests/spikes/SW-0001/README.md).
+
 - Markdown relative links: passed.
 - JSON/YAML parsing: passed.
 - English runtime prompt language and SHA-256 checks: passed (13 modules).

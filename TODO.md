@@ -1,15 +1,15 @@
 # TODO — Sereinwhile
-All implementation tasks are Open, not claimed completed. Status: Open / In Progress / Blocked / Review / Done. IDs never reused; update dependencies, acceptance evidence, review status and commit hash only after actual checks. Unplanned discoveries go to Backlog, not the current scope. Document package creation is not a software milestone.
+Task status is tracked below. Status: Open / In Progress / Blocked / Review / Done. IDs never reused; update dependencies, acceptance evidence, review status and commit hash only after actual checks. Unplanned discoveries go to Backlog, not the current scope. Document package creation is not a software milestone.
 
 ## SW-0001 — Verify technology versions
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Done
 - Dependencies: None
-- [ ] Implementation
-- [ ] Acceptance: Record .NET/MAUI/React/provider versions, licenses and platform build evidence.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Record .NET/MAUI/React/provider versions, licenses and platform build evidence.
+- Evidence: [Versions, licenses, reproduction commands and results](tests/spikes/SW-0001/README.md). Docker and browser smoke checks passed. Both target MAUI template builds passed.
+- Commit: `git log --diff-filter=A --format=%h -- tests/spikes/SW-0001/Dockerfile`
 
 ## SW-0002 — Establish repository quality gates
 - Milestone: Phase 0
