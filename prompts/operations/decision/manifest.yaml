@@ -1,0 +1,18 @@
+id: operations.decision
+version: 0.2.0
+layer: consciousness
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- active_goals
+- budget
+- motivation_state
+- open_questions
+- recent_discoveries
+- state_snapshot
+status: draft
+sha256: 72a02d417fb08661c0706bbb55807242e7b40d9e1c30deb4954b72b4511c69c5
+outputSchema: output.schema.json
+outputMode: structured

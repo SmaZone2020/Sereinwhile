@@ -1,0 +1,17 @@
+id: cognition.subconscious
+version: 0.2.0
+layer: subconscious
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- budget
+- current_time
+- event_refs
+- recent_activity
+- state_snapshot
+status: draft
+sha256: 3e5a7484d56ad921fdbe813c33b8f9e2d058390628a0e50e1774859be3bfb978
+outputSchema: output.schema.json
+outputMode: structured

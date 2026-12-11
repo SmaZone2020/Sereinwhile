@@ -1,0 +1,16 @@
+id: operations.memory
+version: 0.2.0
+layer: dreaming
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- batch
+- existing_memories
+- memory_policy
+- snapshot_version
+status: draft
+sha256: de583d074f23fde8282c21071ddc864ea0d0bf332dd88c06ae476ef4af838f06
+outputSchema: output.schema.json
+outputMode: structured

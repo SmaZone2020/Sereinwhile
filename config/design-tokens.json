@@ -1,0 +1,40 @@
+{
+  "status": "proposed-values",
+  "font": {
+    "heading": "Source Han Serif SC",
+    "body": "vivo Sans",
+    "mono": "monospace"
+  },
+  "iconLibrary": "@gravity-ui/icons",
+  "radius": {
+    "small": 8,
+    "control": 12,
+    "input": 14,
+    "message": 18,
+    "card": 20,
+    "surface": 24,
+    "dialog": 28,
+    "sheet": 32
+  },
+  "space": [
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32
+  ],
+  "motionMs": {
+    "fast": 120,
+    "normal": 180,
+    "slow": 280
+  },
+  "palette": {
+    "moss": "#78966B",
+    "forest": "#151D19",
+    "warm": "#F6F7F2",
+    "sage": "#B6C9A5",
+    "gold": "#C9A76C"
+  }
+}

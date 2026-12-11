@@ -1,0 +1,17 @@
+id: cognition.consciousness
+version: 0.2.0
+layer: consciousness
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- capabilities
+- event_refs
+- retrieved_context
+- session_context
+- state_snapshot
+status: draft
+sha256: ee137a086e02fc6a6464c20e1def6428189ccb5a361e2d9ebd2c4923e2ffdb0f
+outputMode: instruction-layer
+outputSchema: null

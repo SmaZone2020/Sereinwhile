@@ -1,0 +1,2 @@
+# Licensing notes
+Apache-2.0 is the accepted license direction for original project materials. Included standard license text is not evidence of third-party rights or an already published project. Third-party beUI components, icons, fonts, papers, and avatar retain their own licenses. The provided Lvy Ma avatar is retained for private design review; public redistribution rights are unverified. Do not publish it until cleared or replaced. No font binaries or third-party skill source bundled. Review notices and copyright holder before public release.

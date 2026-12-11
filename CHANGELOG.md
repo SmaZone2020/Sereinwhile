@@ -1,0 +1,15 @@
+# Changelog
+## Unreleased
+Software implementation has not begun in this archive. No release tag created.
+
+## 0.3.0-design — 2026-12-11
+- Accepted engineering governance, English source/prompt requirements, task IDs, Git/release rules and Apache-2.0 target.
+- English prompt runtime and Chinese reference, manifests, schema fixtures.
+- Device Runtime, workspace authorization, MAUI window and platform validation.
+- BeUI Only, Gravity UI Icons, Source Han Serif SC/vivo Sans, superellipse, distinct Desktop/Mobile, no default subtitles and visual quality gate.
+- Project Skills and candidate third-party registry, RFC index, TODO, design configs and research preservation.
+
+## 0.2.0-design
+Sereinwhile name, Lvy Ma persona, temporal/radar/evolution/Commons direction.
+## 0.1.0-design
+Initial product and cognitive architecture documentation.

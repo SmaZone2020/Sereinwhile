@@ -1,0 +1,19 @@
+---
+name: sereinwhile-motion
+description: Use for Sereinwhile tasks involving meaningful motion. Follow repository constraints and verify the relevant evidence.
+---
+# Meaningful motion
+
+Read [AGENTS](../../../AGENTS.md) and [domain specification](../../../docs/design-system/DESIGN_TOKENS.md) before implementing. Identify the TODO task and its scope.
+
+## Procedure
+1. Inspect existing contracts and approved decisions; record assumptions or missing dependencies.
+2. Map motion to actual transitions, test reduced-motion and performance.
+3. Run relevant positive and negative cases using authorized local/synthetic fixtures. Record actual commands, outcomes and any Not Run checks.
+4. Review diff and update TODO/docs; follow Git gate before local commit.
+
+## Hard boundary
+No fabricated activity or decorative continuous motion. Repository restrictions always apply. A Skill grants no permissions.
+
+## Deliverable
+A scoped change or documented blocker with acceptance evidence, not a claim of untested completion.

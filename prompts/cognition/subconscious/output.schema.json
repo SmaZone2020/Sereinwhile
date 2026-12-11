@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "decision": {
+      "type": "string",
+      "enum": [
+        "sleep",
+        "wake_consciousness",
+        "request_dream",
+        "defer"
+      ]
+    },
+    "priority": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "event_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "suggested_goal": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "next_wakeup_seconds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "summary": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "decision",
+    "priority",
+    "event_refs",
+    "suggested_goal",
+    "next_wakeup_seconds",
+    "summary"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

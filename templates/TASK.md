@@ -1,0 +1,11 @@
+# SW-#### — Title
+- Milestone:
+- Priority:
+- Status: Open
+- Dependencies:
+- Scope:
+- [ ] Implementation
+- [ ] Acceptance criterion (observable)
+- Evidence: Not Run
+- Commit: None
+- Blockers / decisions:

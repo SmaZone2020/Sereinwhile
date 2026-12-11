@@ -1,0 +1,8 @@
+{
+  "status": "waiting",
+  "task_ref": "task-id",
+  "result_refs": [],
+  "checkpoint_summary": "Reviewed available material; waiting for an authorized next step",
+  "approval_required": false,
+  "summary": "Not completed"
+}

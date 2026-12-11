@@ -1,0 +1,2 @@
+# Iconography
+唯一默认授权图标集 `@gravity-ui/icons`；官方 https://gravity-ui.com/libraries/icons 与 https://github.com/gravity-ui/icons。官方提供 React/SVG 图标，MIT；仅使用核验过的 exports，禁止猜图标名。无需为了图标引入 Gravity UI UIKit（它不是批准的组件库）。通过 beUI 官方 icon slot 与可访问名称使用；不能替换的内置图标记录并申请例外，不修改内部或混用。默认 currentColor，尺寸 12/16/20/24 px 语义 token。功能按钮有 accessible name，装饰图标对辅助技术隐藏。禁止 Emoji 代替功能图标、标题纯装饰图标、未经批准自绘 SVG/CSS 图标。品牌 Logo/头像资产是另行授权的素材，不是功能图标豁免。

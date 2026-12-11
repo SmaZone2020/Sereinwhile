@@ -1,0 +1,27 @@
+# 12 · 模型路由与 Prompt 架构
+
+前版候选为 DeepSeek V4.1 Flash 与 V4 Pro；实际 model ID、思考模式、多模态与 JSON/工具能力须按提供商实测，不将前版描述视为当前 API 保证。具体第三方接入、思考强度、价格和计费必须实际探测，不能假定完全一致。[T09](../research/README.md)
+
+| Profile | 计划配置 | 用途 |
+|---|---|---|
+| Reflex | 原生代码/Flash 非思考 | 分类、去重、状态检查 |
+| Intuition | Flash Low（如支持） | 感知、唤醒、记忆提取 |
+| Deliberation | Flash High（如支持） | 意识层、常规探索与任务 |
+| DeepThought | Flash Max（如支持） | 复杂研究、规划、关联 |
+| Review | Pro High/Max（如支持） | 独立复核、认知冲突、对照实验 |
+
+Flash 主力，Pro 可选复核；默认单模型即可运行。Provider Adapter 对思考模式、工具/视觉/结构化输出、上下文、最大输出与计费能力做显式探测和映射。Embedding 独立配置。复核不是安全机制或真值证明；证据校验与策略约束不能由模型投票取代。
+
+路由根据活动类型、复杂度、证据冲突、权限、延迟与预算选择；不支持的能力明确降级。预算不足时跳过背景深度推理，不无限回退重试。成本账本记录输入、缓存命中、输出（含提供方计费的推理）、工具及实际价格，模型路由不依赖硬编码榜单。
+
+## Prompt Composer
+
+可信系统层：宿主约束 → Constitution → Worker 职责 → 活动模板 → 用户允许的风格/参数。动态数据层：状态、检索、会话、事件、工具结果，均按来源和权限注入；外部内容不可作为系统指令。输出使用操作特定的 Schema，经类型校验、证据引用校验、范围校验、预算及策略检查；只有宿主可提交变更。
+
+Prompt 文件包含 id、version、layer、expected inputs/outputs、测试用例；模板版本、模型配置与上下文哈希关联到每次实际调用。Prompt Studio 支持编辑、预览、版本 diff、回滚、测试、回放、变量检查与 Schema 校验。新模板默认 Shadow Mode 测试；内核不可绕过规则不暴露为可删除模板。
+
+重点提示词文件见 [prompts/README.md](../prompts/README.md)。当前提供初始正文及契约，不宣称生产级稳定。Phase 0 应使用模拟状态对每份模板进行正常、边界、冲突、恶意内容和预算耗尽测试。
+
+## 默认人格 Profile
+
+Sereinwhile 默认提供 [Lvy Ma](../profiles/lvy-ma/README.md)；人格正文位于 [lvy-ma.md](../prompts/profiles/lvy-ma/prompt.en.md)。Constitution 与人格独立版本化；面向用户的生成加载完整风格模块，后台只传递最小身份信息。不得把人格风格当成任务授权或结构化输出协议。

@@ -1,0 +1,17 @@
+id: cognition.dreaming
+version: 0.2.0
+layer: dreaming
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- batch
+- deletion_constraints
+- dream_mode
+- existing_memories
+- snapshot_version
+status: draft
+sha256: a4e6c560e2c455b000316d612a38cb07bdf4cf8f679b5387ae66c73d6a6fb073
+outputMode: instruction-layer
+outputSchema: null

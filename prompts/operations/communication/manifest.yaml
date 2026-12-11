@@ -1,0 +1,17 @@
+id: operations.communication
+version: 0.2.0
+layer: consciousness
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- communication_policy
+- current_time
+- discovery_or_event
+- recent_deliveries
+- user_confirmed_interests
+status: draft
+sha256: e3b53266e1a18e1fae679add29c5845e86c54487ba60b9b699825be91c4d5572
+outputSchema: output.schema.json
+outputMode: structured

@@ -1,0 +1,8 @@
+{
+  "decision": "sleep",
+  "priority": 0.0,
+  "event_refs": [],
+  "suggested_goal": null,
+  "next_wakeup_seconds": 1800,
+  "summary": "No new relevant event"
+}

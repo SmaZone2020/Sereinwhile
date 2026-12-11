@@ -1,0 +1,18 @@
+id: operations.exploration
+version: 0.2.0
+layer: consciousness
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- allowed_sources
+- budget
+- existing_knowledge
+- previous_findings
+- research_topic
+- source_material
+status: draft
+sha256: 0439d3027194fb4135b8ce2f8c67b646fd5a4316267238501fe6a882fcb1e56a
+outputSchema: output.schema.json
+outputMode: structured

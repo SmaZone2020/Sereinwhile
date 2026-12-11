@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Observe",
+              "Explore",
+              "Learn",
+              "Continue",
+              "Reflect",
+              "Propose",
+              "ExecuteAuthorized",
+              "Communicate",
+              "Wait",
+              "Rest"
+            ]
+          },
+          "objective": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expected_outcome": {
+            "type": "string"
+          },
+          "cost_class": {
+            "type": "string"
+          },
+          "stop_condition": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "objective",
+          "scope",
+          "evidence_refs",
+          "expected_outcome",
+          "cost_class",
+          "stop_condition"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 4
+    },
+    "preferred_id": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "next_wakeup_seconds": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "candidates",
+    "preferred_id",
+    "summary",
+    "next_wakeup_seconds"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

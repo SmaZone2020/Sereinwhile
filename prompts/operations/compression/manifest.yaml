@@ -1,0 +1,14 @@
+id: operations.compression
+version: 0.2.0
+layer: shared
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- context_batch
+- target_tokens
+status: draft
+sha256: 1676b69a87064e7465b82a8951fc9b40741ffc43fa8ec008d6c31b1e971faae6
+outputSchema: output.schema.json
+outputMode: structured

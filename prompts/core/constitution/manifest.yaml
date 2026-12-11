@@ -1,0 +1,16 @@
+id: core.constitution
+version: 0.2.0
+layer: shared
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- budget
+- identity
+- policy_summary
+- runtime_constraints
+status: draft
+sha256: d8f8af6529c5f457ca21c2190ae269e48e8cc03df06e37449407e0e18e8902da
+outputMode: instruction-layer
+outputSchema: null

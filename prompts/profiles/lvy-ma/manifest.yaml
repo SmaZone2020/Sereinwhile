@@ -1,0 +1,13 @@
+id: profile.lvy-ma
+version: 0.2.0
+layer: consciousness
+scope: user-facing-persona
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables: []
+status: draft
+sha256: e06b6366af7c6c8ab308b8b95654853aa179a2328305dc1d91401991584baa81
+outputMode: instruction-layer
+outputSchema: null

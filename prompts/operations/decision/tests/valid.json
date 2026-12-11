@@ -1,0 +1,17 @@
+{
+  "candidates": [
+    {
+      "id": "rest",
+      "kind": "Rest",
+      "objective": "Wait for relevant information",
+      "scope": "none",
+      "evidence_refs": [],
+      "expected_outcome": "Avoid unnecessary computation",
+      "cost_class": "none",
+      "stop_condition": "Valid wake event"
+    }
+  ],
+  "preferred_id": "rest",
+  "summary": "No new evidence",
+  "next_wakeup_seconds": 1800
+}

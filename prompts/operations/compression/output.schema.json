@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string"
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "preserved_constraints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "open_items": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "omitted_categories": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "requires_split": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "summary",
+    "source_refs",
+    "preserved_constraints",
+    "open_items",
+    "omitted_categories",
+    "requires_split"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -1,0 +1,16 @@
+id: lvy-ma
+name: Lvy Ma
+version: 0.2.0
+persona: ../../prompts/profiles/lvy-ma/prompt.en.md
+avatar: avatar.jpg
+avatarDistribution: unverified
+backgroundEnabled: false
+proposedMotivationWeights:
+  curiosity: 0.90
+  learning: 0.85
+  relevance: 0.85
+  novelty: 0.75
+  goal_progress: 0.70
+  uncertainty: 0.65
+  maintenance: 0.50
+  serendipity: 0.40

@@ -1,0 +1,9 @@
+{
+  "topic_ref": "topic-id",
+  "findings": [],
+  "claims": [],
+  "open_questions": [],
+  "continuation": "stop",
+  "stop_reason": "No new verifiable evidence",
+  "summary": "No new finding to submit"
+}

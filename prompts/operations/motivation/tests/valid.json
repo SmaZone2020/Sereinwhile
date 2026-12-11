@@ -1,0 +1,19 @@
+{
+  "evaluations": [
+    {
+      "candidate_id": "rest",
+      "scores": {
+        "curiosity": 0,
+        "learning": 0,
+        "relevance": 0,
+        "goal_progress": 0,
+        "novelty": 0,
+        "uncertainty": 0,
+        "maintenance": 0
+      },
+      "confidence": 1,
+      "evidence_refs": [],
+      "summary": "Rest adds no knowledge"
+    }
+  ]
+}

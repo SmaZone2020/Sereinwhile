@@ -1,0 +1,16 @@
+id: operations.motivation
+version: 0.2.0
+layer: subconscious-or-consciousness
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- candidates
+- evidence_refs
+- motivation_definitions
+- state_snapshot
+status: draft
+sha256: b5a152ef6b35f7c76412c737920971c4f4bb138b54746601aa807cc2a43dff33
+outputSchema: output.schema.json
+outputMode: structured

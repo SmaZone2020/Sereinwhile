@@ -1,0 +1,122 @@
+{
+  "status": "candidate-only-not-installed",
+  "entries": [
+    {
+      "source": "starc007/ui-components",
+      "skill": "beui",
+      "url": "https://beui.dev/llms.txt",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "anthropics/skills",
+      "skill": "frontend-design",
+      "url": "https://github.com/anthropics/skills",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "anthropics/skills",
+      "skill": "webapp-testing",
+      "url": "https://github.com/anthropics/skills",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "shadcn/ui",
+      "skill": "shadcn",
+      "url": "https://ui.shadcn.com/docs/skills",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "skill": "ui-ux-pro-max",
+      "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "emilkowalski/skills",
+      "skill": "emil-design-eng",
+      "url": "https://github.com/emilkowalski/skills",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "emilkowalski/skills",
+      "skill": "review-animations",
+      "url": "https://github.com/emilkowalski/skills",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "vercel-labs/agent-skills",
+      "skill": "vercel-react-best-practices",
+      "url": "https://github.com/vercel-labs/agent-skills",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "vercel-labs/agent-skills",
+      "skill": "vercel-composition-patterns",
+      "url": "https://github.com/vercel-labs/agent-skills",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "vercel-labs/agent-skills",
+      "skill": "web-design-guidelines",
+      "url": "https://github.com/vercel-labs/agent-skills",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "dotnet/skills",
+      "skill": "candidate-dotnet",
+      "url": "https://github.com/dotnet/skills",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "managedcode/dotnet-skills",
+      "skill": "candidate-dotnet-community",
+      "url": "https://github.com/managedcode/dotnet-skills",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    },
+    {
+      "source": "supabase/agent-skills",
+      "skill": "supabase-postgres-best-practices",
+      "url": "https://github.com/supabase/agent-skills",
+      "revision": null,
+      "sha256": null,
+      "license": null,
+      "reviewStatus": "pending"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+id: cognition.execution
+version: 0.2.0
+layer: execution
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- acceptance_criteria
+- approved_capabilities
+- budget
+- checkpoint
+- task
+status: draft
+sha256: 1f83312f9de8856023c2cc209e3273c7390d2918496ba49543ebcc26b4642927
+outputSchema: output.schema.json
+outputMode: structured

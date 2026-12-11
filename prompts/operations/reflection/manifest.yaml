@@ -1,0 +1,17 @@
+id: operations.reflection
+version: 0.2.0
+layer: dreaming-or-consciousness
+runtime: prompt.en.md
+translation: prompt.zh-CN.md
+locale: en
+translationLocale: zh-CN
+variables:
+- acceptance_criteria
+- completed_activity
+- evidence
+- feedback
+- previous_decision_summary
+status: draft
+sha256: f4ca9e5adfef9059a29aeac0056f17e7e8dcd1093568e089450f11fb325e2c8d
+outputSchema: output.schema.json
+outputMode: structured

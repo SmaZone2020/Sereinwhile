@@ -1,0 +1,353 @@
+Sereinwhile-design-v0.3/
+├── .agents/
+│   └── skills/
+│       ├── sereinwhile-accessibility/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-agent-visualization/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-architecture/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-benchmark/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-code-quality/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-cognitive-kernel/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-cognitive-lab/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-communication/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-component-policy/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-context-engine/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-deployment/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-design-system/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-desktop-ux/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-documentation/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-evolution/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-exploration/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-frontend-anti-patterns/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-git/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-layout-engineering/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-literature-review/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-memory/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-mobile-ux/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-model-routing/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-motion/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-motivation/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-native-shell/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-persona/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-plugin-development/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-prompt-engineering/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-prompt-evaluation/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-release/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-reproducibility/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-responsive-testing/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-scheduler/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-security/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-task-management/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-testing/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-typography/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-ui-copy/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-visual-review/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       ├── sereinwhile-workspace/
+│       │   ├── SKILL.md
+│       │   └── SKILL.zh-CN.md
+│       └── sereinwhile-world-model/
+│           ├── SKILL.md
+│           └── SKILL.zh-CN.md
+├── config/
+│   ├── component-exceptions.json
+│   ├── component-registry.json
+│   └── design-tokens.json
+├── docs/
+│   ├── adr/
+│   │   ├── 0001-baseline.md
+│   │   ├── 0002-sereinwhile-brand-profile.md
+│   │   └── 0003-engineering-and-ui.md
+│   ├── design-system/
+│   │   ├── COMPONENT_POLICY.md
+│   │   ├── DESIGN_TOKENS.md
+│   │   ├── DESKTOP_UX.md
+│   │   ├── FRONTEND_ANTI_PATTERNS.md
+│   │   ├── ICONOGRAPHY.md
+│   │   ├── LAYOUT_AND_SCROLLING.md
+│   │   ├── MOBILE_UX.md
+│   │   ├── README.md
+│   │   ├── TYPOGRAPHY.md
+│   │   ├── UI_COPY.md
+│   │   └── VISUAL_TESTING.md
+│   ├── engineering/
+│   │   ├── CODE_STYLE.md
+│   │   ├── DEFINITION_OF_DONE.md
+│   │   ├── DEPENDENCIES.md
+│   │   ├── GIT_CONVENTIONS.md
+│   │   ├── NAMING.md
+│   │   ├── PROMPT_GUIDE.md
+│   │   ├── SKILL_AUTHORING.md
+│   │   ├── SKILL_DEPENDENCIES.md
+│   │   ├── SKILL_ROUTING.md
+│   │   └── TESTING.md
+│   ├── platform/
+│   │   ├── DEPLOYMENT.md
+│   │   ├── DEVICE_RUNTIME.md
+│   │   ├── NATIVE_BRIDGE.md
+│   │   ├── PLATFORM_MATRIX.md
+│   │   └── WORKSPACE_SPEC.md
+│   ├── rfc/
+│   │   ├── 0001-constitution.md
+│   │   ├── 0002-cognitive-kernel.md
+│   │   ├── 0003-motivation-engine.md
+│   │   ├── 0004-cognitive-scheduler.md
+│   │   ├── 0005-temporal-engine.md
+│   │   ├── 0006-context-protocol.md
+│   │   ├── 0007-memory-architecture.md
+│   │   ├── 0008-world-model.md
+│   │   ├── 0009-proactive-communication.md
+│   │   ├── 0010-exploration-engine.md
+│   │   ├── 0011-evolution-engine.md
+│   │   ├── 0012-agent-lifecycle.md
+│   │   ├── 0013-plugin-protocol.md
+│   │   ├── 0014-security-model.md
+│   │   ├── 0015-database-schema.md
+│   │   ├── 0016-api-specification.md
+│   │   ├── 0017-prompt-specification.md
+│   │   ├── 0018-cognitive-evaluation.md
+│   │   ├── 0019-design-system.md
+│   │   ├── 0020-deployment-architecture.md
+│   │   └── README.md
+│   ├── runtime/
+│   │   ├── DATA_AND_CONTRACTS.md
+│   │   └── SKILL_STUDIO.md
+│   ├── 01-product-vision.md
+│   ├── 02-product-requirements.md
+│   ├── 03-system-architecture.md
+│   ├── 04-cognitive-engine.md
+│   ├── 05-context-sessions.md
+│   ├── 06-memory-knowledge.md
+│   ├── 07-exploration-communication.md
+│   ├── 08-control-security.md
+│   ├── 09-execution-plugins.md
+│   ├── 10-data-api.md
+│   ├── 11-technology.md
+│   ├── 12-model-prompt.md
+│   ├── 13-ui-ux.md
+│   ├── 14-roadmap-qa.md
+│   └── 15-evolution-time-radar.md
+├── profiles/
+│   └── lvy-ma/
+│       ├── avatar.jpg
+│       ├── profile.yaml
+│       └── README.md
+├── prompts/
+│   ├── cognition/
+│   │   ├── consciousness/
+│   │   │   ├── tests/
+│   │   │   │   └── README.md
+│   │   │   ├── manifest.yaml
+│   │   │   ├── prompt.en.md
+│   │   │   └── prompt.zh-CN.md
+│   │   ├── dreaming/
+│   │   │   ├── tests/
+│   │   │   │   └── README.md
+│   │   │   ├── manifest.yaml
+│   │   │   ├── prompt.en.md
+│   │   │   └── prompt.zh-CN.md
+│   │   ├── execution/
+│   │   │   ├── tests/
+│   │   │   │   ├── invalid.json
+│   │   │   │   ├── README.md
+│   │   │   │   └── valid.json
+│   │   │   ├── manifest.yaml
+│   │   │   ├── output.schema.json
+│   │   │   ├── prompt.en.md
+│   │   │   └── prompt.zh-CN.md
+│   │   └── subconscious/
+│   │       ├── tests/
+│   │       │   ├── invalid.json
+│   │       │   ├── README.md
+│   │       │   └── valid.json
+│   │       ├── manifest.yaml
+│   │       ├── output.schema.json
+│   │       ├── prompt.en.md
+│   │       └── prompt.zh-CN.md
+│   ├── core/
+│   │   └── constitution/
+│   │       ├── tests/
+│   │       │   └── README.md
+│   │       ├── manifest.yaml
+│   │       ├── prompt.en.md
+│   │       └── prompt.zh-CN.md
+│   ├── operations/
+│   │   ├── communication/
+│   │   │   ├── tests/
+│   │   │   │   ├── invalid.json
+│   │   │   │   ├── README.md
+│   │   │   │   └── valid.json
+│   │   │   ├── manifest.yaml
+│   │   │   ├── output.schema.json
+│   │   │   ├── prompt.en.md
+│   │   │   └── prompt.zh-CN.md
+│   │   ├── compression/
+│   │   │   ├── tests/
+│   │   │   │   ├── invalid.json
+│   │   │   │   ├── README.md
+│   │   │   │   └── valid.json
+│   │   │   ├── manifest.yaml
+│   │   │   ├── output.schema.json
+│   │   │   ├── prompt.en.md
+│   │   │   └── prompt.zh-CN.md
+│   │   ├── decision/
+│   │   │   ├── tests/
+│   │   │   │   ├── invalid.json
+│   │   │   │   ├── README.md
+│   │   │   │   └── valid.json
+│   │   │   ├── manifest.yaml
+│   │   │   ├── output.schema.json
+│   │   │   ├── prompt.en.md
+│   │   │   └── prompt.zh-CN.md
+│   │   ├── exploration/
+│   │   │   ├── tests/
+│   │   │   │   ├── invalid.json
+│   │   │   │   ├── README.md
+│   │   │   │   └── valid.json
+│   │   │   ├── manifest.yaml
+│   │   │   ├── output.schema.json
+│   │   │   ├── prompt.en.md
+│   │   │   └── prompt.zh-CN.md
+│   │   ├── memory/
+│   │   │   ├── tests/
+│   │   │   │   ├── invalid.json
+│   │   │   │   ├── README.md
+│   │   │   │   └── valid.json
+│   │   │   ├── manifest.yaml
+│   │   │   ├── output.schema.json
+│   │   │   ├── prompt.en.md
+│   │   │   └── prompt.zh-CN.md
+│   │   ├── motivation/
+│   │   │   ├── tests/
+│   │   │   │   ├── invalid.json
+│   │   │   │   ├── README.md
+│   │   │   │   └── valid.json
+│   │   │   ├── manifest.yaml
+│   │   │   ├── output.schema.json
+│   │   │   ├── prompt.en.md
+│   │   │   └── prompt.zh-CN.md
+│   │   └── reflection/
+│   │       ├── tests/
+│   │       │   ├── invalid.json
+│   │       │   ├── README.md
+│   │       │   └── valid.json
+│   │       ├── manifest.yaml
+│   │       ├── output.schema.json
+│   │       ├── prompt.en.md
+│   │       └── prompt.zh-CN.md
+│   ├── profiles/
+│   │   └── lvy-ma/
+│   │       ├── tests/
+│   │       │   └── README.md
+│   │       ├── manifest.yaml
+│   │       ├── prompt.en.md
+│   │       └── prompt.zh-CN.md
+│   └── README.md
+├── research/
+│   ├── experiment-plan.md
+│   ├── README.md
+│   ├── references.bib
+│   └── REPRODUCIBILITY.md
+├── templates/
+│   ├── ADR.md
+│   ├── COMPONENT_EXCEPTION.md
+│   ├── TASK.md
+│   └── VALIDATION_REPORT.md
+├── .editorconfig
+├── AGENTS.md
+├── AGENTS.zh-CN.md
+├── ARCHITECTURE.md
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── DECISIONS.md
+├── DESIGN.md
+├── GLOSSARY.md
+├── LICENSE
+├── NOTICE.md
+├── README.md
+├── README.zh-CN.md
+├── ROADMAP.md
+├── SECURITY.md
+├── skills-lock.json
+├── SKILLS.md
+├── STRUCTURE.txt
+├── TODO.md
+└── VALIDATION.md
