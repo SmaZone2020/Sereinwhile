@@ -261,6 +261,13 @@ All implementation tasks are Open, not claimed completed. Status: Open / In Prog
 - Evidence: Not Run
 - Commit: None
 
+## SW-0027 — Specify client-to-client application control
+- Milestone: Phase 0 architecture decision
+- Status: Done (specification)
+- Dependencies: None
+- Acceptance: Record connection direction, target AI ownership, local grants and verification scenarios.
+- Evidence: ADR-0004; Node.js relative-link check over seven changed documents (22 links resolved); `git diff --cached --check`. Runtime scenarios are specified for future implementation.
+
 ## Backlog
 - Evaluate embedding/reranking providers; decide exact model/versions.
 - Decide plugin IPC and sandbox after threat review.

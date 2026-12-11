@@ -1,5 +1,7 @@
 # Changelog
 ## Unreleased
+- Documented client-initiated Service connections and target-owned AI sessions and local permissions for remote application control (SW-0027).
+
 Software implementation has not begun in this archive. No release tag created.
 
 ## 0.3.0-design — 2026-12-11
