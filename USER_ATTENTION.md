@@ -35,8 +35,14 @@ as released or production-ready.
   Host-restart resume checks.
 - SW-0017 PostgreSQL runner: all seed and restart groups, including the new
   turn-serialization and idempotency-binding checks.
+- SW-0013 control-plane runner: all seed and restart groups.
+- SW-0031 provider/ledger runner: all seed and restart groups, including
+  receipt-backed recovery and receiptless retention.
+- SW-0008 PostgreSQL state/outbox spike: rollback, restart, logical restore,
+  dedupe, tenant scope, optimistic concurrency and event uniqueness.
 - SW-0036 admin CLI: disposable PostgreSQL lifecycle, idempotent replay and
   stale-version rejection.
+- SW-0007 prompt probe: 107 passed, 0 failed.
 - Local quality gate: Host/Admin builds plus format verification for the backend
   projects and the existing probes.
 
