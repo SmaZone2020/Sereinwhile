@@ -40,11 +40,13 @@ as released or production-ready.
   receipt-backed recovery and receiptless retention.
 - SW-0008 PostgreSQL state/outbox spike: rollback, restart, logical restore,
   dedupe, tenant scope, optimistic concurrency and event uniqueness.
-- SW-0036 admin CLI: disposable PostgreSQL lifecycle, idempotent replay and
-  stale-version rejection.
+- SW-0036 admin CLI: disposable PostgreSQL lifecycle, idempotent replay,
+  stale-version rejection and the empty recovery report.
 - SW-0007 prompt probe: 107 passed, 0 failed.
 - Local quality gate: Host/Admin builds plus format verification for the backend
   projects and the existing probes.
+- Compose hardening: Host `on-failure:5`, Host/PostgreSQL stop grace 30s,
+  provider 10s; full Docker smoke passed afterward.
 
 ## Decisions taken automatically
 
@@ -104,8 +106,9 @@ These are the highest-priority correctness issues, not UI polish:
    can silently replay the old answer instead of returning a conflict.
 5. **Host-side Agent setup/control now exists** in `Sereinwhile.Admin`
    (SW-0036): list/create/show/export/audit/configure/pause/resume/revoke with
-   explicit grants and hard budgets. There is still no browser-side Agent
-   management UI or HTTP admin endpoint.
+   explicit grants and hard budgets, plus a read-only `recovery` report for
+   held reservations and unfinalized turns. There is still no browser-side
+   Agent management UI or HTTP admin endpoint.
 6. **Settlement and chat completion are not atomic.** This is the remaining P0
    backend risk; see `P0-ATOMICITY.md` in the autopilot support directory. A
    settlement can succeed before the assistant message is stored.
