@@ -75,6 +75,10 @@ as released or production-ready.
    stale-write guards, recovery scoping and demo status repair. The remaining
    P0 settlement/chat atomicity gap was not half-fixed; it still needs the
    reviewed draft/recovery or shared-transaction design.
+7. **P0 default B applied at 03:00.** No Telegram answer arrived by the stated
+   deadline, so the shift kept the design/risk documentation and did not
+   implement the durable completion draft. The pending question was closed with
+   source `timeout`; a later user answer can still authorize Option A.
 
 ## Things you need to do or decide
 
