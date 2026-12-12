@@ -28,6 +28,12 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 
+// Finish in-flight streams before the Compose stop grace (30s) sends SIGKILL.
+builder.Services.Configure<HostOptions>(options =>
+{
+    options.ShutdownTimeout = TimeSpan.FromSeconds(20);
+});
+
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.AddServerHeader = false;
