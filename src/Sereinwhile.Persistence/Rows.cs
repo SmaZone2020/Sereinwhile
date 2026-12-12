@@ -1,0 +1,122 @@
+namespace Sereinwhile.Persistence;
+
+/// <summary>
+/// Relational rows for the Agent control plane. These are adapter-local types;
+/// the domain stays free of EF Core attributes and tracking concerns.
+/// </summary>
+internal sealed class AgentInstanceRow
+{
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Status { get; set; } = string.Empty;
+
+    public long Version { get; set; }
+
+    public int PolicyVersion { get; set; }
+
+    public string ModelProvider { get; set; } = string.Empty;
+
+    public string ModelId { get; set; } = string.Empty;
+
+    public string SecretKeyName { get; set; } = string.Empty;
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public List<AgentGrantRow> Grants { get; set; } = [];
+
+    public List<AgentBudgetAllocationRow> Budgets { get; set; } = [];
+}
+
+internal sealed class AgentGrantRow
+{
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public string GrantId { get; set; } = string.Empty;
+
+    public string Capability { get; set; } = string.Empty;
+
+    public string Operation { get; set; } = string.Empty;
+
+    public string Purpose { get; set; } = string.Empty;
+
+    public string ScopeKind { get; set; } = string.Empty;
+
+    public string? ScopeId { get; set; }
+
+    public string? ScopePath { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+
+    public string ApprovalMode { get; set; } = string.Empty;
+
+    public int PolicyVersion { get; set; }
+
+    public bool Revoked { get; set; }
+
+    public DateTimeOffset RegisteredAt { get; set; }
+}
+
+internal sealed class AgentBudgetAllocationRow
+{
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public string Category { get; set; } = string.Empty;
+
+    public long LimitUnits { get; set; }
+}
+
+internal sealed class AgentCommandReceiptRow
+{
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public string CommandId { get; set; } = string.Empty;
+
+    public string CommandType { get; set; } = string.Empty;
+
+    public string PayloadHash { get; set; } = string.Empty;
+
+    public long ResultVersion { get; set; }
+
+    public DateTimeOffset RecordedAt { get; set; }
+}
+
+internal sealed class AgentAuditEventRow
+{
+    public string AuditId { get; set; } = string.Empty;
+
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public DateTimeOffset OccurredAt { get; set; }
+
+    public string Action { get; set; } = string.Empty;
+
+    public string Outcome { get; set; } = string.Empty;
+
+    public string PolicyError { get; set; } = string.Empty;
+
+    public long Version { get; set; }
+
+    public string? Capability { get; set; }
+
+    public string? Operation { get; set; }
+
+    public string? GrantId { get; set; }
+
+    public string? RequestId { get; set; }
+
+    public long AmountUnits { get; set; }
+}

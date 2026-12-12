@@ -15,7 +15,7 @@ The first user-facing business flow depends on these tasks, in order:
 - [x] SW-0007 English prompt loader and mock model — local loader/mock only; no live provider.
 - [x] SW-0008 database ownership spike — schema/ownership evidence only; no runtime persistence adapter.
 - [x] SW-0009 capability and budget policy — deny-by-default in-memory implementation and synthetic checks. Commit `f7cabdd`.
-- [ ] SW-0013 Agent instance and control plane — persist one user's Agent, model/grant configuration, pause/revoke and audit; depends on SW-0008, SW-0009.
+- [x] SW-0013 Agent instance and control plane — persist one user's Agent, model/grant configuration, pause/revoke and audit; depends on SW-0008, SW-0009.
 - [ ] SW-0031 configured model provider adapter — one user-configured provider/model, streaming, cancellation, usage settlement and secret-safe handling; depends on SW-0007, SW-0009, SW-0013.
 - [ ] SW-0004 font/avatar license review and SW-0006 mobile/WebView spike — required before their respective user-facing surfaces.
 - [ ] SW-0017 chat and context — Agent roster, persistent isolated conversations, per-Agent model selection, streamed responses, IME, typed errors, usage and session isolation; depends on SW-0013, SW-0003, SW-0006, SW-0031.
@@ -147,12 +147,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0013 — Agent instance and control plane
 - Milestone: MVP
 - Priority: P0
-- Status: Open
+- Status: Done
 - Dependencies: SW-0008, SW-0009
-- [ ] Implementation
-- [ ] Acceptance: Persist one user-owned Agent with isolated state, provider/model configuration, explicit grants and hard budget allocation; pause/revoke blocks new calls; audit and export contain no secrets; no background scheduler or external tool execution is required.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Persist one user-owned Agent with isolated state, provider/model configuration, explicit grants and hard budget allocation; pause/revoke blocks new calls; model work uses a read-only eligibility check that issues no ticket or reservation and performs no provider or network work; audit and export contain no secrets; no background scheduler or external tool execution is required.
+- Evidence: 2026-12-12, Windows, .NET SDK 11.0.101 targeting net10.0, PostgreSQL 18.6. [Implementation and reproduction commands](tests/contracts/SW-0013/README.md). Release builds and format checks passed for Policy, ControlPlane, Persistence and the SW-0013 fixture. The isolated PostgreSQL runner passed migration, isolation, idempotency, concurrency, lifecycle, policy eligibility, secret safety, cancellation, audit/export and real restart-recovery checks. The SW-0009 policy regression fixture passed all 6 groups. Vulnerability checks reported no vulnerable packages for ControlPlane, Persistence or the fixture. Offline install from the pinned web-probe lockfile followed by `node scripts/quality.mjs` passed all repository quality gates. `git diff --cached --check` passed. Tests prove the eligibility result carries no executable ticket or reservation, and the credential-shaped sentinel is rejected through create/configure model selectors without persisted rows, receipts or audit changes. Store-failure classification is covered for provider-wrapped and direct database exceptions. No host identity provider, outbox consumer, budget reservation/execution, provider call, network listener, scheduler, UI or external side effect is claimed. Identity binding and outbox delivery remain in Backlog.
+- Commit: Pending local commit after acceptance gates
 
 ## SW-0014 — Exploration and Radar
 - Milestone: v0.3
@@ -308,7 +308,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - Status: Open
 - Dependencies: SW-0007, SW-0009, SW-0013
 - [ ] Implementation
-- [ ] Acceptance: Integrate one user-configured provider/model through a typed adapter; support streaming, deadlines/cancellation and typed failures; return usage for budget settlement; keep credentials out of prompts, logs and exports; cover timeout, cancellation, malformed usage and provider errors with synthetic HTTP fixtures. No live paid call by default.
+- [ ] Acceptance: Integrate one user-configured provider/model through a typed adapter; support streaming, deadlines/cancellation and typed failures; keep credentials out of prompts, logs and exports; cover timeout, cancellation, malformed usage and provider errors with synthetic HTTP fixtures; hold one policy session through authorization, budget reservation, `BeginExecution`, provider work and settlement; prove hard budget usage stays bounded across concurrent requests and process restart with the ledger settled only from validated provider usage. No live paid call by default.
 - Evidence: Not Run
 - Commit: None
 
@@ -330,9 +330,11 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Define a user-verifiable MVP exit, order the required Agent/model/chat/Docker slices, record non-goals, and capture the user-provided OpenMausBot interaction reference without copying its implementation.
 - Evidence: 2026-12-12. `TODO.md` now describes the local single-user chat outcome, persisted conversation recovery, host-side secret boundary, capability/budget gate, pause/revoke controls, implementation order, and post-MVP autonomy boundary. It records Agent roster, per-Agent model selection, conversation-first navigation, and visible streaming/activity as reference points. No source UI or feature completion is claimed.
-- Commit: Pending
+- Commit: `9809b2e`
 
 ## Backlog
+- Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host.
+- Emit control-plane state changes to the durable outbox/event path once a consumer is authorized; SW-0013 commits state, receipts and audit only.
 - Evaluate embedding/reranking providers; decide exact model/versions.
 - Decide plugin IPC and sandbox after threat review.
 - Determine product logo and Chinese name; verify trademarks.

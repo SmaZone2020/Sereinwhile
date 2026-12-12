@@ -106,6 +106,19 @@ public sealed record AuthorizationResult(
     string? GrantId,
     PolicyAuditEvent Audit);
 
+/// <summary>
+/// Read-only grant eligibility. Unlike <see cref="AuthorizationResult"/>, this
+/// carries no ticket and creates no reservation. It is not permission to start
+/// provider work: an execution path must still call
+/// <see cref="CapabilityBudgetPolicy.Authorize"/>, reserve budget and call
+/// <see cref="CapabilityBudgetPolicy.BeginExecution"/> on one retained policy
+/// session before any external operation.
+/// </summary>
+public sealed record PolicyEligibility(
+    bool Eligible,
+    PolicyErrorCode ErrorCode,
+    string? GrantId);
+
 public sealed record ReservationResult(
     bool Succeeded,
     PolicyErrorCode ErrorCode,

@@ -330,6 +330,47 @@ public sealed class CapabilityBudgetPolicy
         }
     }
 
+    /// <summary>
+    /// Evaluates grant eligibility without issuing a ticket or touching budget
+    /// state. It reuses the same deny-by-default grant checks as
+    /// <see cref="Authorize"/> but generates no identifiers and mutates no ticket,
+    /// reservation or execution state.
+    ///
+    /// A true result is not permission to start provider work. It only reports
+    /// that the persisted grant and approval would currently allow the request.
+    /// An execution path must keep one policy session and call
+    /// <see cref="Authorize"/>, <see cref="Reserve"/> and
+    /// <see cref="BeginExecution"/> before performing external work.
+    /// </summary>
+    public PolicyEligibility EvaluateEligibility(
+        AuthorizationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            DateTimeOffset now = _clock.UtcNow;
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new PolicyEligibility(false, PolicyErrorCode.Cancelled, null);
+            }
+
+            if (!IsValidRequest(request))
+            {
+                return new PolicyEligibility(false, PolicyErrorCode.InvalidRequest, null);
+            }
+
+            if (request.PolicyVersion != _policyVersion)
+            {
+                return new PolicyEligibility(false, PolicyErrorCode.PolicyVersionStale, null);
+            }
+
+            (CapabilityGrant? grant, PolicyErrorCode error) = SelectGrant(request, now);
+            return grant is null || error != PolicyErrorCode.None
+                ? new PolicyEligibility(false, error, grant?.GrantId)
+                : new PolicyEligibility(true, PolicyErrorCode.None, grant.GrantId);
+        }
+    }
+
     public ReservationResult Reserve(
         AuthorizationTicket ticket,
         BudgetAmount amount,
