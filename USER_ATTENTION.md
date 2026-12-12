@@ -1,6 +1,6 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-13 01:51 Beijing (UTC+8)
+Last updated: 2026-12-13 02:17 Beijing (UTC+8)
 Operator: autonomous OpenCode session
 
 This file is the human handoff for the unattended shift. It lists what has been
@@ -35,8 +35,10 @@ as released or production-ready.
   restart resume, paused/revoked fail-closed and request-field rejection.
 - SW-0017 browser matrix: 40 cases plus interaction, request-boundary and
   Host-restart resume checks.
-- SW-0017 PostgreSQL runner: all seed and restart groups, including the new
-  turn-serialization and idempotency-binding checks.
+- SW-0017 PostgreSQL runner: all seed and restart groups, including the
+  previous-migration upgrade with duplicate pending turns, same-key lock race,
+  post-lock history race, store guards, pending/cancelled retry reporting, and
+  turn-serialization/idempotency checks.
 - SW-0013 control-plane runner: all seed and restart groups.
 - SW-0031 provider/ledger runner: all seed and restart groups, including
   receipt-backed recovery and receiptless retention.
@@ -66,6 +68,11 @@ as released or production-ready.
    text/source/usage, persisted conversation, settled budget, Host restart
    resume, paused/revoked fail-closed behavior and request-field rejection. No
    live provider was used.
+6. **The read-only review findings were fixed in place** for the migration
+   upgrade, turn lock ordering, post-lock history, empty-completion retention,
+   stale-write guards, recovery scoping and demo status repair. The remaining
+   P0 settlement/chat atomicity gap was not half-fixed; it still needs the
+   reviewed draft/recovery or shared-transaction design.
 
 ## Things you need to do or decide
 
@@ -101,12 +108,14 @@ These are the highest-priority correctness issues, not UI polish:
 2. **Resolved in `64d42d7`: stale-turn retention is now ledger-backed.** Host
    startup reads the durable reservation state instead of inferring retention
    from a non-null id.
-3. **Resolved in `64d42d7`: per-conversation turn serialization.** A
-   transaction-scoped advisory lock plus a partial unique index prevents two
-   different idempotency keys from starting concurrent provider calls on one
-   conversation.
-4. **Resolved in `64d42d7`: idempotency is payload-bound.** Reusing a key with
-   different text returns a typed conflict without a provider call.
+3. **Resolved in `64d42d7` and the review fixes:** per-conversation turn
+   serialization takes the advisory lock before the idempotency lookup, and the
+   partial unique index remains the durable defense. The migration pre-cleans
+   duplicate pending turns, so an upgrade cannot fail at startup.
+4. **Resolved in `64d42d7` and the review fixes:** idempotency is payload-bound;
+   history is rebuilt after the turn lock so a just-completed reply is in the
+   model context; a settled empty completion is not reported as retained; and
+   stale reservation/completion writes fail closed.
 5. **Available: host-side Agent control** in `Sereinwhile.Admin` (SW-0036):
    list/create/show/export/audit/configure/pause/resume/revoke with explicit
    grants and hard budgets, plus a read-only `recovery` report for held
