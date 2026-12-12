@@ -116,6 +116,20 @@ async function main() {
     const empty = await runCli(["list"], env);
     assert(empty.stdout.includes("No Agents."), "The empty roster is reported.");
 
+    const recovery = parseJson(await runCli(["recovery"], env), "recovery");
+    assert(
+      Array.isArray(recovery.heldReservations)
+        && Array.isArray(recovery.unfinalizedTurns)
+        && Array.isArray(recovery.settledWithoutCompletedChatTurn),
+      "The recovery report exposes the three diagnostic groups.",
+    );
+    assert(
+      recovery.heldReservations.length === 0
+        && recovery.unfinalizedTurns.length === 0
+        && recovery.settledWithoutCompletedChatTurn.length === 0,
+      "The empty database has no recovery findings.",
+    );
+
     const agentId = crypto.randomUUID();
     const created = parseJson(
       await runCli(

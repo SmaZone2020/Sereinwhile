@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Npgsql;
 using Sereinwhile.ControlPlane;
 using Sereinwhile.Persistence;
 using Sereinwhile.Policy;
@@ -88,6 +89,7 @@ internal static class AdminCli
         return command switch
         {
             "list" => await ListAsync(service, config, options).ConfigureAwait(false),
+            "recovery" => await RecoveryAsync(config, options).ConfigureAwait(false),
             "show" => await ShowAsync(service, config, options).ConfigureAwait(false),
             "export" => await ExportAsync(service, config, options).ConfigureAwait(false),
             "audit" => await AuditAsync(service, config, options).ConfigureAwait(false),
@@ -138,6 +140,102 @@ internal static class AdminCli
                 + $"{agent.Model.Provider}/{agent.Model.Model}");
         }
 
+        return 0;
+    }
+
+    private static async Task<int> RecoveryAsync(
+        AdminConfig config,
+        IReadOnlyDictionary<string, string?> options)
+    {
+        CheckOptions(options);
+        var held = new List<HeldReservation>();
+        var unfinalized = new List<UnfinalizedTurn>();
+        var settledWithoutChat = new List<SettledWithoutChat>();
+
+        await using var connection = new NpgsqlConnection(config.ConnectionString);
+        await connection.OpenAsync().ConfigureAwait(false);
+
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT owner_user_id, agent_id, reservation_id, category,
+                   reserved_units, execution_started, created_at
+            FROM sereinwhile.budget_reservation
+            WHERE state = 'Active'
+            ORDER BY created_at, reservation_id
+            """,
+            connection))
+        await using (var reader = await command.ExecuteReaderAsync().ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync().ConfigureAwait(false))
+            {
+                held.Add(new HeldReservation(
+                    reader.GetString(0),
+                    reader.GetFieldValue<Guid>(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    reader.GetInt64(4),
+                    reader.GetBoolean(5),
+                    reader.GetFieldValue<DateTimeOffset>(6)));
+            }
+        }
+
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT owner_user_id, agent_id, conversation_id, turn_id, status,
+                   error, reservation_id, reservation_retained, created_at
+            FROM sereinwhile.chat_turn
+            WHERE reservation_id IS NOT NULL
+              AND status <> 'Completed'
+            ORDER BY created_at, turn_id
+            """,
+            connection))
+        await using (var reader = await command.ExecuteReaderAsync().ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync().ConfigureAwait(false))
+            {
+                unfinalized.Add(new UnfinalizedTurn(
+                    reader.GetString(0),
+                    reader.GetFieldValue<Guid>(1),
+                    reader.GetFieldValue<Guid>(2),
+                    reader.GetFieldValue<Guid>(3),
+                    reader.GetString(4),
+                    reader.GetString(5),
+                    reader.GetString(6),
+                    reader.GetBoolean(7),
+                    reader.GetFieldValue<DateTimeOffset>(8)));
+            }
+        }
+
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT r.owner_user_id, r.agent_id, r.reservation_id,
+                   r.actual_units, r.settled_at
+            FROM sereinwhile.budget_reservation AS r
+            LEFT JOIN sereinwhile.chat_turn AS t
+              ON t.reservation_id = r.reservation_id
+             AND t.status = 'Completed'
+            WHERE r.state = 'Settled'
+              AND t.turn_id IS NULL
+            ORDER BY r.settled_at, r.reservation_id
+            """,
+            connection))
+        await using (var reader = await command.ExecuteReaderAsync().ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync().ConfigureAwait(false))
+            {
+                settledWithoutChat.Add(new SettledWithoutChat(
+                    reader.GetString(0),
+                    reader.GetFieldValue<Guid>(1),
+                    reader.GetString(2),
+                    reader.GetInt64(3),
+                    reader.GetFieldValue<DateTimeOffset>(4)));
+            }
+        }
+
+        Console.WriteLine(
+            JsonSerializer.Serialize(
+                new RecoveryReport(held, unfinalized, settledWithoutChat),
+                JsonOptions));
         return 0;
     }
 
@@ -436,6 +534,7 @@ internal static class AdminCli
 
             Commands:
               list
+              recovery
               show    --agent <guid>
               export  --agent <guid>
               audit   --agent <guid>
@@ -454,6 +553,41 @@ internal static class AdminCli
 
             The secret-key-name is a host environment variable name, never a credential value.
             The CLI never prints the credential and does not call a model provider.
+
+            recovery lists active budget reservations, non-completed chat turns with
+            a reservation id, and settled reservations without a completed chat turn.
             """);
     }
+
+    private sealed record RecoveryReport(
+        IReadOnlyList<HeldReservation> HeldReservations,
+        IReadOnlyList<UnfinalizedTurn> UnfinalizedTurns,
+        IReadOnlyList<SettledWithoutChat> SettledWithoutCompletedChatTurn);
+
+    private sealed record HeldReservation(
+        string OwnerUserId,
+        Guid AgentId,
+        string ReservationId,
+        string Category,
+        long ReservedUnits,
+        bool ExecutionStarted,
+        DateTimeOffset CreatedAt);
+
+    private sealed record UnfinalizedTurn(
+        string OwnerUserId,
+        Guid AgentId,
+        Guid ConversationId,
+        Guid TurnId,
+        string Status,
+        string Error,
+        string ReservationId,
+        bool ReservationRetained,
+        DateTimeOffset CreatedAt);
+
+    private sealed record SettledWithoutChat(
+        string OwnerUserId,
+        Guid AgentId,
+        string ReservationId,
+        long ActualUnits,
+        DateTimeOffset SettledAt);
 }

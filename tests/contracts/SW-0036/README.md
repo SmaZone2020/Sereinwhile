@@ -8,6 +8,8 @@ service, browser or credential value is used.
 ## Commands covered
 
 - `list` on an empty and populated roster
+- `recovery` diagnostic report (active reservations, non-completed turns with
+  a reservation id, settled reservations without a completed chat turn)
 - `create` with a grant and hard budget allocation
 - `show` and `export`
 - `configure` model
