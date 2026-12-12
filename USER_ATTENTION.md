@@ -1,6 +1,6 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-13 02:17 Beijing (UTC+8)
+Last updated: 2026-12-13 02:56 Beijing (UTC+8)
 Operator: autonomous OpenCode session
 
 This file is the human handoff for the unattended shift. It lists what has been
@@ -37,9 +37,10 @@ as released or production-ready.
 - SW-0017 browser matrix: 40 cases plus interaction, request-boundary and
   Host-restart resume checks.
 - SW-0017 PostgreSQL runner: all seed and restart groups, including the
-  previous-migration upgrade with duplicate pending turns, same-key lock race,
-  post-lock history race, store guards, pending/cancelled retry reporting, and
-  turn-serialization/idempotency checks.
+  previous-migration upgrade with duplicate pending turns and Active/Settled
+  retention, same-key lock race, post-lock history race, store guards,
+  payload-matched pending/cancelled retry reporting with the held reservation,
+  and turn-serialization/idempotency checks.
 - SW-0013 control-plane runner: all seed and restart groups.
 - SW-0031 provider/ledger runner: all seed and restart groups, including
   receipt-backed recovery and receiptless retention.
