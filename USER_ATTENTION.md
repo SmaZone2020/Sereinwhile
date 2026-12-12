@@ -41,7 +41,9 @@ as released or production-ready.
   previous-migration upgrade with duplicate pending turns and Active/Settled
   retention, same-key lock race, post-lock history race, store guards,
   payload-matched pending/cancelled retry reporting with the held reservation,
-  and turn-serialization/idempotency checks.
+  exactly-once current input and anchor history, a missing-turn reservation
+  guard, the empty completion's own Settled ledger state, and
+  turn-serialization/idempotency checks.
 - SW-0013 control-plane runner: all seed and restart groups.
 - SW-0031 provider/ledger runner: all seed and restart groups, including
   receipt-backed recovery and receiptless retention.
