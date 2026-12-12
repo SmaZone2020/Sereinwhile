@@ -11,9 +11,10 @@ service, browser or credential value is used.
 - `recovery` diagnostic report (active reservations, non-completed turns with
   a reservation id, settled reservations without a completed chat turn) on an
   empty database and against a populated SQL fixture, including a completed
-  control row that must not be reported, a second owner that must not leak, and
-  an unmigrated database that must fail closed with a typed JSON error before
-  any migration runs
+  control row that must not be reported, a completed turn whose assistant
+  message is missing that must still be reported, a second owner whose
+  reservations and turns must not leak, and an unmigrated database that must
+  fail closed with a typed JSON error before any migration runs
 - `create` with a grant and hard budget allocation
 - `show` and `export`
 - `configure` model

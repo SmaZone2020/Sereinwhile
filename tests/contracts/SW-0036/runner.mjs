@@ -214,6 +214,10 @@ async function main() {
     const completedAssistantId = crypto.randomUUID();
     const otherOwner = "owner-sw0036-other";
     const otherAgentId = crypto.randomUUID();
+    const otherConversationId = crypto.randomUUID();
+    const otherPendingTurnId = crypto.randomUUID();
+    const missingMessageReservationId = "sw0036-res-missing-message";
+    const missingMessageTurnId = crypto.randomUUID();
     await psql(
       cluster,
       `
@@ -236,6 +240,12 @@ async function main() {
       VALUES
         ('${otherOwner}', '${otherAgentId}', 'Other owner Agent', 'Paused', 1, 1,
          'synthetic', 'other-model', 'OTHER_KEY', now(), now());
+
+      INSERT INTO sereinwhile.conversation
+        (owner_user_id, agent_id, conversation_id, title, created_at, updated_at)
+      VALUES
+        ('${otherOwner}', '${otherAgentId}', '${otherConversationId}',
+         'Other owner fixture', now(), now());
 
       INSERT INTO sereinwhile.agent_budget_allocation
         (owner_user_id, agent_id, category, limit_units)
@@ -277,7 +287,17 @@ async function main() {
          'fixture-ticket', 'fixture-grant', 'fixture-request', 'model.completion',
          'invoke', 'user-interaction', 'scope', 'local', NULL, 'PreApproved', 1,
          10, NULL, 'Active', false, NULL, NULL, now(), now() + interval '1 hour',
-         NULL, 'fixture-other-active', NULL, NULL);
+         NULL, 'fixture-other-active', NULL, NULL),
+        ('${missingMessageReservationId}', '${OWNER}', '${agentId}', 'UserInteraction',
+         'fixture-ticket', 'fixture-grant', 'fixture-request', 'model.completion',
+         'invoke', 'user-interaction', 'scope', 'local', NULL, 'PreApproved', 1,
+         10, 4, 'Settled', false, NULL, NULL, now(), now() + interval '1 hour',
+         now(), 'fixture-missing-message', NULL, NULL),
+        ('sw0036-res-other-settled', '${otherOwner}', '${otherAgentId}', 'UserInteraction',
+         'fixture-ticket', 'fixture-grant', 'fixture-request', 'model.completion',
+         'invoke', 'user-interaction', 'scope', 'local', NULL, 'PreApproved', 1,
+         10, 3, 'Settled', false, NULL, NULL, now(), now() + interval '1 hour',
+         now(), 'fixture-other-settled', NULL, NULL);
 
       INSERT INTO sereinwhile.chat_turn
         (turn_id, owner_user_id, agent_id, conversation_id, idempotency_key,
@@ -292,7 +312,15 @@ async function main() {
         ('${completedTurnId}', '${OWNER}', '${agentId}', '${conversationId}',
          'fixture-completed-turn', '${completedUserId}',
          '${completedAssistantId}', 'Completed', 'None',
-         '${completedReservationId}', false, 3, 4, 5, now(), now());
+         '${completedReservationId}', false, 3, 4, 5, now(), now()),
+        ('${missingMessageTurnId}', '${OWNER}', '${agentId}', '${conversationId}',
+         'fixture-missing-message-turn', '${crypto.randomUUID()}',
+         '${crypto.randomUUID()}', 'Completed', 'None',
+         '${missingMessageReservationId}', false, 2, 2, 4, now(), now()),
+        ('${otherPendingTurnId}', '${otherOwner}', '${otherAgentId}', '${otherConversationId}',
+         'fixture-other-pending', '${crypto.randomUUID()}', NULL, 'Pending',
+         'other pending turn', 'sw0036-res-other-active', true,
+         NULL, NULL, NULL, now(), now());
       `,
     );
 
@@ -309,17 +337,23 @@ async function main() {
       populated.unfinalizedTurns.length === 1
         && populated.unfinalizedTurns[0].turnId === pendingTurnId
         && populated.unfinalizedTurns[0].status === "Pending"
-        && populated.unfinalizedTurns[0].reservationId === activeReservationId,
-      "The recovery report lists the non-completed turn bound to a reservation.",
+        && populated.unfinalizedTurns[0].reservationId === activeReservationId
+        && !populated.unfinalizedTurns.some((row) => row.ownerUserId === otherOwner),
+      "The recovery report lists only the configured owner's non-completed turn.",
     );
+    const settled = populated.settledWithoutCompletedChatTurn;
     assert(
-      populated.settledWithoutCompletedChatTurn.length === 1
-        && populated.settledWithoutCompletedChatTurn[0].reservationId === settledReservationId
-        && populated.settledWithoutCompletedChatTurn[0].actualUnits === 7
-        && !populated.settledWithoutCompletedChatTurn.some(
-          (row) => row.reservationId === completedReservationId,
-        ),
-      "The recovery report lists the settled orphan and excludes the completed reservation.",
+      settled.length === 2
+        && settled.some(
+          (row) => row.reservationId === settledReservationId && row.actualUnits === 7,
+        )
+        && settled.some(
+          (row) => row.reservationId === missingMessageReservationId
+            && row.actualUnits === 4,
+        )
+        && !settled.some((row) => row.reservationId === completedReservationId)
+        && !settled.some((row) => row.ownerUserId === otherOwner),
+      "The recovery report lists settled orphans, flags a completed turn without a stored message, and excludes the completed control and other owner.",
     );
     assert(
       !JSON.stringify(populated).includes(CREDENTIAL_VALUE),
