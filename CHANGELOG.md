@@ -4,6 +4,7 @@
 - Added the SW-0028 Service egress and target-client control boundary ADR and deterministic contract fixture. No production Service, Client, tunnel or model integration is claimed.
 - Verified the official beUI base button with a Gravity icon in a standalone React web probe (SW-0003).
 - Added an English-only prompt library and deterministic validation probe for the reviewed prompt catalog (SW-0007).
+- Added the PostgreSQL state and outbox migration with isolated restart, restore, concurrency and redelivery checks (SW-0008).
 - Documented client-initiated Service connections and target-owned AI sessions and local permissions for remote application control (SW-0027).
 
 - Verified the Docker-hosted .NET and React build, the local AI abstraction, and the Windows and Android MAUI template builds with reproducible Phase 0 fixtures (SW-0001).

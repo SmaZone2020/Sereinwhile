@@ -1,5 +1,7 @@
 # Decisions
 
+[ADR-0006](docs/adr/0006-relational-state-and-outbox.md) selects single-store PostgreSQL transactions and EF Core ownership for the initial persistence slice. Marten is deferred. The SQL evidence does not certify a future ORM adapter.
+
 [ADR-0004](docs/adr/0004-client-remote-control.md) defines Service and Client connection direction and assigns remote application operations, AI context and local capability checks to the target Client.
 
 [ADR-0005](docs/adr/0005-service-egress-and-client-control-boundary.md) makes Service-to-Client and Service-to-peer-Service dialing forbidden, keeps infrastructure egress explicitly allowlisted, and binds Client A's application-level requests to Client B's AI context and local grants.
