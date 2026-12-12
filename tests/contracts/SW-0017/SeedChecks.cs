@@ -1,3 +1,4 @@
+using Npgsql;
 using Sereinwhile.Chat;
 using Sereinwhile.ControlPlane;
 using Sereinwhile.Policy;
@@ -31,6 +32,7 @@ internal static class SeedChecks
         await RosterAndCreationAsync(harness, cancellationToken).ConfigureAwait(false);
         await CompletionAndReplayAsync(harness, cancellationToken).ConfigureAwait(false);
         await TurnSerializationAndIdempotencyAsync(harness, cancellationToken).ConfigureAwait(false);
+        await SameKeyRaceAsync(harness, cancellationToken).ConfigureAwait(false);
         await IsolationAsync(harness, cancellationToken).ConfigureAwait(false);
         await PausedAgentAsync(harness, cancellationToken).ConfigureAwait(false);
         await MissingRouteAsync(harness, cancellationToken).ConfigureAwait(false);
@@ -273,6 +275,146 @@ internal static class SeedChecks
             "Reusing an idempotency key with different text is a conflict.");
         Check.Equal(1, harness.Handler.Requests - before, "The conflicting replay makes no provider call.");
         Console.WriteLine("PASS  per-conversation turn serialization and idempotency payload binding");
+    }
+
+    private static async Task SameKeyRaceAsync(
+        Harness harness,
+        CancellationToken cancellationToken)
+    {
+        Guid conversationId = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, conversationId);
+        DateTimeOffset now = harness.Clock.UtcNow;
+        Guid userMessageId = Guid.NewGuid();
+        Guid assistantMessageId = Guid.NewGuid();
+        const string Key = "serialized-race-key";
+        const string Text = "race same key";
+        string lockKey = $"{Fixtures.Owner}:{conversationId:N}";
+
+        await using var blocker = new NpgsqlConnection(harness.ConnectionString);
+        await blocker.OpenAsync(cancellationToken);
+        await using var blockerTransaction = await blocker.BeginTransactionAsync(cancellationToken);
+        await using (var lockCommand = new NpgsqlCommand(
+            "SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))",
+            blocker,
+            blockerTransaction))
+        {
+            lockCommand.Parameters.AddWithValue("key", lockKey);
+            await lockCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var turn = new ChatTurnRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            conversationId,
+            userMessageId,
+            Key,
+            userMessageId,
+            null,
+            ChatTurnStatus.Pending,
+            ChatErrorCode.None,
+            null,
+            false,
+            null,
+            null,
+            null,
+            now,
+            now);
+        var message = new ChatMessageRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            conversationId,
+            userMessageId,
+            ChatMessageRole.User,
+            Text,
+            [],
+            now,
+            0);
+
+        Task<BeginTurnResult> racing = harness.ChatStore.BeginTurnAsync(
+            turn,
+            message,
+            cancellationToken);
+        await WaitForAdvisoryWaiterAsync(harness.ConnectionString, cancellationToken);
+
+        // Seed a completed turn under the same key while BeginTurn is blocked.
+        // A pre-lock idempotency read would miss this row and then fail on the
+        // message primary key or the turn unique index instead of replaying.
+        await using (var seeder = new NpgsqlConnection(harness.ConnectionString))
+        {
+            await seeder.OpenAsync(cancellationToken);
+            await using var insert = new NpgsqlCommand(
+                """
+                INSERT INTO sereinwhile.chat_message
+                    (owner_user_id, agent_id, conversation_id, message_id,
+                     role, content, created_at)
+                VALUES
+                    (@owner, @agent, @conversation, @user, 'User', @text, @now),
+                    (@owner, @agent, @conversation, @assistant, 'Assistant',
+                     'race answer', @now);
+
+                INSERT INTO sereinwhile.chat_turn
+                    (turn_id, owner_user_id, agent_id, conversation_id,
+                     idempotency_key, user_message_id, assistant_message_id,
+                     status, error, reservation_id, reservation_retained,
+                     input_tokens, output_tokens, actual_units,
+                     created_at, updated_at)
+                VALUES
+                    (@turn, @owner, @agent, @conversation, @key, @user, @assistant,
+                     'Completed', 'None', NULL, false, 3, 4, 5, @now, @now);
+                """,
+                seeder);
+            insert.Parameters.AddWithValue("owner", Fixtures.Owner);
+            insert.Parameters.AddWithValue("agent", Fixtures.AgentMain);
+            insert.Parameters.AddWithValue("conversation", conversationId);
+            insert.Parameters.AddWithValue("user", userMessageId);
+            insert.Parameters.AddWithValue("assistant", assistantMessageId);
+            insert.Parameters.AddWithValue("turn", Guid.NewGuid());
+            insert.Parameters.AddWithValue("key", Key);
+            insert.Parameters.AddWithValue("text", Text);
+            insert.Parameters.AddWithValue("now", now);
+            await insert.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await blockerTransaction.CommitAsync(cancellationToken);
+        BeginTurnResult result = await racing;
+        Check.Equal(
+            BeginTurnOutcome.ReplayCompleted,
+            result.Outcome,
+            "A same-key turn that completed while the request waited is replayed.");
+        Check.Equal(
+            assistantMessageId,
+            result.AssistantMessage?.MessageId,
+            "The replay returns the completed assistant message.");
+    }
+
+    private static async Task WaitForAdvisoryWaiterAsync(
+        string connectionString,
+        CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken);
+            await using var command = new NpgsqlCommand(
+                """
+                SELECT count(*)
+                FROM pg_stat_activity
+                WHERE datname = current_database()
+                  AND wait_event_type = 'Lock'
+                  AND query LIKE '%pg_advisory_xact_lock%'
+                """,
+                connection);
+            long waiting = (long)(await command.ExecuteScalarAsync(cancellationToken) ?? 0L);
+            if (waiting > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(50, cancellationToken);
+        }
+
+        throw new CheckFailedException(
+            "The racing BeginTurn call did not block on the advisory lock.");
     }
 
     private static async Task IsolationAsync(
