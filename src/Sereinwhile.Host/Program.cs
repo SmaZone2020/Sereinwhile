@@ -103,8 +103,11 @@ else
     Console.WriteLine($"Web root not found at {webRoot}; serving API only.");
 }
 
+string bindBoundary = configuration.AllowContainerBind
+    ? "container bind opt-in active; publish only to a loopback host interface"
+    : "loopback only";
 Console.WriteLine(
-    $"Sereinwhile SW-0017 host listening on {configuration.ListenUrl} (loopback only, single local owner).");
+    $"Sereinwhile SW-0032 host listening on {configuration.ListenUrl} ({bindBoundary}, single local owner).");
 Console.WriteLine(
     configuration.Route is null
         ? "No trusted provider route is configured; chat requests will fail closed."

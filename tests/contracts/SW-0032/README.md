@@ -1,0 +1,199 @@
+# SW-0032 local Docker application composition
+
+This slice runs the real Sereinwhile Host, the built MobileWeb chat client,
+PostgreSQL and a deterministic synthetic OpenAI-compatible provider together with
+Docker Compose. A clean local start opens the real chat page at
+`http://127.0.0.1:5217/`, not the old one-button SW-0003 preview. The old preview
+project remains a historical probe and is not part of this start path.
+
+The browser talks only to the Host. The Host resolves one owner, the provider
+route, the integer price and the credential name from host environment. The
+synthetic provider is an internal Compose dependency and never contacts an
+external model endpoint. No live provider, paid call or real credential is used.
+
+## Prerequisites
+
+- Docker Engine or Docker Desktop with Compose v2.
+- Network access for the first image build only: pinned base images, NuGet
+  restore, npm install and the hash-pinned beUI vendor preparation.
+- Several GB of free disk space for the first build and image cache, and roughly
+  1.5 GB of memory for the running stack.
+
+## Start
+
+Windows PowerShell from the repository root:
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d --build --wait
+docker compose ps
+Start-Process "http://127.0.0.1:5217/"
+```
+
+Linux or WSL from the repository root:
+
+```bash
+cp .env.example .env
+docker compose up -d --build --wait
+docker compose ps
+xdg-open http://127.0.0.1:5217/   # or open in your browser
+```
+
+`Copy-Item`/`cp` is optional because every Compose default is already local-only.
+Use `.env` only when you want explicit local overrides.
+
+Watch the Host log, then stop the stack:
+
+```powershell
+docker compose logs -f host
+docker compose down
+```
+
+The database survives `docker compose down`. Remove the named local database
+volume only when you intentionally want a fresh demo database:
+
+```powershell
+docker compose down -v
+```
+
+This removes only the `sereinwhile-postgres-data` volume declared by this Compose
+project. It does not run a global volume prune.
+
+## Environment
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SEREINWHILE_PUBLISH_INTERFACE` | `127.0.0.1` | Host interface on the Docker host. Keep this loopback; broader exposure is unsupported. |
+| `SEREINWHILE_PUBLISH_PORT` | `5217` | Host port on the Docker host. |
+| `SEREINWHILE_OWNER_USER_ID` | `local-owner` | The single owner resolved by the Host. The browser cannot choose it. |
+| `SEREINWHILE_DB_NAME` | `sereinwhile` | Local database name. |
+| `SEREINWHILE_DB_USER` | `sereinwhile` | Local database user. |
+| `SEREINWHILE_DB_PASSWORD` | `sereinwhile-local-dev-only` | Clearly non-secret local development password. Do not reuse it. |
+| `SEREINWHILE_DEMO_PROVIDER_KEY` | `local-demo-not-a-secret` | Clearly non-secret demo bearer key shared by the Host and synthetic provider. |
+| `SEREINWHILE_DEMO_GRANT_EXPIRY` | `2030-12-31T23:59:59Z` | Fixed synthetic demo grant expiry. It keeps repeated starts on the original grant. Changing it after a demo volume exists changes the idempotent create payload; reset the local volume or expect a fail-closed idempotency conflict. |
+| `SEREINWHILE_VOLUME_NAME` | `sereinwhile-postgres-data` | Named PostgreSQL volume. |
+| `SEREINWHILE_NETWORK_NAME` | `sereinwhile-internal` | Internal Compose network for the Host, database and provider. |
+| `SEREINWHILE_EDGE_NETWORK_NAME` | `sereinwhile-edge` | Host-only bridge network used by the published loopback port. |
+
+The Host container binds `0.0.0.0` only because Docker's port publisher is outside
+the container. That requires the explicit
+`SEREINWHILE_ALLOW_CONTAINER_BIND=1` opt-in. The default Host configuration still
+rejects every non-loopback bind, and the opt-in permits only `0.0.0.0` or `::`,
+never a specific LAN address. Compose publishes only the Host port, and its
+default host interface is loopback. PostgreSQL and the provider have no host port
+and stay on the internal network. The Host also joins a separate bridge used only
+for the published port; the database and provider are not attached to it. That
+bridge is required for Docker port publishing and is not a general egress
+allowance for the dependencies.
+
+## Demo bootstrap and restart behavior
+
+`SEREINWHILE_BOOTSTRAP_SCENARIO=demo` creates four deterministic Agents and,
+because the Compose environment sets `SEREINWHILE_DEMO_INCLUDE_REVOKED=1`, one
+revoked Agent for fail-closed inspection. The bootstrap uses stable Agent IDs and
+command keys. Repeated starts reuse existing rows instead of creating duplicates
+and reapply the deterministic demo statuses, so a manually resumed paused seed is
+paused again on the next start. The demo grant expiry is fixed and configurable;
+it is not a production grant. A grant that has actually expired fails closed. Use
+a fresh local volume or a host-side control-plane setup for a new grant.
+
+A Host or container restart marks any pending chat turn as interrupted without
+releasing its budget reservation. Completed conversations and their messages
+remain in the named PostgreSQL volume and resume after the Host restarts.
+
+The EF migration history table is pinned to `public.__EFMigrationsHistory`. This
+keeps a second start from moving the history table into the `sereinwhile` schema
+when the PostgreSQL user also happens to be named `sereinwhile`.
+
+## Verification
+
+Run the deterministic configuration and Compose smoke checks from the repository
+root:
+
+```powershell
+node tests/contracts/SW-0032/runner.mjs
+```
+
+The runner first checks the fail-closed Host bind policy and validates the Compose
+definition without starting a container. If the Docker daemon is available it
+starts an isolated Compose project with a unique name, volume, network and free
+loopback port. It verifies the real Web page, roster, a streamed synthetic reply
+with a typed source and usage, budget settlement, conversation resume after a
+Host restart, paused/revoked Agent failures and the browser request boundary. It
+removes only that project's containers, images, networks and named volume. If
+Docker is unavailable, it prints a clear `Not Run` message and does not claim a
+pass.
+
+Host bind checks alone:
+
+```powershell
+dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release
+```
+
+## Verification results — 2026-12-13
+
+Environment: Windows, Docker Engine 29.7.2, Docker Compose v5.5.0, .NET SDK
+11.0.101 targeting net10.0, Node 24.13.0, npm 11.6.2, PostgreSQL 18.6 container.
+
+| Command | Result |
+|---|---|
+| `node tests/contracts/SW-0032/runner.mjs` | Passed all non-Docker and Docker checks: fail-closed bind policy, Compose definition, clean startup health, real Web page, roster boundary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, browser request-field rejection and isolated cleanup. |
+| `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` | 15 checks passed. |
+| `docker compose up -d --build` | The default stack served `/api/health` with `{"status":"ok"}` and the real page with title `Sereinwhile` at `http://127.0.0.1:5217/`. The roster contained the four demo Agents and the revoked seed. |
+| `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` | Passed with 0 warnings and 0 errors; Persistence and dependencies built transitively. |
+| `dotnet format ... --verify-no-changes --no-restore` | Passed for Host, Persistence and the SW-0032 fixture. |
+| `node scripts/quality.mjs` | All repository quality gates passed. |
+| `npm --prefix src/Sereinwhile.MobileWeb audit --audit-level=high` | `found 0 vulnerabilities`. |
+| NuGet `--vulnerable --include-transitive` | No vulnerable packages for Host, Persistence or the SW-0032 fixture. |
+| `node tests/contracts/SW-0017/runner.mjs` | Passed all seed and restart groups as a regression check. |
+| `node tests/contracts/SW-0017/browser.mjs` | 40 browser cases plus interaction checks passed, including the request boundary and resume after Host restart. |
+| `$env:DOCKER_HOST='npipe:////./pipe/sw0032-missing-daemon'; node tests/contracts/SW-0032/runner.mjs` (temporary invalid Docker host, PowerShell) | Non-Docker checks passed; the runtime smoke printed `NOT RUN` and exited 0 without claiming a pass. |
+| `git diff --check` | Passed. |
+
+Not Run: live provider or paid call, host authentication/TLS/origin-CSRF or
+multi-user authorization, native MAUI/WebView, real OS IME/keyboard, screen
+reader, high-contrast or 200% zoom, multi-node budget coordination, soak or
+benchmark. Manual visual browser inspection was not performed by the agent; the
+default stack was started for user inspection at `http://127.0.0.1:5217/`. Stop
+it with `docker compose down`.
+
+## Troubleshooting
+
+- **Port already in use**: set `SEREINWHILE_PUBLISH_PORT` to another free port and
+  run `docker compose up -d` again.
+- **Build fails while pulling images or packages**: confirm registry, NuGet and
+  npm access. The first build requires network access; later builds reuse layers.
+- **Host unhealthy**: inspect `docker compose logs db provider host`. The Host
+  waits for both dependencies to become healthy before it starts.
+- **`libgssapi_krb5.so.2` message**: the official ASP.NET runtime image does not
+  include the optional GSS/Kerberos library. The message comes from the Npgsql
+  native probe; the PostgreSQL connection and the smoke checks still pass. It is
+  not a credential or connectivity failure.
+- **Login/credential-shaped data appears in logs**: not expected. The demo key is
+  non-secret and the Host never logs the credential value, prompt body, provider
+  URL or raw provider response.
+- **Reset the demo**: `docker compose down -v` removes only this project's named
+  volume. Changing `SEREINWHILE_DEMO_GRANT_EXPIRY` after a demo volume exists
+  changes the idempotent create payload; the next start fails closed with an
+  actionable idempotency conflict. Reset the volume or restore the previous
+  expiry.
+- **Database password change**: update `SEREINWHILE_DB_PASSWORD` in `.env` and
+  remove the old local volume before starting; the connection string uses the
+  same value. Avoid semicolons in the local password because the ADO.NET
+  connection string is semicolon-delimited.
+
+## Current limitations
+
+- No host authentication, TLS, origin/CSRF protection, per-route authorization or
+  multi-user identity. This stack is local-only and single-owner.
+- The provider is synthetic and deterministic. There is no live provider, paid
+  call, production price or real credential path in this composition.
+- The browser still cannot create Agents, pause/resume/revoke an Agent, select an
+  owner, or choose a provider endpoint, price or credential. The paused and
+  revoked seeds are host-side demo fixtures.
+- The revoked Agent is a local inspection fixture; it is not a general browser
+  control workflow.
+- Native MAUI/WebView, real OS IME/keyboard, screen-reader, high-contrast and
+  200% zoom behavior are outside this Docker slice and remain Not Run.
+- The synthetic source URL is a deterministic citation fixture and is not a real
+  web source.

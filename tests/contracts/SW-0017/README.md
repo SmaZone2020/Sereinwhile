@@ -200,8 +200,9 @@ and `mobile-390x844-dark-resume.png`.
 
 - No live provider, paid request, production price or credential is used. The
   route, model, price and synthetic credential are local fixture configuration.
-- No Docker composition is included; SW-0032 remains open. The full MVP exit is
-  not claimed.
+- This slice does not include the Docker composition. SW-0032 now supplies it
+  separately in [the local Docker composition](../SW-0032/README.md). The full MVP
+  exit is not claimed.
 - No network authentication, TLS, origin/CSRF protection or multi-user
   authorization exists. The host is loopback-only and single-owner.
 - No background scheduler, outbox consumer, tool execution, desktop automation,
@@ -221,12 +222,14 @@ and `mobile-390x844-dark-resume.png`.
 - Multi-node budget coordination, provider retry/circuit breaking, streaming
   backpressure, tokenizer-accurate estimation and a production deletion/retention
   policy are not implemented.
-- The demo bootstrap is a host-side local fixture. It creates four Agents but no
+- The demo bootstrap is a host-side local fixture. It creates four Agents (plus
+  an opt-in revoked fifth Agent for the SW-0032 Docker composition) but no
   conversations, messages or citations; the browser cannot create Agents. Its
-  grant expiry is fixed at 2030-12-31 so the create command is idempotent across
-  restarts; a real host setup must issue its own grant and budget. It does not
-  reconfigure an existing Agent, so a changed route requires the host-side model
-  configuration command or a fresh disposable database.
+  grant expiry is a fixed, configurable synthetic value (default
+  `9999-12-31T23:59:59Z`) so the create command is idempotent across restarts; it
+  is not a real grant and a real host setup must issue its own grant and budget.
+  It does not reconfigure an existing Agent, so a changed route requires the
+  host-side model configuration command or a fresh disposable database.
 - A conversation transcript over 256 messages is rejected with a typed
   `ContextTooLong` failure rather than silently truncated. An assistant response
   over 1,000,000 characters is rejected before the oversized delta is emitted,

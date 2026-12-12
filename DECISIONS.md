@@ -1,5 +1,7 @@
 # Decisions
 
+SW-0032 keeps the SW-0017 loopback-only default. `SEREINWHILE_ALLOW_CONTAINER_BIND=1` is a narrow container-only opt-in that permits only the unspecified bind addresses `0.0.0.0` or `::`; a specific non-loopback address is still rejected. Compose publishes only the Host port and defaults its host interface to `127.0.0.1`; PostgreSQL and the synthetic provider have no host port and stay on an internal network. This does not authorize broader exposure or replace the missing host authentication decision.
+
 SW-0017 keeps the first real chat Host loopback-only and resolves one owner from host configuration; the browser cannot select owner identity, endpoint, price or credential values. Host authentication, TLS, origin/CSRF protection and multi-user authorization remain a required decision before any broader exposure.
 
 [ADR-0007](docs/adr/0007-durable-budget-ledger.md) records the SW-0031 durable hard-budget ledger: the same PostgreSQL store, row-locked reservation/settlement transactions, a validated SW-0009 restore/checkpoint surface, a durable provider-validated usage receipt written only after a complete validated stream, receipt-only restart recovery with in-flight retention when no receipt exists, and original price snapshots.

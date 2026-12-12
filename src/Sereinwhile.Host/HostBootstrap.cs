@@ -9,31 +9,39 @@ namespace Sereinwhile.Host;
 /// conversations, messages, citations or model activity. Only an explicit
 /// SEREINWHILE_BOOTSTRAP_SCENARIO=demo enables it. Real setup remains a host-side
 /// operation outside the browser boundary.
+///
+/// The bootstrap is idempotent: stable Agent IDs and command keys mean repeated
+/// starts reuse the existing rows. A fixed, configurable demo grant expiry keeps
+/// the original grant stable across restarts. The opt-in revoked seed exists only
+/// to make the fail-closed revocation path visible and testable; it is not a real
+/// control-plane workflow.
 /// </summary>
 public sealed class HostBootstrap
 {
-    private static readonly IReadOnlyList<SeedAgent> Agents =
+    private static readonly IReadOnlyList<SeedAgent> BaseAgents =
     [
         new(
             Guid.Parse("5a1f3c0e-0d1b-4a6e-9a51-000000000001"),
             "Analyst",
-            false),
+            AgentStatus.Available),
         new(
             Guid.Parse("5a1f3c0e-0d1b-4a6e-9a51-000000000002"),
             "Empty workspace",
-            false),
+            AgentStatus.Available),
         new(
             Guid.Parse("5a1f3c0e-0d1b-4a6e-9a51-000000000003"),
             "Long context",
-            false),
+            AgentStatus.Available),
         new(
             Guid.Parse("5a1f3c0e-0d1b-4a6e-9a51-000000000004"),
             "Paused agent",
-            true),
+            AgentStatus.Paused),
     ];
 
-    private static readonly DateTimeOffset GrantExpiry =
-        new(2030, 12, 31, 23, 59, 59, TimeSpan.Zero);
+    private static readonly SeedAgent RevokedAgent = new(
+        Guid.Parse("5a1f3c0e-0d1b-4a6e-9a51-000000000005"),
+        "Revoked agent",
+        AgentStatus.Revoked);
 
     private readonly AgentControlService _control;
 
@@ -62,7 +70,10 @@ public sealed class HostBootstrap
             configuration.Route.Provider,
             configuration.Route.ModelId,
             configuration.Route.SecretKeyName);
-        foreach (SeedAgent seed in Agents)
+        IEnumerable<SeedAgent> seeds = configuration.IncludeRevokedDemoAgent
+            ? BaseAgents.Append(RevokedAgent)
+            : BaseAgents;
+        foreach (SeedAgent seed in seeds)
         {
             var grant = new GrantDefinition(
                 $"grant-{seed.AgentId:N}-chat",
@@ -70,7 +81,7 @@ public sealed class HostBootstrap
                 configuration.Operation,
                 configuration.Purpose,
                 ResourceScope.ForScope(configuration.ScopeId),
-                GrantExpiry,
+                configuration.DemoGrantExpiry,
                 ApprovalMode.PreApproved);
             var budget = new BudgetAllocationDefinition(BudgetCategory.UserInteraction, 10_000);
             var command = new CreateAgentCommand(
@@ -113,7 +124,7 @@ public sealed class HostBootstrap
             await ApplyStatusAsync(
                 configuration.OwnerUserId,
                 agent,
-                seed.Paused,
+                seed.DesiredStatus,
                 cancellationToken).ConfigureAwait(false);
         }
     }
@@ -121,17 +132,24 @@ public sealed class HostBootstrap
     private async Task ApplyStatusAsync(
         string ownerUserId,
         AgentSnapshot agent,
-        bool paused,
+        AgentStatus desiredStatus,
         CancellationToken cancellationToken)
     {
-        if (agent.Status == AgentStatus.Revoked)
+        if (agent.Status == desiredStatus)
         {
             return;
         }
 
-        AgentControlOperation? operation = paused
-            ? agent.Status == AgentStatus.Available ? AgentControlOperation.Pause : null
-            : agent.Status == AgentStatus.Paused ? AgentControlOperation.Resume : null;
+        AgentControlOperation? operation = desiredStatus switch
+        {
+            AgentStatus.Paused when agent.Status == AgentStatus.Available =>
+                AgentControlOperation.Pause,
+            AgentStatus.Available when agent.Status == AgentStatus.Paused =>
+                AgentControlOperation.Resume,
+            AgentStatus.Revoked when agent.Status != AgentStatus.Revoked =>
+                AgentControlOperation.Revoke,
+            _ => null,
+        };
         if (operation is null)
         {
             return;
@@ -155,5 +173,5 @@ public sealed class HostBootstrap
         }
     }
 
-    private sealed record SeedAgent(Guid AgentId, string Name, bool Paused);
+    private sealed record SeedAgent(Guid AgentId, string Name, AgentStatus DesiredStatus);
 }

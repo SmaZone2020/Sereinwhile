@@ -3,7 +3,7 @@ Knowledge gathers quietly. An open, persistent, human-governed cognitive agent p
 
 Start with [AGENTS.md](AGENTS.md), [TODO](TODO.md), [Architecture](ARCHITECTURE.md), [Design](DESIGN.md), [Decisions](DECISIONS.md), and [Roadmap](ROADMAP.md). See [中文 README](README.zh-CN.md).
 
-Current executable slice: the [SW-0017 local chat](tests/contracts/SW-0017/README.md) runs a loopback-only Host/API, owner-scoped PostgreSQL conversations and the real Web client through the SW-0013 control plane and SW-0031 model execution. It uses only deterministic synthetic HTTP and a disposable database fixture; it does not claim the full MVP, Docker composition or a live provider.
+Current executable slice: the [SW-0032 local Docker composition](tests/contracts/SW-0032/README.md) starts the real .NET Host, the built Web chat, PostgreSQL and a deterministic synthetic OpenAI-compatible provider together. A clean local start serves the real chat page at `http://127.0.0.1:5217/` and replaces the old one-button preview for local runs. The [SW-0017 local chat](tests/contracts/SW-0017/README.md) remains the chat contract: loopback-only Host/API, owner-scoped PostgreSQL conversations and SW-0013/SW-0031 execution. Only deterministic synthetic HTTP is used; no live provider, full MVP or production exposure is claimed.
 
 ## Sections
 - [Product vision](docs/01-product-vision.md) and [requirements](docs/02-product-requirements.md).

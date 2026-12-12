@@ -24,7 +24,9 @@ public sealed class AgentControlStore : IAgentControlStore
         }
 
         _options = new DbContextOptionsBuilder<AgentControlDbContext>()
-            .UseNpgsql(connectionString)
+            .UseNpgsql(
+                connectionString,
+                migrations => migrations.MigrationsHistoryTable("__EFMigrationsHistory", "public"))
             .Options;
     }
 
@@ -37,7 +39,9 @@ public sealed class AgentControlStore : IAgentControlStore
         CancellationToken cancellationToken = default)
     {
         var options = new DbContextOptionsBuilder<AgentControlDbContext>()
-            .UseNpgsql(connectionString)
+            .UseNpgsql(
+                connectionString,
+                migrations => migrations.MigrationsHistoryTable("__EFMigrationsHistory", "public"))
             .Options;
         await using var context = new AgentControlDbContext(options);
         await context.Database.MigrateAsync(cancellationToken);

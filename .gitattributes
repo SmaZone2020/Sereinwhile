@@ -4,3 +4,7 @@
 *.mjs text eol=lf
 *.cs text eol=lf
 *.yml text eol=lf
+*.yaml text eol=lf
+Dockerfile text eol=lf
+*.sh text eol=lf
+*.ps1 text eol=crlf

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using Sereinwhile.Chat;
 using Sereinwhile.ModelProvider;
 using Sereinwhile.Policy;
@@ -15,15 +14,22 @@ namespace Sereinwhile.Host;
 /// </summary>
 public sealed class HostConfiguration
 {
-    public const string DefaultBindAddress = "127.0.0.1";
+    public const string DefaultBindAddress = HostBindPolicy.DefaultBindAddress;
     public const int DefaultPort = 5217;
     public const int DefaultMaxOutputTokens = 512;
     public const int DefaultDeadlineSeconds = 120;
+    public const string DefaultDemoGrantExpiry = "2030-12-31T23:59:59Z";
+
+    private static readonly DateTimeOffset DefaultDemoGrantExpiryValue = DateTimeOffset.Parse(
+        DefaultDemoGrantExpiry,
+        CultureInfo.InvariantCulture,
+        DateTimeStyles.AdjustToUniversal);
 
     private HostConfiguration(
         string ownerUserId,
         string connectionString,
         string bindAddress,
+        bool allowContainerBind,
         int port,
         string webRoot,
         ModelProviderRoute? route,
@@ -34,11 +40,14 @@ public sealed class HostConfiguration
         int policyVersion,
         int maxOutputTokens,
         TimeSpan deadline,
-        string? bootstrapScenario)
+        string? bootstrapScenario,
+        DateTimeOffset demoGrantExpiry,
+        bool includeRevokedDemoAgent)
     {
         OwnerUserId = ownerUserId;
         ConnectionString = connectionString;
         BindAddress = bindAddress;
+        AllowContainerBind = allowContainerBind;
         Port = port;
         WebRoot = webRoot;
         Route = route;
@@ -50,6 +59,8 @@ public sealed class HostConfiguration
         MaxOutputTokens = maxOutputTokens;
         Deadline = deadline;
         BootstrapScenario = bootstrapScenario;
+        DemoGrantExpiry = demoGrantExpiry;
+        IncludeRevokedDemoAgent = includeRevokedDemoAgent;
     }
 
     public string OwnerUserId { get; }
@@ -57,6 +68,13 @@ public sealed class HostConfiguration
     public string ConnectionString { get; }
 
     public string BindAddress { get; }
+
+    /// <summary>
+    /// True when the explicit container opt-in is enabled. It permits only a
+    /// wildcard bind; a specific non-loopback address is still rejected. It does
+    /// not change the Compose host-side loopback publication default.
+    /// </summary>
+    public bool AllowContainerBind { get; }
 
     public int Port { get; }
 
@@ -80,6 +98,19 @@ public sealed class HostConfiguration
 
     public string? BootstrapScenario { get; }
 
+    /// <summary>
+    /// Synthetic local demo grant expiry. It is fixed so repeated host starts keep
+    /// the original grant rather than rotating it. It is not a production grant.
+    /// </summary>
+    public DateTimeOffset DemoGrantExpiry { get; }
+
+    /// <summary>
+    /// Adds the local revoked-Agent seed so the fail-closed revocation path can be
+    /// inspected and smoke-tested. It is off by default and only used by the demo
+    /// bootstrap.
+    /// </summary>
+    public bool IncludeRevokedDemoAgent { get; }
+
     public ChatAuthorizationOptions Authorization =>
         new(Capability, Operation, Purpose, ScopeId, BudgetCategory.UserInteraction, PolicyVersion);
 
@@ -98,12 +129,10 @@ public sealed class HostConfiguration
         }
 
         string connectionString = Require("SEREINWHILE_DATABASE");
-        string bindAddress = Optional("SEREINWHILE_BIND_ADDRESS") ?? DefaultBindAddress;
-        if (!IsLoopback(bindAddress))
-        {
-            throw new InvalidOperationException(
-                "SW-0017 is local-only. SEREINWHILE_BIND_ADDRESS must be a loopback address until host authentication is implemented.");
-        }
+        bool allowContainerBind = ReadBoolean(HostBindPolicy.ContainerOptInVariable, fallback: false);
+        string bindAddress = HostBindPolicy.Resolve(
+            Optional("SEREINWHILE_BIND_ADDRESS"),
+            allowContainerBind);
 
         int port = ReadInt("SEREINWHILE_PORT", DefaultPort, 1, 65_535);
         string webRoot = Optional("SEREINWHILE_WEB_ROOT") ?? "wwwroot";
@@ -131,6 +160,13 @@ public sealed class HostConfiguration
             throw new InvalidOperationException("SEREINWHILE_BOOTSTRAP_SCENARIO supports only 'demo'.");
         }
 
+        DateTimeOffset demoGrantExpiry = ReadDateTimeOffset(
+            "SEREINWHILE_DEMO_GRANT_EXPIRY",
+            DefaultDemoGrantExpiryValue);
+        bool includeRevokedDemoAgent = ReadBoolean(
+            "SEREINWHILE_DEMO_INCLUDE_REVOKED",
+            fallback: false);
+
         ModelProviderRoute? route = LoadRoute();
         if (bootstrapScenario is not null && route is null)
         {
@@ -142,6 +178,7 @@ public sealed class HostConfiguration
             owner,
             connectionString,
             bindAddress,
+            allowContainerBind,
             port,
             webRoot,
             route,
@@ -152,7 +189,9 @@ public sealed class HostConfiguration
             policyVersion,
             maxOutputTokens,
             TimeSpan.FromSeconds(deadlineSeconds),
-            bootstrapScenario);
+            bootstrapScenario,
+            demoGrantExpiry,
+            includeRevokedDemoAgent);
     }
 
     private static ModelProviderRoute? LoadRoute()
@@ -240,14 +279,48 @@ public sealed class HostConfiguration
         return value;
     }
 
-    private static bool IsLoopback(string value)
+    private static bool ReadBoolean(string name, bool fallback)
     {
-        if (string.Equals(value, "localhost", StringComparison.OrdinalIgnoreCase))
+        string? text = Optional(name);
+        if (text is null)
+        {
+            return fallback;
+        }
+
+        if (string.Equals(text, "1", StringComparison.Ordinal)
+            || string.Equals(text, "true", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        return IPAddress.TryParse(value, out IPAddress? address) && IPAddress.IsLoopback(address);
+        if (string.Equals(text, "0", StringComparison.Ordinal)
+            || string.Equals(text, "false", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        throw new InvalidOperationException($"{name} must be 0 or 1.");
+    }
+
+    private static DateTimeOffset ReadDateTimeOffset(string name, DateTimeOffset fallback)
+    {
+        string? text = Optional(name);
+        if (text is null)
+        {
+            return fallback;
+        }
+
+        if (!DateTimeOffset.TryParse(
+                text,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out DateTimeOffset value)
+            || value == default)
+        {
+            throw new InvalidOperationException($"{name} must be an ISO 8601 date-time with an offset.");
+        }
+
+        return value;
     }
 
     private static bool IsIdentifier(string value)

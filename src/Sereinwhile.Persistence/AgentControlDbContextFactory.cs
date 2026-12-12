@@ -14,7 +14,9 @@ public sealed class AgentControlDbContextFactory : IDesignTimeDbContextFactory<A
         string connectionString = Environment.GetEnvironmentVariable("SW0013_DESIGN_CONNECTION")
             ?? "Host=127.0.0.1;Port=5432;Database=sereinwhile_design;Username=design";
         var options = new DbContextOptionsBuilder<AgentControlDbContext>()
-            .UseNpgsql(connectionString)
+            .UseNpgsql(
+                connectionString,
+                migrations => migrations.MigrationsHistoryTable("__EFMigrationsHistory", "public"))
             .Options;
         return new AgentControlDbContext(options);
     }
