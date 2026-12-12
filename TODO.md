@@ -268,6 +268,17 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 - Acceptance: Record connection direction, target AI ownership, local grants and verification scenarios.
 - Evidence: ADR-0004; Node.js relative-link check over seven changed documents (22 links resolved); `git diff --cached --check`. Runtime scenarios are specified for future implementation.
 
+## SW-0028 — Verify Service egress and target-client control boundary
+- Milestone: Phase 0 architecture decision
+- Priority: P0
+- Status: Done (contract fixture)
+- Dependencies: SW-0027
+- [x] Implementation
+- [x] Acceptance: Encode Service-to-Client/peer-Service rejection and target-client ownership in a deterministic contract fixture. Cover pairing, revocation, pause, disconnect, scope, idempotency and unknown writes.
+- Evidence: 2026-12-11, .NET SDK 10.0.300: `dotnet run --project RemoteControlBoundary.csproj -c Release` passed all 7 contract groups; `dotnet format RemoteControlBoundary.csproj --verify-no-changes --no-restore` passed; `git diff --check` passed; local Markdown links passed across 9 changed documents. OpenCode review was Not Run because the automatic permission review did not finish before launch on two attempts. No production network, tunnel, Service or Client integration was exercised.
+- Recheck: 2026-12-12, Windows, .NET SDK 10.0.300. OpenCode Yuxi-AVIC Pro review completed. Flash revised replay validation and interrupted-write handling. From [the fixture](tests/contracts/SW-0028/README.md), `dotnet run --project RemoteControlBoundary.csproj -c Release --no-restore` passed 7 groups including the new cases. `dotnet format RemoteControlBoundary.csproj --verify-no-changes --no-restore` passed. No live integration.
+- Commit: `git log --diff-filter=A --format=%h -- tests/contracts/SW-0028/Program.cs`
+
 ## Backlog
 - Evaluate embedding/reranking providers; decide exact model/versions.
 - Decide plugin IPC and sandbox after threat review.
