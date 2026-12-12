@@ -27,3 +27,19 @@ migration. Building and running the slice applies the checked-in migration throu
 `MigrateAsync` and does not require the tool. The provider declares
 `Microsoft.EntityFrameworkCore >= 10.0.15 < 11.0.0` and `Npgsql 10.0.4`; the explicit
 EF Core 10.0.16 references keep the resolved graph consistent.
+
+## Reviewed .NET packages — SW-0031 provider slice
+
+Reviewed 2026-12-12 for `net10.0`. The provider adapter and execution service add
+**no package**. `Sereinwhile.ModelProvider` uses only the BCL
+`System.Net.Http`, `System.Text.Json` and async iterators; it adds no channel,
+retry, resilience or model SDK package. The disposable PostgreSQL fixture reuses
+the already reviewed `Npgsql 10.0.4`; it adds no EF Core provider. The
+`ExecutionLedgerStore` reuses the existing EF Core
+10.0.16/Npgsql 10.0.4 graph from `Sereinwhile.Persistence` for the partition,
+reservation and provider-validated usage receipt tables. NuGet
+`--vulnerable --include-transitive` checks reported no vulnerable package for
+Policy, ControlPlane, ModelProvider, Persistence or the SW-0031 fixture on
+2026-12-12. A model SDK is not added; the compatible HTTP contract is implemented
+directly and can be replaced behind `IModelProvider` if a reviewed SDK becomes
+necessary.

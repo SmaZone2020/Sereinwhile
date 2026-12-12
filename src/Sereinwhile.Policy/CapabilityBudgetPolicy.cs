@@ -44,7 +44,8 @@ public sealed class CapabilityBudgetPolicy
         IPolicyIdGenerator idGenerator,
         TimeSpan? authorizationLifetime = null,
         TimeSpan? reservationLifetime = null,
-        IPolicyApprovalVerifier? approvalVerifier = null)
+        IPolicyApprovalVerifier? approvalVerifier = null,
+        IReadOnlyList<BudgetLedgerState>? restoredLedger = null)
     {
         if (policyVersion <= 0)
         {
@@ -81,6 +82,8 @@ public sealed class CapabilityBudgetPolicy
                 throw new ArgumentException("Budget allocations must not repeat an owner/agent/category partition.", nameof(budgetAllocations));
             }
         }
+
+        RestoreLedger(restoredLedger);
     }
 
     public int PolicyVersion => _policyVersion;
@@ -902,6 +905,37 @@ public sealed class CapabilityBudgetPolicy
         }
     }
 
+    /// <summary>
+    /// Exports the durable state of one partition for checkpointing. The snapshot
+    /// never contains approval references or prompt content.
+    /// </summary>
+    public bool TryExportBudgetLedger(
+        string ownerUserId,
+        string agentId,
+        BudgetCategory category,
+        out BudgetLedgerState? state)
+    {
+        lock (_gate)
+        {
+            state = null;
+            if (!PolicyText.IsIdentifier(ownerUserId)
+                || !PolicyText.IsIdentifier(agentId)
+                || !Enum.IsDefined(category))
+            {
+                return false;
+            }
+
+            var key = new BudgetPartitionKey(ownerUserId, agentId, category);
+            if (!_budget.TryGetPartition(key, out PartitionState? partition) || partition is null)
+            {
+                return false;
+            }
+
+            state = _budget.Export(key, partition);
+            return true;
+        }
+    }
+
     public bool TryGetReservation(string reservationId, out BudgetReservation? reservation)
     {
         lock (_gate)
@@ -1098,6 +1132,170 @@ public sealed class CapabilityBudgetPolicy
         }
 
         return errors;
+    }
+
+    /// <summary>
+    /// Restores a previously checkpointed ledger. Every state must match an
+    /// allocation loaded from the same Agent, every reservation must belong to its
+    /// partition, and the active reservation sum must equal the reserved total.
+    /// A malformed snapshot fails closed before the policy can authorize anything.
+    /// </summary>
+    private void RestoreLedger(IReadOnlyList<BudgetLedgerState>? states)
+    {
+        if (states is null)
+        {
+            return;
+        }
+
+        if (states.Count > 64)
+        {
+            throw new ArgumentException("Too many restored budget partitions.", nameof(states));
+        }
+
+        var seen = new HashSet<BudgetPartitionKey>();
+        foreach (BudgetLedgerState state in states)
+        {
+            if (!IsValidLedgerState(state))
+            {
+                throw new ArgumentException("A restored budget partition is invalid.", nameof(states));
+            }
+
+            var key = new BudgetPartitionKey(state.OwnerUserId, state.AgentId, state.Category);
+            if (!seen.Add(key)
+                || !_budget.TryGetPartition(key, out PartitionState? partition)
+                || partition is null
+                || partition.LimitUnits != state.LimitUnits)
+            {
+                throw new ArgumentException(
+                    "A restored budget partition does not match a loaded allocation.",
+                    nameof(states));
+            }
+
+            _budget.RestorePartition(partition, state.SettledActualUnits, state.ReservedUnits, state.Version);
+            long activeReserved = 0;
+            foreach (BudgetLedgerReservation reservation in state.Reservations)
+            {
+                if (!IsValidLedgerReservation(reservation, state))
+                {
+                    throw new ArgumentException("A restored budget reservation is invalid.", nameof(states));
+                }
+
+                var record = new BudgetRecord(
+                    reservation.ReservationId,
+                    reservation.AuthorizationTicketId,
+                    reservation.GrantId,
+                    reservation.Request,
+                    reservation.ReservedUnits,
+                    reservation.CreatedAt,
+                    reservation.ExpiresAt,
+                    reservation.IdempotencyKey)
+                {
+                    State = reservation.State,
+                    ActualUnits = reservation.ActualUnits,
+                    SettledAt = reservation.SettledAt,
+                    ExecutionStarted = reservation.ExecutionStarted,
+                    ExecutionStartedAt = reservation.ExecutionStartedAt,
+                    PermitId = reservation.PermitId,
+                };
+                if (!_budget.TryRestoreRecord(record))
+                {
+                    throw new ArgumentException(
+                        "A restored reservation identifier or idempotency key is duplicated.",
+                        nameof(states));
+                }
+
+                if (record.State == ReservationState.Active)
+                {
+                    try
+                    {
+                        activeReserved = checked(activeReserved + record.ReservedUnits);
+                    }
+                    catch (OverflowException)
+                    {
+                        throw new ArgumentException("A restored reservation total overflowed.", nameof(states));
+                    }
+                }
+
+                if (record.PermitId is not null)
+                {
+                    _issuedPermitIds.Add(record.PermitId);
+                }
+            }
+
+            if (activeReserved != state.ReservedUnits)
+            {
+                throw new ArgumentException(
+                    "Restored active reservations do not equal the partition reserved total.",
+                    nameof(states));
+            }
+        }
+    }
+
+    private static bool IsValidLedgerState(BudgetLedgerState? state) =>
+        state is not null
+        && PolicyText.IsIdentifier(state.OwnerUserId)
+        && PolicyText.IsIdentifier(state.AgentId)
+        && Enum.IsDefined(state.Category)
+        && state.LimitUnits >= 0
+        && state.SettledActualUnits >= 0
+        && state.ReservedUnits >= 0
+        && state.Version >= 0
+        && state.SettledActualUnits <= state.LimitUnits - state.ReservedUnits
+        && state.Reservations is not null;
+
+    private static bool IsValidLedgerReservation(
+        BudgetLedgerReservation? reservation,
+        BudgetLedgerState state)
+    {
+        if (reservation is null
+            || !PolicyText.IsIdentifier(reservation.ReservationId)
+            || !PolicyText.IsIdentifier(reservation.AuthorizationTicketId)
+            || !PolicyText.IsIdentifier(reservation.GrantId)
+            || !PolicyText.IsIdentifier(reservation.IdempotencyKey)
+            || !IsValidRequest(reservation.Request)
+            || !string.Equals(reservation.Request.OwnerUserId, state.OwnerUserId, StringComparison.Ordinal)
+            || !string.Equals(reservation.Request.AgentId, state.AgentId, StringComparison.Ordinal)
+            || reservation.Request.BudgetCategory != state.Category
+            || reservation.ReservedUnits <= 0
+            || !Enum.IsDefined(reservation.State)
+            || reservation.ExpiresAt < reservation.CreatedAt)
+        {
+            return false;
+        }
+
+        if (reservation.ExecutionStarted)
+        {
+            if (reservation.ExecutionStartedAt is null
+                || !PolicyText.IsIdentifier(reservation.PermitId))
+            {
+                return false;
+            }
+        }
+        else if (reservation.ExecutionStartedAt is not null || reservation.PermitId is not null)
+        {
+            return false;
+        }
+
+        if (reservation.Price is not null
+            && (reservation.Price.InputUnitsPerMillionTokens < 0
+                || reservation.Price.OutputUnitsPerMillionTokens < 0
+                || (reservation.Price.InputUnitsPerMillionTokens == 0
+                    && reservation.Price.OutputUnitsPerMillionTokens == 0)))
+        {
+            return false;
+        }
+
+        return reservation.State switch
+        {
+            ReservationState.Active => reservation.ActualUnits is null && reservation.SettledAt is null,
+            ReservationState.Settled => reservation.ExecutionStarted
+                && reservation.ActualUnits is >= 0
+                && reservation.SettledAt is not null,
+            ReservationState.Released or ReservationState.Expired => !reservation.ExecutionStarted
+                && reservation.ActualUnits is null
+                && reservation.SettledAt is null,
+            _ => false,
+        };
     }
 
     private AuthorizationResult AuthorizationFailure(

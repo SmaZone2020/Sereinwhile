@@ -52,6 +52,23 @@ internal sealed class PartitionState
         SettledActualUnits = units;
     }
 
+    public void Restore(long settledActualUnits, long reservedUnits, long version)
+    {
+        if (settledActualUnits < 0 || reservedUnits < 0 || version < 0)
+        {
+            throw new InvalidOperationException("Restored partition counters cannot be negative.");
+        }
+
+        if (settledActualUnits > LimitUnits - reservedUnits)
+        {
+            throw new InvalidOperationException("Restored partition counters exceed the hard limit.");
+        }
+
+        SettledActualUnits = settledActualUnits;
+        ReservedUnits = reservedUnits;
+        Version = version;
+    }
+
     public BudgetSnapshot ToSnapshot() => new(
         Key.OwnerUserId,
         Key.AgentId,
@@ -511,6 +528,84 @@ internal sealed class BudgetBook
         var created = new PartitionState(key, limitUnits, version: 1);
         _partitions.Add(key, created);
         return new ConfigureOutcome(PolicyErrorCode.None, created.ToSnapshot());
+    }
+
+    /// <summary>
+    /// Restores the counters of an existing partition. The caller has already
+    /// validated the durable snapshot and the allocation limit.
+    /// </summary>
+    public void RestorePartition(
+        PartitionState partition,
+        long settledActualUnits,
+        long reservedUnits,
+        long version) =>
+        partition.Restore(settledActualUnits, reservedUnits, version);
+
+    /// <summary>
+    /// Restores one reservation and its idempotency binding. The caller has
+    /// validated that the reservation belongs to the partition and that active
+    /// reservations sum to the restored reserved units.
+    /// </summary>
+    public bool TryRestoreRecord(BudgetRecord record)
+    {
+        var partitionKey = new BudgetPartitionKey(
+            record.Request.OwnerUserId,
+            record.Request.AgentId,
+            record.Request.BudgetCategory);
+        var idempotencyKey = new ReservationIdempotencyKey(partitionKey, record.IdempotencyKey);
+        if (_records.ContainsKey(record.ReservationId) || _idempotency.ContainsKey(idempotencyKey))
+        {
+            return false;
+        }
+
+        _records.Add(record.ReservationId, record);
+        _idempotency.Add(idempotencyKey, record.ReservationId);
+        return true;
+    }
+
+    /// <summary>
+    /// Exports one partition and its reservations for durable persistence. The
+    /// approval reference is deliberately omitted.
+    /// </summary>
+    public BudgetLedgerState Export(BudgetPartitionKey key, PartitionState partition)
+    {
+        var reservations = new List<BudgetLedgerReservation>();
+        foreach (BudgetRecord record in _records.Values)
+        {
+            if (!string.Equals(record.Request.OwnerUserId, key.OwnerUserId, StringComparison.Ordinal)
+                || !string.Equals(record.Request.AgentId, key.AgentId, StringComparison.Ordinal)
+                || record.Request.BudgetCategory != key.Category)
+            {
+                continue;
+            }
+
+            reservations.Add(new BudgetLedgerReservation(
+                record.ReservationId,
+                record.AuthorizationTicketId,
+                record.GrantId,
+                record.Request with { ApprovalReference = null },
+                record.ReservedUnits,
+                record.CreatedAt,
+                record.ExpiresAt,
+                record.IdempotencyKey,
+                record.State,
+                record.ActualUnits,
+                record.SettledAt,
+                record.ExecutionStarted,
+                record.ExecutionStartedAt,
+                record.PermitId));
+        }
+
+        reservations.Sort((left, right) => string.CompareOrdinal(left.ReservationId, right.ReservationId));
+        return new BudgetLedgerState(
+            key.OwnerUserId,
+            key.AgentId,
+            key.Category,
+            partition.LimitUnits,
+            partition.SettledActualUnits,
+            partition.ReservedUnits,
+            partition.Version,
+            reservations);
     }
 
     private void ReclaimExpiredNotStarted(PartitionState partition, DateTimeOffset now)

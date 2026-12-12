@@ -75,6 +75,101 @@ internal sealed class AgentBudgetAllocationRow
     public long LimitUnits { get; set; }
 }
 
+/// <summary>
+/// Durable hard-budget partition. The counters are the authoritative ledger;
+/// they are never reconstructed from a fresh allocation on restart.
+/// </summary>
+internal sealed class BudgetPartitionRow
+{
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public string Category { get; set; } = string.Empty;
+
+    public long LimitUnits { get; set; }
+
+    public long SettledActualUnits { get; set; }
+
+    public long ReservedUnits { get; set; }
+
+    public long Version { get; set; }
+}
+
+/// <summary>
+/// Durable reservation. It stores the identifiers and usage needed to settle an
+/// operation after restart, never a prompt body, credential or approval reference.
+/// </summary>
+internal sealed class BudgetReservationRow
+{
+    public string ReservationId { get; set; } = string.Empty;
+
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public string Category { get; set; } = string.Empty;
+
+    public string AuthorizationTicketId { get; set; } = string.Empty;
+
+    public string GrantId { get; set; } = string.Empty;
+
+    public string RequestId { get; set; } = string.Empty;
+
+    public string Capability { get; set; } = string.Empty;
+
+    public string Operation { get; set; } = string.Empty;
+
+    public string Purpose { get; set; } = string.Empty;
+
+    public string ScopeKind { get; set; } = string.Empty;
+
+    public string? ScopeId { get; set; }
+
+    public string? ScopePath { get; set; }
+
+    public string ApprovalMode { get; set; } = string.Empty;
+
+    public int PolicyVersion { get; set; }
+
+    public long ReservedUnits { get; set; }
+
+    public long? ActualUnits { get; set; }
+
+    public string State { get; set; } = string.Empty;
+
+    public bool ExecutionStarted { get; set; }
+
+    public DateTimeOffset? ExecutionStartedAt { get; set; }
+
+    public string? PermitId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+
+    public DateTimeOffset? SettledAt { get; set; }
+
+    public string IdempotencyKey { get; set; } = string.Empty;
+
+    public long? InputPriceUnitsPerMillionTokens { get; set; }
+
+    public long? OutputPriceUnitsPerMillionTokens { get; set; }
+}
+
+internal sealed class BudgetUsageReceiptRow
+{
+    public string ReservationId { get; set; } = string.Empty;
+
+    public int InputTokens { get; set; }
+
+    public int OutputTokens { get; set; }
+
+    public long ActualUnits { get; set; }
+
+    public DateTimeOffset RecordedAt { get; set; }
+}
+
 internal sealed class AgentCommandReceiptRow
 {
     public string OwnerUserId { get; set; } = string.Empty;
