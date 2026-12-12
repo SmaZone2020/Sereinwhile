@@ -1,4 +1,16 @@
 {
-  "status": "no-approved-exceptions",
-  "exceptions": []
+  "status": "one-scoped-approval",
+  "exceptions": [
+    {
+      "id": "EX-0006-ICON-001",
+      "task": "SW-0006",
+      "policy": "Gravity UI Icons only",
+      "component": "beui-prompt-input",
+      "scope": "lucide-react icons rendered inside the official Prompt Input",
+      "reason": "Prompt Input renders its send, stop, plus and chevron icons internally. Replacing them would require modifying official component internals, which the component policy forbids.",
+      "approval": "Explicit user instruction in the SW-0006 task on 2026-12-12 approved the official beUI Prompt Input with its built-in icons for the chat UI.",
+      "limits": "Spike only. App-owned icons remain @gravity-ui/icons. No other lucide-react icons are imported, and the component source is not modified.",
+      "reviewAfter": "Before any production chat UI or broader icon use."
+    }
+  ]
 }

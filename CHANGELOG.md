@@ -7,6 +7,7 @@
 - Added local build, lint, test and commit-message checks for the Phase 0 probes and a read-only GitHub Actions workflow for pull requests to main (SW-0002).
 - Added the SW-0028 Service egress and target-client control boundary ADR and deterministic contract fixture. No production Service, Client, tunnel or model integration is claimed.
 - Verified the official beUI base button with a Gravity icon in a standalone React web probe (SW-0003).
+- Added independent mobile and desktop web shells with the official beUI Prompt Input, synthetic chat states, safe-area and reduced-viewport checks, and a 64-case Chrome screenshot/interaction matrix. Native WebView and real OS IME remain Not Run (SW-0006).
 - Added an English-only prompt library and deterministic validation probe for the reviewed prompt catalog (SW-0007).
 - Added the PostgreSQL state and outbox migration with isolated restart, restore, concurrency and redelivery checks (SW-0008).
 - Documented client-initiated Service connections and target-owned AI sessions and local permissions for remote application control (SW-0027).

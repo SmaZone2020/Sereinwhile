@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const runtime = join(root, "tests", "spikes", "SW-0001", "runtime", "RuntimeProbe.csproj");
 const web = join(root, "tests", "spikes", "SW-0001", "web");
+const mobileWeb = join(root, "src", "Sereinwhile.MobileWeb");
 
 // Run npm through its JS entry point so no shell or .cmd shim is required on Windows.
 function npm(args) {
@@ -53,6 +54,13 @@ const steps = [
   },
   { label: "web strict build", ...npm(["--prefix", web, "run", "build"]) },
   { label: "web build verification", ...npm(["--prefix", web, "run", "verify"]) },
+  {
+    label: "mobile web vendor verification",
+    command: process.execPath,
+    args: [join(mobileWeb, "prepare.mjs")],
+  },
+  { label: "mobile web strict build", ...npm(["--prefix", mobileWeb, "run", "build"]) },
+  { label: "mobile web build verification", ...npm(["--prefix", mobileWeb, "run", "verify"]) },
 ];
 
 for (const step of steps) {

@@ -77,12 +77,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0006 — Mobile UX and WebView spike
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Review (web shell; native WebView Not Run)
 - Dependencies: SW-0003
-- [ ] Implementation
-- [ ] Acceptance: Independent mobile shell, keyboard, safe area, touch, light/dark screenshots.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Independent mobile shell, keyboard, safe area, touch, light/dark screenshots.
+- Evidence: 2026-12-12 Windows, Node 24.13.0, npm 11.6.2, Chrome 158.0.8127.108, Python 3.14.5, Playwright 1.62.0. [Reproduction, source/license/hash review and limitations](tests/spikes/SW-0006/README.md); [screenshots](tests/spikes/SW-0006/screenshots). `node prepare.mjs` verified 44 pinned files. `npm audit --audit-level=high` found 0 vulnerabilities. Strict build and `npm run verify` passed. `verify.py` passed 64 matrix cases across mobile 320×640 and 390×844, desktop 1024×768 and 1440×900, light/dark, normal/long/empty/error/loading, plus navigation, composer, Shift+Enter, CJK input, IME composition guard, Retry, Stop, safe-area simulation and 390×430 keyboard simulation. `node scripts/quality.mjs` passed. No standalone Prettier/ESLint configuration exists; strict TypeScript and `git diff --check` were used. Android WebView, iOS WKWebView, native keyboard, real OS IME, rotation and real safe-area insets are Not Run. The official Prompt Input send target is 32×32; app-owned targets are ≥44×44.
+- Commit: None (not staged or committed on user instruction)
 
 ## SW-0007 — Mock model and prompt loader
 - Milestone: Phase 0
