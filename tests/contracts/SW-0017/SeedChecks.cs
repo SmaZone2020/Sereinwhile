@@ -30,6 +30,7 @@ internal static class SeedChecks
 
         await RosterAndCreationAsync(harness, cancellationToken).ConfigureAwait(false);
         await CompletionAndReplayAsync(harness, cancellationToken).ConfigureAwait(false);
+        await TurnSerializationAndIdempotencyAsync(harness, cancellationToken).ConfigureAwait(false);
         await IsolationAsync(harness, cancellationToken).ConfigureAwait(false);
         await PausedAgentAsync(harness, cancellationToken).ConfigureAwait(false);
         await MissingRouteAsync(harness, cancellationToken).ConfigureAwait(false);
@@ -155,6 +156,123 @@ internal static class SeedChecks
             cancellationToken);
         Check.Equal(messageCount, afterReplay.Snapshot?.Messages.Count, "Replay does not duplicate messages.");
         Console.WriteLine("PASS  streamed completion, typed source, usage, budget settlement and idempotent replay");
+    }
+
+    private static async Task TurnSerializationAndIdempotencyAsync(
+        Harness harness,
+        CancellationToken cancellationToken)
+    {
+        Guid serializedConversation = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, serializedConversation);
+        DateTimeOffset now = harness.Clock.UtcNow;
+
+        Guid firstMessageId = Guid.NewGuid();
+        var firstTurn = new ChatTurnRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            serializedConversation,
+            firstMessageId,
+            "serialized-first-key",
+            firstMessageId,
+            null,
+            ChatTurnStatus.Pending,
+            ChatErrorCode.None,
+            null,
+            false,
+            null,
+            null,
+            null,
+            now,
+            now);
+        var firstMessage = new ChatMessageRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            serializedConversation,
+            firstMessageId,
+            ChatMessageRole.User,
+            "first pending turn",
+            [],
+            now,
+            0);
+        BeginTurnResult first = await harness.ChatStore.BeginTurnAsync(
+            firstTurn,
+            firstMessage,
+            cancellationToken);
+        Check.Equal(BeginTurnOutcome.Started, first.Outcome, "The first pending turn starts.");
+
+        Guid secondMessageId = Guid.NewGuid();
+        var secondTurn = new ChatTurnRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            serializedConversation,
+            secondMessageId,
+            "serialized-second-key",
+            secondMessageId,
+            null,
+            ChatTurnStatus.Pending,
+            ChatErrorCode.None,
+            null,
+            false,
+            null,
+            null,
+            null,
+            now,
+            now);
+        var secondMessage = new ChatMessageRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            serializedConversation,
+            secondMessageId,
+            ChatMessageRole.User,
+            "second pending turn",
+            [],
+            now,
+            0);
+        BeginTurnResult second = await harness.ChatStore.BeginTurnAsync(
+            secondTurn,
+            secondMessage,
+            cancellationToken);
+        Check.Equal(
+            BeginTurnOutcome.TurnInProgress,
+            second.Outcome,
+            "A second key cannot start while another turn is pending.");
+
+        await harness.ChatStore.FailTurnAsync(
+            first.Turn!,
+            ChatTurnStatus.Cancelled,
+            ChatErrorCode.Cancelled,
+            null,
+            false,
+            cancellationToken);
+
+        Guid bindingConversation = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, bindingConversation);
+        int before = harness.Handler.Requests;
+        ChatRun original = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    bindingConversation,
+                    Guid.NewGuid(),
+                    "original binding text",
+                    "binding-key"),
+                cancellationToken));
+        Check.NotNull(original.Completed, "The original idempotency request completes.");
+        Check.Equal(1, harness.Handler.Requests - before, "The original request calls the provider once.");
+
+        ChatRun changed = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    bindingConversation,
+                    Guid.NewGuid(),
+                    "different text under the same key",
+                    "binding-key"),
+                cancellationToken));
+        Check.Equal(
+            ChatErrorCode.IdempotencyConflict,
+            changed.Failed?.Failure.Code,
+            "Reusing an idempotency key with different text is a conflict.");
+        Check.Equal(1, harness.Handler.Requests - before, "The conflicting replay makes no provider call.");
+        Console.WriteLine("PASS  per-conversation turn serialization and idempotency payload binding");
     }
 
     private static async Task IsolationAsync(

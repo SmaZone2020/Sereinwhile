@@ -345,6 +345,16 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - Evidence: 2026-12-13. Created `feature/SW-0034-integration` from `9ec4f47`; cherry-picked the SW-0004 license decision as `3dfa0e3` and the SW-0005 probe as `d20d500`. SW-0029 and SW-0030 remain on their own branches; neither is merged into this branch. `USER_ATTENTION.md` records the user-facing decisions, pending approvals and Not Run items. Gates: `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` passed with 0 warnings/0 errors; Host and Persistence `dotnet format --verify-no-changes` passed; `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` passed 15/15; `node tests/contracts/SW-0017/runner.mjs` passed all seed and restart groups; `node tests/contracts/SW-0032/runner.mjs` passed the non-Docker bind and Compose checks and printed `Not Run` for Docker runtime because the daemon is unavailable; `node scripts/quality.mjs` passed. Not Run: Docker runtime smoke, native WebView/MAUI, live provider, auth/TLS, screen reader/high-contrast/200% zoom.
 - Commit: `0d05848`
 
+## SW-0035 — Serialize chat turns and bind idempotency
+- Milestone: MVP
+- Priority: P0
+- Status: Review (implemented and tested; uncommitted)
+- Dependencies: SW-0017
+- [x] Implementation
+- [x] Acceptance: At most one pending turn may exist per conversation; a second different idempotency key returns `TurnInProgress`; reusing a key with different user text returns `IdempotencyConflict` and makes no provider call; a stale pending turn reports `ReservationRetained` only when the durable budget reservation is actually `Active`; the behavior is covered by deterministic PostgreSQL checks.
+- Evidence: 2026-12-13. Added a transaction-scoped PostgreSQL advisory lock and a partial unique index `chat_turn_one_pending_uidx` to serialize turn starts per owner/conversation; added payload binding against the stored user message in `ChatStore.BeginTurnAsync` and the completed-turn replay path; changed startup stale-turn recovery to derive `reservation_retained` from `budget_reservation.state = 'Active'` instead of a non-null id. `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` passed with 0 warnings/0 errors; Chat/Persistence/SW-0017 format checks passed; `node tests/contracts/SW-0017/runner.mjs` passed all seed and restart groups including the new serialization/idempotency group. Not Run: Docker runtime, browser matrix, live provider.
+- Commit: pending
+
 ## Backlog
 - Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host. SW-0017 is loopback-only and rejects non-loopback binding; broader exposure also needs TLS, origin/CSRF protection, per-route authorization, rate limiting and a multi-user data review.
 - Emit control-plane state changes to the durable outbox/event path once a consumer is authorized; SW-0013 commits state, receipts and audit only.

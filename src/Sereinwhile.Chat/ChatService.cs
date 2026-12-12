@@ -356,6 +356,7 @@ public sealed class ChatService
                         command.OwnerUserId,
                         conversation,
                         existingTurn,
+                        command.Text,
                         cancellationToken).ConfigureAwait(false);
                     replayEvent ??= new ChatFailed(new ChatFailure(
                         ChatErrorCode.TurnInProgress,
@@ -493,6 +494,11 @@ public sealed class ChatService
                 yield return new ChatFailed(new ChatFailure(
                     ChatErrorCode.IdempotencyConflict,
                     "The request key conflicts with an existing turn."));
+                yield break;
+            case BeginTurnOutcome.TurnInProgress:
+                yield return new ChatFailed(new ChatFailure(
+                    ChatErrorCode.TurnInProgress,
+                    "Another turn is already in progress for this conversation; wait for it to finish or use a new conversation."));
                 yield break;
             case BeginTurnOutcome.ReplayCompleted:
                 ChatStreamEvent? replay = begin.AssistantMessage is null
@@ -810,13 +816,9 @@ public sealed class ChatService
         string ownerUserId,
         ConversationRecord conversation,
         ChatTurnRecord turn,
+        string requestText,
         CancellationToken cancellationToken)
     {
-        if (turn.Status != ChatTurnStatus.Completed || turn.AssistantMessageId is null)
-        {
-            return null;
-        }
-
         IReadOnlyList<ChatMessageRecord> messages;
         try
         {
@@ -829,6 +831,21 @@ public sealed class ChatService
             return new ChatFailed(new ChatFailure(
                 ChatErrorCode.StoreFailure,
                 "The conversation store is unavailable."));
+        }
+
+        ChatMessageRecord? user = messages
+            .FirstOrDefault(message => message.MessageId == turn.UserMessageId);
+        if (user is null
+            || !string.Equals(user.Content, requestText, StringComparison.Ordinal))
+        {
+            return new ChatFailed(new ChatFailure(
+                ChatErrorCode.IdempotencyConflict,
+                "The request key conflicts with a different request."));
+        }
+
+        if (turn.Status != ChatTurnStatus.Completed || turn.AssistantMessageId is null)
+        {
+            return null;
         }
 
         ChatMessageRecord? assistant = messages

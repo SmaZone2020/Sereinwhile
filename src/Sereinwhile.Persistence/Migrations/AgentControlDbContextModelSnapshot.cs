@@ -698,6 +698,11 @@ namespace Sereinwhile.Persistence.Migrations
 
                     b.HasKey("TurnId");
 
+                    b.HasIndex("OwnerUserId", "ConversationId")
+                        .IsUnique()
+                        .HasDatabaseName("chat_turn_one_pending_uidx")
+                        .HasFilter("status = 'Pending'");
+
                     b.HasIndex("OwnerUserId", "AgentId", "ConversationId");
 
                     b.HasIndex("OwnerUserId", "ConversationId", "CreatedAt");

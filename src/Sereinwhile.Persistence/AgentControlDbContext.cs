@@ -421,6 +421,10 @@ public sealed class AgentControlDbContext : DbContext
                 row.IdempotencyKey,
             }).IsUnique();
             entity.HasIndex(row => new { row.OwnerUserId, row.ConversationId, row.CreatedAt });
+            entity.HasIndex(row => new { row.OwnerUserId, row.ConversationId })
+                .HasDatabaseName("chat_turn_one_pending_uidx")
+                .HasFilter("status = 'Pending'")
+                .IsUnique();
             entity.Property(row => row.TurnId).HasColumnName("turn_id");
             entity.Property(row => row.OwnerUserId).HasColumnName("owner_user_id");
             entity.Property(row => row.AgentId).HasColumnName("agent_id");

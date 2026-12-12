@@ -7,6 +7,7 @@ public enum BeginTurnOutcome
     Conflict = 2,
     ConversationNotFound = 3,
     AgentMismatch = 4,
+    TurnInProgress = 5,
 }
 
 /// <summary>

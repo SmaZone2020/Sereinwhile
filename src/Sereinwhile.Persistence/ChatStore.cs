@@ -252,6 +252,17 @@ public sealed class ChatStore : IChatStore
                                 && message.ConversationId == existing.ConversationId
                                 && message.MessageId == existing.AssistantMessageId.Value,
                             cancellationToken);
+                if (existingUser is null
+                    || !string.Equals(existingUser.Content, userMessage.Content, StringComparison.Ordinal))
+                {
+                    return new BeginTurnResult(
+                        BeginTurnOutcome.Conflict,
+                        MapTurn(existing),
+                        existingUser is null ? null : MapMessage(existingUser),
+                        existingAssistant is null ? null : MapMessage(existingAssistant),
+                        ChatErrorCode.IdempotencyConflict);
+                }
+
                 ChatTurnRecord existingTurn = MapTurn(existing);
                 return existing.Status == ChatTurnStatus.Completed.ToString()
                     ? new BeginTurnResult(
@@ -266,6 +277,33 @@ public sealed class ChatStore : IChatStore
                         existingUser is null ? null : MapMessage(existingUser),
                         existingAssistant is null ? null : MapMessage(existingAssistant),
                         ChatErrorCode.IdempotencyConflict);
+            }
+
+            // Serialize turn starts per conversation inside the existing transaction.
+            // The partial unique index is the durable defense; this advisory lock
+            // makes the common path return a typed TurnInProgress instead of a
+            // store failure when two different keys race.
+            string conversationLock = $"{turn.OwnerUserId}:{turn.ConversationId:N}";
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                SELECT pg_advisory_xact_lock(hashtextextended({conversationLock}, 0))
+                """,
+                cancellationToken);
+            bool pending = await context.ChatTurns
+                .AsNoTracking()
+                .AnyAsync(
+                    candidate => candidate.OwnerUserId == turn.OwnerUserId
+                        && candidate.ConversationId == turn.ConversationId
+                        && candidate.Status == ChatTurnStatus.Pending.ToString(),
+                    cancellationToken);
+            if (pending)
+            {
+                return new BeginTurnResult(
+                    BeginTurnOutcome.TurnInProgress,
+                    null,
+                    null,
+                    null,
+                    ChatErrorCode.TurnInProgress);
             }
 
             var messageRow = new ChatMessageRow
@@ -479,18 +517,25 @@ public sealed class ChatStore : IChatStore
         RunTransactionAsync(async context =>
         {
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            return await context.ChatTurns
-                .Where(turn => turn.Status == ChatTurnStatus.Pending.ToString()
-                    && turn.CreatedAt < olderThan)
-                .ExecuteUpdateAsync(
-                    setters => setters
-                        .SetProperty(turn => turn.Status, ChatTurnStatus.Failed.ToString())
-                        .SetProperty(turn => turn.Error, ChatErrorCode.Interrupted.ToString())
-                        .SetProperty(
-                            turn => turn.ReservationRetained,
-                            turn => turn.ReservationId != null)
-                        .SetProperty(turn => turn.UpdatedAt, now),
-                    cancellationToken);
+            // ReservationRetained must describe the durable ledger state, not merely
+            // the presence of an id. A settled or released reservation is not held;
+            // a missing or fake id is not held either.
+            return await context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                UPDATE sereinwhile.chat_turn AS turn
+                SET status = {ChatTurnStatus.Failed.ToString()},
+                    error = {ChatErrorCode.Interrupted.ToString()},
+                    reservation_retained = EXISTS (
+                        SELECT 1
+                        FROM sereinwhile.budget_reservation AS reservation
+                        WHERE reservation.reservation_id = turn.reservation_id
+                          AND reservation.state = 'Active'
+                    ),
+                    updated_at = {now}
+                WHERE turn.status = {ChatTurnStatus.Pending.ToString()}
+                  AND turn.created_at < {olderThan}
+                """,
+                cancellationToken);
         }, cancellationToken);
 
     private async Task<T> RunAsync<T>(

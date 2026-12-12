@@ -70,8 +70,8 @@ internal static class RestartChecks
             reservedStaleAfter.Snapshot?.LastTurn?.Error,
             "The stale turn with a reservation is typed interrupted.");
         Check.True(
-            reservedStaleAfter.Snapshot?.LastTurn?.ReservationRetained == true,
-            "The stale turn with a reservation reports retained budget.");
+            reservedStaleAfter.Snapshot?.LastTurn?.ReservationRetained == false,
+            "A stale turn with no matching durable reservation is not reported as retained.");
         Check.Equal(
             "reservation-stale-fixture",
             reservedStaleAfter.Snapshot?.LastTurn?.ReservationId,
