@@ -1,5 +1,6 @@
 # Changelog
 ## Unreleased
+- Added an English-only prompt library and deterministic validation probe for the reviewed prompt catalog (SW-0007).
 - Documented client-initiated Service connections and target-owned AI sessions and local permissions for remote application control (SW-0027).
 
 - Verified the Docker-hosted .NET and React build, the local AI abstraction, and the Windows and Android MAUI template builds with reproducible Phase 0 fixtures (SW-0001).

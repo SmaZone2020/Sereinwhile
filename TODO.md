@@ -64,12 +64,12 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 ## SW-0007 — Mock model and prompt loader
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Done (local loader and mock model)
 - Dependencies: SW-0001
-- [ ] Implementation
-- [ ] Acceptance: Load English only, validate hash/variables/schema, reject missing or malicious input.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Load English only, validate hash/variables/schema, reject missing or malicious input.
+- Evidence: 2026-12-12, Windows, .NET SDK 10.0.300. [Commands and limits](tests/spikes/SW-0007/README.md). Release build had zero warnings or errors. Both format checks passed. The probe reported 107 passed, 0 failed across 13 modules and 9 schemas, including candidate ID validation and isolated rollback. A missing argument exited 2 and a root without prompts exited 1. No live model or production activation.
+- Commit: `git log --diff-filter=A --format=%h -- src/Sereinwhile.Prompts/PromptFileLoader.cs`
 
 ## SW-0008 — Database ownership spike
 - Milestone: Phase 0
