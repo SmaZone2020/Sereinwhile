@@ -32,8 +32,9 @@ as released or production-ready.
 
 - SW-0032 full isolated Docker runtime smoke: startup, real Web page, roster,
   streamed text/source/usage, persisted conversation, settled budget, Host
-  restart resume, paused/revoked fail-closed and request-field rejection.
-  Rerun after all review fixes and passed again.
+  restart resume, paused/revoked fail-closed, version-1 demo status repair with
+  an operator-pause preservation control, and request-field rejection. Rerun
+  after all review fixes and passed again.
 - SW-0017 browser matrix: 40 cases plus interaction, request-boundary and
   Host-restart resume checks.
 - SW-0017 PostgreSQL runner: all seed and restart groups, including the
