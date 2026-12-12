@@ -282,13 +282,15 @@ public sealed class ChatStore : IChatStore
                         existingTurn,
                         existingUser is null ? null : MapMessage(existingUser),
                         existingAssistant is null ? null : MapMessage(existingAssistant),
-                        ChatErrorCode.None)
+                        ChatErrorCode.None,
+                        PayloadMatches: true)
                     : new BeginTurnResult(
                         BeginTurnOutcome.Conflict,
                         existingTurn,
                         existingUser is null ? null : MapMessage(existingUser),
                         existingAssistant is null ? null : MapMessage(existingAssistant),
-                        ChatErrorCode.IdempotencyConflict);
+                        ChatErrorCode.IdempotencyConflict,
+                        PayloadMatches: true);
             }
 
             bool pending = await context.ChatTurns

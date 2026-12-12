@@ -361,7 +361,9 @@ public sealed class ChatService
                     replayEvent ??= new ChatFailed(new ChatFailure(
                         ChatErrorCode.TurnInProgress,
                         "A turn with this request key is already in progress or did not complete; use a new request key.",
-                        UserMessagePersisted: true));
+                        UserMessagePersisted: true,
+                        ReservationId: existingTurn.ReservationId,
+                        ReservationRetained: existingTurn.ReservationRetained));
                 }
                 else
                 {
@@ -476,6 +478,22 @@ public sealed class ChatService
             yield return new ChatFailed(beginFailure ?? new ChatFailure(
                 ChatErrorCode.StoreFailure,
                 "The user turn could not be persisted."));
+            yield break;
+        }
+
+        if (begin.Outcome == BeginTurnOutcome.Conflict && begin.PayloadMatches)
+        {
+            bool terminal = begin.Turn?.Status != ChatTurnStatus.Pending;
+            yield return new ChatFailed(new ChatFailure(
+                ChatErrorCode.TurnInProgress,
+                terminal
+                    ? "A turn with this request key did not complete; use a new request key."
+                    : "A turn with this request key is already in progress; wait for it to finish or retry with the same request key.",
+                UserMessagePersisted: true,
+                ReservationId: begin.Turn?.ReservationId,
+                ReservationRetained: terminal
+                    ? begin.Turn?.ReservationRetained == true
+                    : begin.Turn?.ReservationId is not null));
             yield break;
         }
 
@@ -924,7 +942,7 @@ public sealed class ChatService
                 "A turn with this request key is already in progress; wait for it to finish or retry with the same request key.",
                 UserMessagePersisted: true,
                 ReservationId: turn.ReservationId,
-                ReservationRetained: turn.ReservationRetained));
+                ReservationRetained: turn.ReservationId is not null));
         }
 
         if (turn.Status != ChatTurnStatus.Completed || turn.AssistantMessageId is null)

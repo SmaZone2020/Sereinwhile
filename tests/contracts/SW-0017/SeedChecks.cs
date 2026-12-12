@@ -204,6 +204,22 @@ internal static class SeedChecks
             firstMessage,
             cancellationToken);
         Check.Equal(BeginTurnOutcome.Started, first.Outcome, "The first pending turn starts.");
+        await harness.ChatStore.RecordReservationAsync(
+            first.Turn!,
+            "res-pending-fixture",
+            cancellationToken);
+
+        BeginTurnResult duplicate = await harness.ChatStore.BeginTurnAsync(
+            firstTurn,
+            firstMessage,
+            cancellationToken);
+        Check.Equal(
+            BeginTurnOutcome.Conflict,
+            duplicate.Outcome,
+            "The same key cannot start a second turn.");
+        Check.True(
+            duplicate.PayloadMatches,
+            "The same-key conflict records that the payload matches.");
 
         int beforePending = harness.Handler.Requests;
         ChatRun pendingReplay = await ChatEvents.RunAsync(
@@ -221,6 +237,13 @@ internal static class SeedChecks
         Check.True(
             pendingReplay.Failed!.Failure.UserMessagePersisted,
             "The pending retry reports that the original user message is persisted.");
+        Check.Equal(
+            "res-pending-fixture",
+            pendingReplay.Failed.Failure.ReservationId,
+            "The pending retry reports the held reservation id.");
+        Check.True(
+            pendingReplay.Failed.Failure.ReservationRetained,
+            "The pending retry reports that the reservation is still held.");
         Check.Equal(
             beforePending,
             harness.Handler.Requests,
@@ -267,8 +290,8 @@ internal static class SeedChecks
             first.Turn!,
             ChatTurnStatus.Cancelled,
             ChatErrorCode.Cancelled,
-            null,
-            false,
+            "res-pending-fixture",
+            true,
             cancellationToken);
 
         ChatRun failedReplay = await ChatEvents.RunAsync(
@@ -286,6 +309,13 @@ internal static class SeedChecks
         Check.True(
             failedReplay.Failed!.Failure.UserMessagePersisted,
             "The terminal replay reports the original user message as persisted.");
+        Check.Equal(
+            "res-pending-fixture",
+            failedReplay.Failed.Failure.ReservationId,
+            "The terminal replay reports the original reservation id.");
+        Check.True(
+            failedReplay.Failed.Failure.ReservationRetained,
+            "The terminal replay reports the reservation as retained.");
         Check.Equal(
             beforePending,
             harness.Handler.Requests,

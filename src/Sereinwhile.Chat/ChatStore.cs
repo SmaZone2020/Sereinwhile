@@ -21,7 +21,8 @@ public sealed record BeginTurnResult(
     ChatTurnRecord? Turn,
     ChatMessageRecord? UserMessage,
     ChatMessageRecord? AssistantMessage,
-    ChatErrorCode Error);
+    ChatErrorCode Error,
+    bool PayloadMatches = false);
 
 /// <summary>
 /// Owner-scoped conversation and message persistence. Every read and write is
