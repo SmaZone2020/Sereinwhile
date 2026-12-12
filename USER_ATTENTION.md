@@ -48,7 +48,8 @@ as released or production-ready.
 - SW-0008 PostgreSQL state/outbox spike: rollback, restart, logical restore,
   dedupe, tenant scope, optimistic concurrency and event uniqueness.
 - SW-0036 admin CLI: disposable PostgreSQL lifecycle, idempotent replay,
-  stale-version rejection, and empty and populated recovery reports.
+  stale-version rejection, empty and populated recovery reports, and
+  second-owner/missing-assistant-message recovery controls.
 - SW-0007 prompt probe: 107 passed, 0 failed.
 - Local quality gate: Host/Admin builds plus format verification for the backend
   projects and the existing probes.
