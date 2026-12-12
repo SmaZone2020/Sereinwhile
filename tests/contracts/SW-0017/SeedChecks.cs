@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Npgsql;
 using Sereinwhile.Chat;
 using Sereinwhile.ControlPlane;
@@ -537,11 +538,35 @@ internal static class SeedChecks
         Check.NotNull(secondRun.Completed, "The paused second turn completes after release.");
         IReadOnlyList<string> bodies = harness.Handler.Bodies;
         string body = bodies[bodies.Count - 1];
-        Check.True(
-            body.Contains("HISTORY-ANCHOR", StringComparison.Ordinal),
-            "The second turn context includes the turn completed in the preflight window.");
+        using JsonDocument request = JsonDocument.Parse(body);
+        JsonElement messages = request.RootElement.GetProperty("messages");
+        int anchorUsers = 0;
+        int secondUsers = 0;
+        int anchorAssistants = 0;
+        foreach (JsonElement message in messages.EnumerateArray())
+        {
+            string role = message.GetProperty("role").GetString() ?? string.Empty;
+            string content = message.GetProperty("content").GetString() ?? string.Empty;
+            if (role == "user" && content == "HISTORY-ANCHOR")
+            {
+                anchorUsers++;
+            }
+            else if (role == "user" && content == "SECOND")
+            {
+                secondUsers++;
+            }
+            else if (role == "assistant"
+                && content.Contains("Synthetic answer.", StringComparison.Ordinal))
+            {
+                anchorAssistants++;
+            }
+        }
+
+        Check.Equal(1, anchorUsers, "The anchor user message appears once.");
+        Check.Equal(1, secondUsers, "The current user message appears exactly once.");
+        Check.True(anchorAssistants >= 1, "The anchor assistant reply is in the context.");
         Console.WriteLine(
-            "PASS  post-lock history re-read includes a turn completed in the preflight window");
+            "PASS  post-lock history re-read includes the completed turn without duplicating the current input");
     }
 
     private static async Task StoreGuardsAsync(
@@ -615,6 +640,13 @@ internal static class SeedChecks
             "Recording a reservation on a non-pending turn fails closed.");
         Check.True(
             await ThrowsStoreFailureAsync(
+                () => harness.ChatStore.RecordReservationAsync(
+                    pending with { TurnId = Guid.NewGuid() },
+                    "res-guard-missing",
+                    cancellationToken)),
+            "Recording a reservation on a missing turn fails closed.");
+        Check.True(
+            await ThrowsStoreFailureAsync(
                 () => harness.ChatStore.CompleteTurnAsync(
                     pending,
                     new ChatMessageRecord(
@@ -645,6 +677,22 @@ internal static class SeedChecks
             read.Snapshot?.LastTurn?.Status,
             "The cancelled turn keeps its terminal status.");
         Console.WriteLine("PASS  reservation and completion store guards fail closed");
+    }
+
+    private static async Task<string> ReadReservationStateAsync(
+        string connectionString,
+        string reservationId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT state FROM sereinwhile.budget_reservation WHERE reservation_id = @id",
+            connection);
+        command.Parameters.AddWithValue("id", reservationId);
+        object? value = await command.ExecuteScalarAsync(cancellationToken);
+        return value as string
+            ?? throw new CheckFailedException("The budget reservation was not found.");
     }
 
     private static async Task<bool> ThrowsStoreFailureAsync(Func<Task> action)
@@ -883,6 +931,15 @@ internal static class SeedChecks
         Check.True(
             emptyRead.Snapshot?.LastTurn?.ReservationRetained == false,
             "The failed empty turn records that the settled reservation is not retained.");
+        string? emptyReservationId = empty.Failed?.Failure.ReservationId;
+        Check.NotNull(emptyReservationId, "The empty completion reports its reservation id.");
+        Check.Equal(
+            "Settled",
+            await ReadReservationStateAsync(
+                harness.ConnectionString,
+                emptyReservationId!,
+                cancellationToken),
+            "The empty completion's reservation is settled, not held.");
 
         Guid bigConversation = Guid.NewGuid();
         await harness.CreateConversationAsync(Fixtures.AgentMain, bigConversation);
