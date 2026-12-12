@@ -719,12 +719,15 @@ public sealed class ChatService
                 string message = usage is null
                     ? "The provider did not report validated usage."
                     : "The provider completed without assistant text.";
+                // A non-null usage means the execution service already settled
+                // the reservation. Only a missing usage leaves budget held.
+                bool retained = usage is null && reservationId is not null;
                 var invalid = new ChatFailure(
                     code,
                     message,
                     UserMessagePersisted: true,
                     ReservationId: reservationId,
-                    ReservationRetained: reservationId is not null,
+                    ReservationRetained: retained,
                     ProviderError: usage is null
                         ? nameof(ModelProviderErrorCode.MalformedUsage)
                         : nameof(ModelProviderErrorCode.MalformedResponse));
@@ -733,7 +736,7 @@ public sealed class ChatService
                     ChatTurnStatus.Failed,
                     code,
                     reservationId,
-                    reservationId is not null).ConfigureAwait(false);
+                    retained).ConfigureAwait(false);
                 finalized = true;
                 yield return new ChatFailed(invalid);
                 yield break;

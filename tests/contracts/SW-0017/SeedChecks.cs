@@ -484,6 +484,20 @@ internal static class SeedChecks
                 cancellationToken));
         Check.Equal(ChatErrorCode.EmptyResponse, empty.Failed?.Failure.Code, "An empty completion is rejected.");
         Check.True(empty.Completed is null, "An empty completion is not stored as assistant output.");
+        Check.True(
+            !empty.Failed!.Failure.ReservationRetained,
+            "A settled empty completion does not retain budget.");
+        ConversationReadResult emptyRead = await harness.Chat.GetConversationAsync(
+            Fixtures.Owner,
+            emptyConversation,
+            cancellationToken);
+        Check.Equal(
+            ChatTurnStatus.Failed,
+            emptyRead.Snapshot?.LastTurn?.Status,
+            "The empty completion leaves a failed turn.");
+        Check.True(
+            emptyRead.Snapshot?.LastTurn?.ReservationRetained == false,
+            "The failed empty turn records that the settled reservation is not retained.");
 
         Guid bigConversation = Guid.NewGuid();
         await harness.CreateConversationAsync(Fixtures.AgentMain, bigConversation);
