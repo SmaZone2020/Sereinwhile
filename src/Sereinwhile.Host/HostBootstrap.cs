@@ -126,7 +126,8 @@ public sealed class HostBootstrap
             // the next boot then sees an existing paused row. Version 1 proves
             // no operator command has run yet, so repairing the seed status is
             // safe. Any later pause/resume/revoke bumps the version and survives
-            // a demo restart.
+            // a demo restart. An unrelated command before the repair also bumps
+            // the version; that operator action wins and the seed is not reset.
             if (agent.Version == 1)
             {
                 await ApplyStatusAsync(

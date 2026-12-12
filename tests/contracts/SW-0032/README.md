@@ -91,9 +91,11 @@ allowance for the dependencies.
 `SEREINWHILE_BOOTSTRAP_SCENARIO=demo` creates four deterministic Agents and,
 because the Compose environment sets `SEREINWHILE_DEMO_INCLUDE_REVOKED=1`, one
 revoked Agent for fail-closed inspection. The bootstrap uses stable Agent IDs and
-command keys. Repeated starts reuse existing rows instead of creating duplicates
-and reapply the deterministic demo statuses, so a manually resumed paused seed is
-paused again on the next start. The demo grant expiry is fixed and configurable;
+command keys. Repeated starts reuse existing rows instead of creating duplicates.
+The deterministic demo status is applied only while the Agent is still at version
+1, so a crash between create and the status write is repaired on the next start,
+while an operator pause/resume/revoke at a later version survives. The demo grant
+expiry is fixed and configurable;
 it is not a production grant. A grant that has actually expired fails closed. Use
 a fresh local volume or a host-side control-plane setup for a new grant.
 

@@ -24,11 +24,20 @@ namespace Sereinwhile.Admin
                 Console.Error.WriteLine($"error: {exception.Message}");
                 return 1;
             }
-            catch (DbException)
+            catch (DbException exception)
             {
-                // Keep the recovery diagnostics machine-readable even when the
-                // schema is old or the database cannot be reached.
-                Console.Error.WriteLine("{\"error\":\"StoreUnavailable\"}");
+                // Keep recovery machine-readable, but preserve the migration
+                // diagnostic for setup commands instead of hiding it.
+                if (args.Length > 0
+                    && string.Equals(args[0].Trim(), "recovery", StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.Error.WriteLine("{\"error\":\"StoreUnavailable\"}");
+                }
+                else
+                {
+                    Console.Error.WriteLine($"error: {exception.Message}");
+                }
+
                 return 1;
             }
             catch (InvalidOperationException exception)
