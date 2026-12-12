@@ -1,6 +1,6 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-13 01:15 Beijing (UTC+8)
+Last updated: 2026-12-13 01:51 Beijing (UTC+8)
 Operator: autonomous OpenCode session
 
 This file is the human handoff for the unattended shift. It lists what has been
@@ -18,6 +18,8 @@ as released or production-ready.
   - SW-0005 MAUI native-window probe: `d20d500`
   - SW-0035 chat turn serialization/idempotency/ledger retention: `64d42d7`
   - SW-0036 host-side Agent admin CLI: `b36f2ee`
+  - SW-0036 read-only recovery report: `613d385`; populated fixture `95e3c76`
+  - Compose shutdown/restart hardening: `f5a8636`
   - SW-0030 service status screen: `cff0183` on its own archived branch
 - Not merged:
   - SW-0029 one-button Docker preview
@@ -41,7 +43,7 @@ as released or production-ready.
 - SW-0008 PostgreSQL state/outbox spike: rollback, restart, logical restore,
   dedupe, tenant scope, optimistic concurrency and event uniqueness.
 - SW-0036 admin CLI: disposable PostgreSQL lifecycle, idempotent replay,
-  stale-version rejection and the empty recovery report.
+  stale-version rejection, and empty and populated recovery reports.
 - SW-0007 prompt probe: 107 passed, 0 failed.
 - Local quality gate: Host/Admin builds plus format verification for the backend
   projects and the existing probes.
@@ -67,13 +69,14 @@ as released or production-ready.
 
 ## Things you need to do or decide
 
-1. **Start Docker Desktop** if you want the full SW-0032 runtime smoke and the
-   real Web chat at `127.0.0.1:5217`. The agent cannot reliably start the Docker
-   Desktop daemon for you.
+1. **Docker Desktop**: keep it running if you want to rerun the SW-0032 smoke or
+   use the local chat at `127.0.0.1:5217`. The full isolated smoke already passed
+   after Docker started; no action is needed for the recorded evidence.
 2. **Later, explicitly authorize or reject** pushing branches or merging into
    `main`. This has not been done.
-3. **Review the backend P0 risks** listed below before treating the chat MVP as
-   complete.
+3. **Decide the P0 settlement/chat atomicity fix** before treating the chat MVP
+   as complete. The recommended path is Option A in `P0-ATOMICITY.md` with a
+   failure-injection and restart test.
 4. **Real provider**: if you want a live model call, provide the host-side
    endpoint, model, secret-key name and integer price through a safe host
    configuration channel. Do not paste credentials into the browser, a prompt,
@@ -86,34 +89,31 @@ as released or production-ready.
    Not Run. SW-0006 is a Web shell, not native validation.
 7. **Network exposure**: the Host has no authentication, TLS, CSRF/Origin
    protection, rate limiting or multi-user authorization. Keep it loopback-only.
-8. **Docker daemon recheck passed**: after Docker Desktop started, the SW-0032
-   runtime runner passed the full isolated smoke on the integration branch,
-   including the SW-0035 migration. The earlier `Not Run` result is historical.
 
 ## Backend risks found by review
 
 These are the highest-priority correctness issues, not UI polish:
 
-1. **Settlement and chat completion are not atomic.** Budget can be settled and
-   then the assistant message can fail to persist, charging the user without a
-   saved reply.
-2. **Stale-turn `ReservationRetained` is inferred, not verified.** Host startup
-   marks all pending turns interrupted and reports retained budget based on a
-   non-null reservation id, without checking the durable ledger state.
-3. **No per-conversation turn serialization.** Two different idempotency keys
-   can start concurrent provider calls on one conversation and double-spend.
-4. **Chat idempotency is not payload-bound.** Reusing a key with different text
-   can silently replay the old answer instead of returning a conflict.
-5. **Host-side Agent setup/control now exists** in `Sereinwhile.Admin`
-   (SW-0036): list/create/show/export/audit/configure/pause/resume/revoke with
-   explicit grants and hard budgets, plus a read-only `recovery` report for
-   held reservations and unfinalized turns. There is still no browser-side
-   Agent management UI or HTTP admin endpoint.
-6. **Settlement and chat completion are not atomic.** This is the remaining P0
-   backend risk; see `P0-ATOMICITY.md` in the autopilot support directory. A
-   settlement can succeed before the assistant message is stored.
-7. **Outbox, scheduler, cognitive workers, memory, exploration and tools remain
-   design-only.** No autonomous cognitive loop is implemented.
+1. **Open P0: settlement and chat completion are not atomic.** A settlement can
+   commit and the assistant message can then fail to persist, charging the user
+   without a saved reply. See `P0-ATOMICITY.md`. The new read-only `recovery`
+   report can detect the resulting orphan, but it does not repair it.
+2. **Resolved in `64d42d7`: stale-turn retention is now ledger-backed.** Host
+   startup reads the durable reservation state instead of inferring retention
+   from a non-null id.
+3. **Resolved in `64d42d7`: per-conversation turn serialization.** A
+   transaction-scoped advisory lock plus a partial unique index prevents two
+   different idempotency keys from starting concurrent provider calls on one
+   conversation.
+4. **Resolved in `64d42d7`: idempotency is payload-bound.** Reusing a key with
+   different text returns a typed conflict without a provider call.
+5. **Available: host-side Agent control** in `Sereinwhile.Admin` (SW-0036):
+   list/create/show/export/audit/configure/pause/resume/revoke with explicit
+   grants and hard budgets, plus a read-only `recovery` report for held
+   reservations and unfinalized turns. There is still no browser-side Agent
+   management UI or HTTP admin endpoint.
+6. **Open, design-only: outbox, scheduler, cognitive workers, memory,
+   exploration and tools.** No autonomous cognitive loop is implemented.
 
 ## Telegram bridge
 
