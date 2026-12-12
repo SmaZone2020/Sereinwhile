@@ -39,6 +39,7 @@ services:
     mem_limit: 512m
     cpus: 1.0
     shm_size: 128mb
+    stop_grace_period: 30s
     logging: *default-logging
 
   provider:
@@ -74,13 +75,14 @@ services:
     pids_limit: 64
     mem_limit: 128m
     cpus: 0.5
+    stop_grace_period: 10s
     logging: *default-logging
 
   host:
     build:
       context: .
       dockerfile: Dockerfile
-    restart: unless-stopped
+    restart: on-failure:5
     depends_on:
       db:
         condition: service_healthy
@@ -126,6 +128,7 @@ services:
     pids_limit: 256
     mem_limit: 512m
     cpus: 1.0
+    stop_grace_period: 30s
     logging: *default-logging
 
 volumes:
