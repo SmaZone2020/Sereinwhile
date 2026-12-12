@@ -67,12 +67,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0005 — MAUI desktop window spike
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Done (native window behavior)
 - Dependencies: SW-0001, SW-0003
-- [ ] Implementation
-- [ ] Acceptance: Verify native fallback, drag/no-drag, DPI and controls; user approves any custom visible control before design.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Verify native fallback, drag/no-drag, DPI and controls; user approves any custom visible control before design.
+- Evidence: 2026-12-12, Windows 11 build 26300 x64, .NET SDK 10.0.300 pinned by [tests/spikes/SW-0005/global.json](tests/spikes/SW-0005/global.json), MAUI workloads 10.0.20/10.0.100 (workload set 10.0.301.1), MAUI Controls 10.0.20. [Reproduction and environmental observations](tests/spikes/SW-0005/README.md), [screenshots](tests/spikes/SW-0005/screenshots). From `tests/spikes/SW-0005`, both Release builds passed with zero warnings/errors and both `dotnet format --verify-no-changes` commands passed. Three consecutive native probe runs each reported 33 passed, 0 failed, 1 skipped: default native title bar style, 168 DPI PerMonitorV2, HTCAPTION/HTCLIENT hit tests, actual title-bar drag versus client-area non-drag, and minimize/maximize/restore through `WM_SYSCOMMAND`. The system menu inventory including enabled `SC_CLOSE` passed; the system-menu icon `HTSYSMENU` target is absent in the WinUI 3 native title bar, and the popup was not opened. Topmost/`AttachThreadInput` activation and pre-drag pointer-target checks handled the host's SnapToDefaultButton setting. No custom visible control was needed or added.
+- Commit: Not committed (user gate)
 
 ## SW-0006 — Mobile UX and WebView spike
 - Milestone: Phase 0

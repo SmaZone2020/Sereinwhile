@@ -12,6 +12,7 @@
 - Added independent mobile and desktop web shells with the official beUI Prompt Input, synthetic chat states, safe-area and reduced-viewport checks, and a 64-case Chrome screenshot/interaction matrix. Native WebView and real OS IME remain Not Run (SW-0006).
 - Added an English-only prompt library and deterministic validation probe for the reviewed prompt catalog (SW-0007).
 - Added the PostgreSQL state and outbox migration with isolated restart, restore, concurrency and redelivery checks (SW-0008).
+- Added a Windows-only MAUI native-window probe verifying the default title bar, PerMonitorV2 DPI, hit tests, actual title-bar drag, client-area non-drag and OS minimize/maximize/restore behavior (SW-0005). The WinUI 3 system-menu icon hit target and popup were not available; the menu inventory was verified.
 - Documented client-initiated Service connections and target-owned AI sessions and local permissions for remote application control (SW-0027).
 - Documented the font and avatar licensing decision: Source Han Serif is conditionally distributable under SIL OFL 1.1, no vivo Sans binary distribution until package terms are archived, and the user-provided avatar is restricted to private design review. No font or avatar binaries were added (SW-0004).
 
