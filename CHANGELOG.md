@@ -1,6 +1,7 @@
 # Changelog
 ## Unreleased
 - Added local build, lint, test and commit-message checks for the Phase 0 probes and a read-only GitHub Actions workflow for pull requests to main (SW-0002).
+- Added the SW-0028 Service egress and target-client control boundary ADR and deterministic contract fixture. No production Service, Client, tunnel or model integration is claimed.
 - Documented client-initiated Service connections and target-owned AI sessions and local permissions for remote application control (SW-0027).
 
 - Verified the Docker-hosted .NET and React build, the local AI abstraction, and the Windows and Android MAUI template builds with reproducible Phase 0 fixtures (SW-0001).

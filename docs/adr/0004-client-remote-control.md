@@ -4,9 +4,9 @@
 
 ## 部署与连接
 
-Service 采用 Docker 部署，包含独立的 .NET 服务和 React Web 前端。Client 形态为 Web 和 MAUI（Windows、Android）。本地 Client 可以主动连接云上的 Service。Service 独立运行，不向其他 Sereinwhile Service 或 Client 发起连接。
+Service 采用 Docker 部署，包含独立的 .NET 服务和 React Web 前端。Client 形态为 Web 和 MAUI（Windows、Android）。本地 Client 可以主动连接云上的 Service。Service 独立运行，不向其他 Sereinwhile Service 或 Client 发起连接。出站目标分类、默认拒绝和基础设施依赖白名单见 [ADR-0005](0005-service-egress-and-client-control-boundary.md)。
 
-用户可以通过内网穿透，在 Client A 的应用内操作 Client B 的 Sereinwhile 应用。A 是操作端，B 是目标端。穿透方式、配对协议和各平台可提供的能力留待实现验证。数据库、模型 API 等依赖的出站策略另行确定。
+用户可以通过内网穿透，在 Client A 的应用内操作 Client B 的 Sereinwhile 应用。A 是操作端，B 是目标端。穿透方式、配对协议和各平台可提供的能力留待实现验证。基础设施依赖不获得连接 Client 或对等 Service 的例外。
 
 ## 一次远程操作的归属
 
