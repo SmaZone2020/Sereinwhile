@@ -9,7 +9,8 @@ service, browser or credential value is used.
 
 - `list` on an empty and populated roster
 - `recovery` diagnostic report (active reservations, non-completed turns with
-  a reservation id, settled reservations without a completed chat turn)
+  a reservation id, settled reservations without a completed chat turn) on an
+  empty database and against a populated SQL fixture
 - `create` with a grant and hard budget allocation
 - `show` and `export`
 - `configure` model

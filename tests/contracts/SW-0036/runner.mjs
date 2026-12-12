@@ -13,6 +13,7 @@ import {
   assertDisposableDir,
   assertTools,
   resolvePgBin,
+  run as runTool,
   sanitizedEnv,
 } from "../SW-0013/lib/cluster.mjs";
 
@@ -80,6 +81,26 @@ function parseJson(result, label) {
     return JSON.parse(result.stdout);
   } catch (error) {
     throw new Error(`${label} did not return JSON: ${error.message}\n${result.stdout}`);
+  }
+}
+
+async function psql(cluster, sql) {
+  const result = await runTool(
+    cluster.pgBin.psql,
+    [
+      "-h", "127.0.0.1",
+      "-p", String(cluster.port),
+      "-U", cluster.superuser,
+      "-d", DATABASE,
+      "-v", "ON_ERROR_STOP=1",
+      "-X",
+      "-q",
+      "-c", sql,
+    ],
+    { env: sanitizedEnv({ PGPASSWORD: cluster.password }) },
+  );
+  if (result.code !== 0) {
+    throw new Error(`psql fixture failed:\n${result.stdout}\n${result.stderr}`);
   }
 }
 
@@ -159,6 +180,83 @@ async function main() {
     assert(created.agentId === agentId, "The created Agent id is returned.");
     assert(created.status === "Paused", "A new Agent starts paused.");
     assert(created.version === 1, "A new Agent starts at version 1.");
+
+    const conversationId = crypto.randomUUID();
+    const pendingTurnId = crypto.randomUUID();
+    const activeReservationId = "sw0036-res-active";
+    const settledReservationId = "sw0036-res-settled";
+    await psql(
+      cluster,
+      `
+      INSERT INTO sereinwhile.conversation
+        (owner_user_id, agent_id, conversation_id, title, created_at, updated_at)
+      VALUES
+        ('${OWNER}', '${agentId}', '${conversationId}', 'Recovery fixture', now(), now());
+
+      INSERT INTO sereinwhile.budget_partition
+        (owner_user_id, agent_id, category, limit_units,
+         settled_actual_units, reserved_units, version)
+      VALUES
+        ('${OWNER}', '${agentId}', 'UserInteraction', 1000, 0, 0, 1);
+
+      INSERT INTO sereinwhile.budget_reservation
+        (reservation_id, owner_user_id, agent_id, category,
+         authorization_ticket_id, grant_id, request_id, capability, operation,
+         purpose, scope_kind, scope_id, scope_path, approval_mode, policy_version,
+         reserved_units, actual_units, state, execution_started,
+         execution_started_at, permit_id, created_at, expires_at, settled_at,
+         idempotency_key, input_price_units_per_million_tokens,
+         output_price_units_per_million_tokens)
+      VALUES
+        ('${activeReservationId}', '${OWNER}', '${agentId}', 'UserInteraction',
+         'fixture-ticket', 'fixture-grant', 'fixture-request', 'model.completion',
+         'invoke', 'user-interaction', 'scope', 'local', NULL, 'PreApproved', 1,
+         10, NULL, 'Active', false, NULL, NULL, now(), now() + interval '1 hour',
+         NULL, 'fixture-active', NULL, NULL),
+        ('${settledReservationId}', '${OWNER}', '${agentId}', 'UserInteraction',
+         'fixture-ticket', 'fixture-grant', 'fixture-request', 'model.completion',
+         'invoke', 'user-interaction', 'scope', 'local', NULL, 'PreApproved', 1,
+         10, 7, 'Settled', false, NULL, NULL, now(), now() + interval '1 hour',
+         now(), 'fixture-settled', NULL, NULL);
+
+      INSERT INTO sereinwhile.chat_turn
+        (turn_id, owner_user_id, agent_id, conversation_id, idempotency_key,
+         user_message_id, assistant_message_id, status, error, reservation_id,
+         reservation_retained, input_tokens, output_tokens, actual_units,
+         created_at, updated_at)
+      VALUES
+        ('${pendingTurnId}', '${OWNER}', '${agentId}', '${conversationId}',
+         'fixture-turn', '${crypto.randomUUID()}', NULL, 'Pending',
+         'fixture pending turn', '${activeReservationId}', true,
+         NULL, NULL, NULL, now(), now());
+      `,
+    );
+
+    const populated = parseJson(await runCli(["recovery"], env), "recovery fixture");
+    assert(
+      populated.heldReservations.length === 1
+        && populated.heldReservations[0].reservationId === activeReservationId
+        && populated.heldReservations[0].executionStarted === false
+        && populated.heldReservations[0].reservedUnits === 10,
+      "The recovery report lists the active held reservation.",
+    );
+    assert(
+      populated.unfinalizedTurns.length === 1
+        && populated.unfinalizedTurns[0].turnId === pendingTurnId
+        && populated.unfinalizedTurns[0].status === "Pending"
+        && populated.unfinalizedTurns[0].reservationId === activeReservationId,
+      "The recovery report lists the non-completed turn bound to a reservation.",
+    );
+    assert(
+      populated.settledWithoutCompletedChatTurn.length === 1
+        && populated.settledWithoutCompletedChatTurn[0].reservationId === settledReservationId
+        && populated.settledWithoutCompletedChatTurn[0].actualUnits === 7,
+      "The recovery report lists the settled reservation without a completed turn.",
+    );
+    assert(
+      !JSON.stringify(populated).includes(CREDENTIAL_VALUE),
+      "The recovery report never contains the credential value.",
+    );
 
     const list = await runCli(["list"], env);
     assert(list.stdout.includes("CLI Agent"), "The roster lists the created Agent.");
@@ -270,7 +368,9 @@ async function main() {
     assert(badVersion.code === 1, "A stale expected version fails closed.");
     assert(badVersion.stderr.includes("VersionConflict"), "A stale version returns a typed conflict.");
 
-    console.log("PASS  SW-0036 host-side Agent admin CLI list/create/show/configure/status/export/audit");
+    console.log(
+      "PASS  SW-0036 host-side Agent admin CLI list/create/show/configure/status/export/audit/recovery",
+    );
   } finally {
     if (started) {
       try {
