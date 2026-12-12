@@ -1,5 +1,7 @@
 # Decisions
 
+SW-0034 establishes `feature/SW-0034-integration` as the local integration base for the chat MVP. SW-0032's root Compose stack and real Host are the canonical local run path; SW-0029's one-button preview and SW-0030's status screen remain historical branches and are not merged into this branch. This is a local integration decision only: no push, `main` merge, tag or release is authorized. The SW-0004 licensing decision is included; vivo Sans and avatar redistribution gates remain open.
+
 SW-0032 keeps the SW-0017 loopback-only default. `SEREINWHILE_ALLOW_CONTAINER_BIND=1` is a narrow container-only opt-in that permits only the unspecified bind addresses `0.0.0.0` or `::`; a specific non-loopback address is still rejected. Compose publishes only the Host port and defaults its host interface to `127.0.0.1`; PostgreSQL and the synthetic provider have no host port and stay on an internal network. This does not authorize broader exposure or replace the missing host authentication decision.
 
 SW-0017 keeps the first real chat Host loopback-only and resolves one owner from host configuration; the browser cannot select owner identity, endpoint, price or credential values. Host authentication, TLS, origin/CSRF protection and multi-user authorization remain a required decision before any broader exposure.

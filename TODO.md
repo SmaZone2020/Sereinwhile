@@ -17,9 +17,10 @@ The first user-facing business flow depends on these tasks, in order:
 - [x] SW-0009 capability and budget policy — deny-by-default in-memory implementation and synthetic checks. Commit `f7cabdd`.
 - [x] SW-0013 Agent instance and control plane — persist one user's Agent, model/grant configuration, pause/revoke and audit; depends on SW-0008, SW-0009.
 - [x] SW-0031 configured model provider adapter — one user-configured provider/model, streaming, cancellation, usage settlement and secret-safe handling; depends on SW-0007, SW-0009, SW-0013.
-- [ ] SW-0004 font/avatar license review and SW-0006 mobile/WebView spike — required before their respective user-facing surfaces.
+- [x] SW-0004 font/avatar license review — licensing decision recorded; vivo Sans package terms and avatar redistribution remain open gates.
+- [ ] SW-0006 mobile/WebView spike — Web shell complete; native WebView, real OS IME and device safe areas remain Not Run.
 - [x] SW-0017 chat and context — Agent roster, persistent isolated conversations, per-Agent model selection, streamed responses, IME, typed errors, usage and session isolation; depends on SW-0013, SW-0003, SW-0006, SW-0031. Status: Review (implemented and tested; committed locally).
-- [x] SW-0032 Docker application composition — launch the real Host, database and Web client together and verify setup, chat, restart/resume, budget visibility and pause/revoke from a clean start; depends on SW-0013, SW-0017, SW-0031. Status: Review (implemented and tested; uncommitted).
+- [x] SW-0032 Docker application composition — launch the real Host, database and Web client together and verify setup, chat, restart/resume, budget visibility and paused/revoked fail-closed behavior; depends on SW-0013, SW-0017, SW-0031. Status: Review (committed locally; Docker runtime Not Run in the latest recheck).
 
 After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011 motivation engine, SW-0012 durable background scheduler, SW-0016 memory/dreaming, SW-0014 exploration/Radar, SW-0015 proactive communication, SW-0018 Device Runtime/workspace, and SW-0019 tasks/MCP/skills. SW-0005 is required before native desktop workspace access. SW-0020–SW-0026 remain later milestones/backlog.
 
@@ -72,7 +73,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Verify native fallback, drag/no-drag, DPI and controls; user approves any custom visible control before design.
 - Evidence: 2026-12-12, Windows 11 build 26300 x64, .NET SDK 10.0.300 pinned by [tests/spikes/SW-0005/global.json](tests/spikes/SW-0005/global.json), MAUI workloads 10.0.20/10.0.100 (workload set 10.0.301.1), MAUI Controls 10.0.20. [Reproduction and environmental observations](tests/spikes/SW-0005/README.md), [screenshots](tests/spikes/SW-0005/screenshots). From `tests/spikes/SW-0005`, both Release builds passed with zero warnings/errors and both `dotnet format --verify-no-changes` commands passed. Three consecutive native probe runs each reported 33 passed, 0 failed, 1 skipped: default native title bar style, 168 DPI PerMonitorV2, HTCAPTION/HTCLIENT hit tests, actual title-bar drag versus client-area non-drag, and minimize/maximize/restore through `WM_SYSCOMMAND`. The system menu inventory including enabled `SC_CLOSE` passed; the system-menu icon `HTSYSMENU` target is absent in the WinUI 3 native title bar, and the popup was not opened. Topmost/`AttachThreadInput` activation and pre-drag pointer-target checks handled the host's SnapToDefaultButton setting. No custom visible control was needed or added.
-- Commit: Not committed (user gate)
+- Commit: `d20d500`
 
 ## SW-0006 — Mobile UX and WebView spike
 - Milestone: Phase 0
@@ -333,6 +334,16 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Acceptance: Define a user-verifiable MVP exit, order the required Agent/model/chat/Docker slices, record non-goals, and capture the user-provided OpenMausBot interaction reference without copying its implementation.
 - Evidence: 2026-12-12. `TODO.md` now describes the local single-user chat outcome, persisted conversation recovery, host-side secret boundary, capability/budget gate, pause/revoke controls, implementation order, and post-MVP autonomy boundary. It records Agent roster, per-Agent model selection, conversation-first navigation, and visible streaming/activity as reference points. No source UI or feature completion is claimed.
 - Commit: `9809b2e`
+
+## SW-0034 — Integrate the MVP branches
+- Milestone: MVP integration
+- Priority: P0
+- Status: Review (integrated locally; main merge not authorized)
+- Dependencies: SW-0032, SW-0004, SW-0005
+- [x] Implementation
+- [x] Acceptance: Create one integration branch from the committed SW-0032 chat/Docker base; include the SW-0004 licensing decision and the SW-0005 MAUI probe; keep SW-0029 and SW-0030 as archived historical branches rather than merging incompatible Host/preview paths; reconcile TODO/CHANGELOG/README/DECISIONS; run the relevant build and non-Docker contract gates.
+- Evidence: 2026-12-13. Created `feature/SW-0034-integration` from `9ec4f47`; cherry-picked the SW-0004 license decision as `3dfa0e3` and the SW-0005 probe as `d20d500`. SW-0029 and SW-0030 remain on their own branches; neither is merged into this branch. `USER_ATTENTION.md` records the user-facing decisions, pending approvals and Not Run items. Gates: `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` passed with 0 warnings/0 errors; Host and Persistence `dotnet format --verify-no-changes` passed; `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` passed 15/15; `node tests/contracts/SW-0017/runner.mjs` passed all seed and restart groups; `node tests/contracts/SW-0032/runner.mjs` passed the non-Docker bind and Compose checks and printed `Not Run` for Docker runtime because the daemon is unavailable; `node scripts/quality.mjs` passed. Not Run: Docker runtime smoke, native WebView/MAUI, live provider, auth/TLS, screen reader/high-contrast/200% zoom.
+- Commit: pending docs commit
 
 ## Backlog
 - Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host. SW-0017 is loopback-only and rejects non-loopback binding; broader exposure also needs TLS, origin/CSRF protection, per-route authorization, rate limiting and a multi-user data review.
