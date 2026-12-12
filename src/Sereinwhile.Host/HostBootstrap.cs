@@ -96,7 +96,6 @@ public sealed class HostBootstrap
                 .CreateAgentAsync(command, cancellationToken)
                 .ConfigureAwait(false);
             AgentSnapshot? agent = created.Agent;
-            bool createdNow = created.Succeeded && !created.WasIdempotent;
             if (!created.Succeeded)
             {
                 if (created.Error != AgentControlError.AgentAlreadyExists)
@@ -122,10 +121,13 @@ public sealed class HostBootstrap
                 throw new InvalidOperationException($"The demo Agent '{seed.Name}' is unavailable.");
             }
 
-            // Apply the demo seed status only when this process created the Agent.
-            // A user pause/resume/revoke must survive a later demo restart; a
-            // replay or an already-existing row is not operator intent to reset.
-            if (createdNow)
+            // Apply the demo seed status while the Agent is still at version 1.
+            // A create can commit and the process stop before the status write;
+            // the next boot then sees an existing paused row. Version 1 proves
+            // no operator command has run yet, so repairing the seed status is
+            // safe. Any later pause/resume/revoke bumps the version and survives
+            // a demo restart.
+            if (agent.Version == 1)
             {
                 await ApplyStatusAsync(
                     configuration.OwnerUserId,
