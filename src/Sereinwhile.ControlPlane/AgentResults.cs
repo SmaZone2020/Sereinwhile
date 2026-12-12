@@ -34,6 +34,23 @@ public sealed record AgentReadResult(bool Found, AgentControlError Error, AgentS
     public static AgentReadResult Failure(AgentControlError error) => new(false, error, null);
 }
 
+/// <summary>
+/// Owner-scoped Agent roster. An invalid owner or store failure returns an empty
+/// list with a typed error; a valid owner with no Agents is a successful empty
+/// list.
+/// </summary>
+public sealed record AgentListResult(
+    bool Succeeded,
+    AgentControlError Error,
+    IReadOnlyList<AgentSnapshot> Agents)
+{
+    public static AgentListResult Success(IReadOnlyList<AgentSnapshot> agents) =>
+        new(true, AgentControlError.None, agents);
+
+    public static AgentListResult Failure(AgentControlError error) =>
+        new(false, error, []);
+}
+
 public sealed record AgentAuditResult(
     bool Found,
     AgentControlError Error,

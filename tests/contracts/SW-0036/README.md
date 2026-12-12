@@ -1,0 +1,47 @@
+# SW-0036 host-side Agent admin CLI
+
+This fixture exercises `Sereinwhile.Admin`, the host-side setup/control CLI for
+the single-owner local MVP. It creates a disposable PostgreSQL cluster, applies
+the real EF migrations, and runs the real CLI. No model provider, network
+service, browser or credential value is used.
+
+## Commands covered
+
+- `list` on an empty and populated roster
+- `create` with a grant and hard budget allocation
+- `show` and `export`
+- `configure` model
+- `resume`, `pause`, idempotent `pause` replay and `revoke`
+- `audit`
+- stale-version rejection
+
+## Run
+
+From the repository root with PostgreSQL 18 tools installed:
+
+```powershell
+$env:PG_BIN = "C:\Program Files\PostgreSQL\18\bin"
+node tests/contracts/SW-0036/runner.mjs
+```
+
+The runner builds `src/Sereinwhile.Admin`, starts a random loopback PostgreSQL
+cluster in a temporary directory, runs the CLI with a synthetic host environment
+and removes only the cluster directory it created. The temporary database user
+password reaches the CLI through the generated connection string and is never
+printed.
+
+## CLI
+
+```powershell
+$env:SEREINWHILE_DATABASE = "Host=127.0.0.1;Port=5432;Database=sereinwhile;Username=...;Password=..."
+$env:SEREINWHILE_OWNER_USER_ID = "local-owner"
+dotnet run --project src/Sereinwhile.Admin/Sereinwhile.Admin.csproj -c Release -- list
+
+dotnet run --project src/Sereinwhile.Admin/Sereinwhile.Admin.csproj -c Release -- create `
+  --name "Analyst" --provider "synthetic" --model "local-model" `
+  --secret-key-name "SEREINWHILE_OPENAI_API_KEY" --budget-limit 10000
+```
+
+`--secret-key-name` is an environment-variable name. The CLI never accepts or
+prints a credential value and never calls a model provider. The HTTP Host still
+has no Agent-management endpoints; this is a deliberate host-side boundary.

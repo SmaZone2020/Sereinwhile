@@ -52,6 +52,28 @@ const steps = [
     command: "dotnet",
     args: ["run", "--project", runtime, "-c", "Release", "--no-build"],
   },
+  {
+    label: "backend release build",
+    command: "dotnet",
+    args: [
+      "build",
+      join(root, "src", "Sereinwhile.Host", "Sereinwhile.Host.csproj"),
+      "-c",
+      "Release",
+      "--nologo",
+    ],
+  },
+  {
+    label: "admin CLI release build",
+    command: "dotnet",
+    args: [
+      "build",
+      join(root, "src", "Sereinwhile.Admin", "Sereinwhile.Admin.csproj"),
+      "-c",
+      "Release",
+      "--nologo",
+    ],
+  },
   { label: "web strict build", ...npm(["--prefix", web, "run", "build"]) },
   { label: "web build verification", ...npm(["--prefix", web, "run", "verify"]) },
   {

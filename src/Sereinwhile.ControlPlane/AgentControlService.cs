@@ -182,6 +182,35 @@ public sealed class AgentControlService
         }
     }
 
+    public async Task<AgentListResult> ListAgentsAsync(
+        string ownerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return AgentListResult.Failure(AgentControlError.Cancelled);
+        }
+
+        if (!AgentRules.IsIdentifier(ownerUserId))
+        {
+            return AgentListResult.Failure(AgentControlError.InvalidRequest);
+        }
+
+        try
+        {
+            await using IAgentControlSession session = await _store.OpenSessionAsync(cancellationToken);
+            IReadOnlyList<AgentSnapshot> agents = await session.ReadAgentsAsync(
+                ownerUserId,
+                cancellationToken);
+            await session.RollbackAsync(CancellationToken.None);
+            return AgentListResult.Success(agents);
+        }
+        catch (AgentControlStoreException)
+        {
+            return AgentListResult.Failure(AgentControlError.StoreFailure);
+        }
+    }
+
     public async Task<AgentReadResult> GetAgentAsync(
         string ownerUserId,
         Guid agentId,
