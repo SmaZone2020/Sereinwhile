@@ -358,12 +358,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0036 — Host-side Agent admin CLI
 - Milestone: MVP
 - Priority: P0
-- Status: Review (implemented and tested; uncommitted)
+- Status: Review (implemented and tested; committed locally)
 - Dependencies: SW-0013
 - [x] Implementation
 - [x] Acceptance: A host-side CLI can list, create, show, export, audit, configure, pause, resume and revoke one owner's Agents; the secret key name is never a credential value; budget and grant allocation are explicit; no unauthenticated HTTP admin surface is added; a disposable PostgreSQL fixture proves the happy path, idempotent replay and stale-version rejection.
 - Evidence: 2026-12-13. Added `src/Sereinwhile.Admin` and the `AgentControlService.ListAgentsAsync` read boundary. `dotnet build src/Sereinwhile.Admin/Sereinwhile.Admin.csproj -c Release` passed with 0 warnings/0 errors. `node tests/contracts/SW-0036/runner.mjs` passed with a disposable PostgreSQL 18 cluster: empty roster, create (Paused v1), list, show, resume (v2), configure (v3), pause (v4), idempotent pause replay, resume (v5), revoke (v6), export without credential value, audit, and stale-version rejection. No provider/network call; no credential value printed. Not Run: HTTP admin API, browser UI, live provider.
-- Commit: pending
+- Commit: `b36f2ee`
 
 ## Backlog
 - Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host. SW-0017 is loopback-only and rejects non-loopback binding; broader exposure also needs TLS, origin/CSRF protection, per-route authorization, rate limiting and a multi-user data review.
