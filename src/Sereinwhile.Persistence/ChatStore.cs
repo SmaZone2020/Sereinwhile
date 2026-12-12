@@ -223,6 +223,18 @@ public sealed class ChatStore : IChatStore
                     ChatErrorCode.ConversationNotFound);
             }
 
+            // Serialize every turn start per conversation inside the existing
+            // transaction. The lock is taken before the idempotency lookup so a
+            // same-key request that raced another commit cannot fall through to
+            // the unique index and surface as a store failure. The partial
+            // unique index remains the durable defense.
+            string conversationLock = $"{turn.OwnerUserId}:{turn.ConversationId:N}";
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                SELECT pg_advisory_xact_lock(hashtextextended({conversationLock}, 0))
+                """,
+                cancellationToken);
+
             ChatTurnRow? existing = await context.ChatTurns
                 .AsNoTracking()
                 .SingleOrDefaultAsync(
@@ -279,16 +291,6 @@ public sealed class ChatStore : IChatStore
                         ChatErrorCode.IdempotencyConflict);
             }
 
-            // Serialize turn starts per conversation inside the existing transaction.
-            // The partial unique index is the durable defense; this advisory lock
-            // makes the common path return a typed TurnInProgress instead of a
-            // store failure when two different keys race.
-            string conversationLock = $"{turn.OwnerUserId}:{turn.ConversationId:N}";
-            await context.Database.ExecuteSqlInterpolatedAsync(
-                $"""
-                SELECT pg_advisory_xact_lock(hashtextextended({conversationLock}, 0))
-                """,
-                cancellationToken);
             bool pending = await context.ChatTurns
                 .AsNoTracking()
                 .AnyAsync(
