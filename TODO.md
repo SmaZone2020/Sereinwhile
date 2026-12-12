@@ -1,6 +1,28 @@
 # TODO — Sereinwhile
 Task status is tracked below. Status: Open / In Progress / Blocked / Review / Done. IDs never reused; update dependencies, acceptance evidence, review status and commit hash only after actual checks. Unplanned discoveries go to Backlog, not the current scope. Document package creation is not a software milestone.
 
+## MVP delivery order
+**MVP exit (not yet delivered):** start the local single-user app, create one Agent, configure one provider/model through a host-side secret path, send a message in the Web client, receive a streamed response, resume the persisted conversation after restart, inspect budget/grant state, and pause or revoke the Agent. Every model call must pass the capability and budget gate. Provider credentials never enter the browser or ordinary database records. The first MVP does not enable autonomous external actions, background exploration, or desktop automation. The current preview remains a button probe and does not meet this exit.
+
+**Interaction reference:** [OpenMausBot](https://github.com/milind-soni/OpenMausBot) informs an Agent roster, per-Agent model settings, conversation-first navigation, and visible streaming/activity state. Sereinwhile keeps its own workstation layout, authorized beUI components, runtime boundaries, and server-side secret handling. Inline approval cards and tool activity belong with the later explicitly authorized task/tool flow, not an MVP that has no tool execution.
+
+The first user-facing business flow depends on these tasks, in order:
+
+- [x] SW-0033 define the chat-first MVP scope and delivery order.
+- [x] SW-0001 verify technology versions — Phase 0 evidence only.
+- [x] SW-0002 repository quality gates — local gates only.
+- [x] SW-0003 BeUI/Gravity compatibility — base button compatibility only; no chat UI.
+- [x] SW-0007 English prompt loader and mock model — local loader/mock only; no live provider.
+- [x] SW-0008 database ownership spike — schema/ownership evidence only; no runtime persistence adapter.
+- [x] SW-0009 capability and budget policy — deny-by-default in-memory implementation and synthetic checks. Commit `f7cabdd`.
+- [ ] SW-0013 Agent instance and control plane — persist one user's Agent, model/grant configuration, pause/revoke and audit; depends on SW-0008, SW-0009.
+- [ ] SW-0031 configured model provider adapter — one user-configured provider/model, streaming, cancellation, usage settlement and secret-safe handling; depends on SW-0007, SW-0009, SW-0013.
+- [ ] SW-0004 font/avatar license review and SW-0006 mobile/WebView spike — required before their respective user-facing surfaces.
+- [ ] SW-0017 chat and context — Agent roster, persistent isolated conversations, per-Agent model selection, streamed responses, IME, typed errors, usage and session isolation; depends on SW-0013, SW-0003, SW-0006, SW-0031.
+- [ ] SW-0032 Docker application composition — launch the real Host, database and Web client together and verify setup, chat, restart/resume, budget visibility and pause/revoke from a clean start; depends on SW-0013, SW-0017, SW-0031.
+
+After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011 motivation engine, SW-0012 durable background scheduler, SW-0016 memory/dreaming, SW-0014 exploration/Radar, SW-0015 proactive communication, SW-0018 Device Runtime/workspace, and SW-0019 tasks/MCP/skills. SW-0005 is required before native desktop workspace access. SW-0020–SW-0026 remain later milestones/backlog.
+
 ## SW-0001 — Verify technology versions
 - Milestone: Phase 0
 - Priority: P0
@@ -85,15 +107,15 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 ## SW-0009 — Capability and budget policy
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Done
 - Dependencies: SW-0007
-- [ ] Implementation
-- [ ] Acceptance: Deny by default, revoke races, budget reserve/settle, no side effects in synthetic tests.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Deny by default; fail-closed typed per-operation approval verification bound to the full grant/request/current time; one ticket per owner/agent/request ID; ticket-first reservation idempotency; malformed, duplicate and failing identifier cases leave no grant, ticket, budget or execution-state leak; settlement requires a successful BeginExecution permit; revoke races, hard budget limits and no side effects in synthetic tests.
+- Evidence: 2026-12-12, Windows, .NET SDK 11.0.101, target net10.0. [Implementation and verification](tests/contracts/SW-0009/README.md). Both Release builds passed with 0 warnings and 0 errors. Both `dotnet format ... --verify-no-changes --no-restore` checks and `git diff --cached --check` passed. `dotnet run --project tests/contracts/SW-0009/PolicyChecks.csproj -c Release --no-build` passed all 6 groups. Regression coverage includes approval replay revalidation, concurrent duplicate request IDs, consumed/expired ticket rejection, forged-ticket non-disclosure, duplicate ticket/reservation/permit IDs, ticket-ID reuse after cleanup, malformed IDs, ticket/reservation time overflow, budget settlement, cancellation, concurrency and revocation races. Budget-version exhaustion is guarded before mutation but not practically exercised. The implementation is in-memory only. No persistent adapter, model/network call, UI, real approval service or external side effect is claimed.
+- Commit: `f7cabdd`
 
 ## SW-0010 — Cognitive kernel vertical slice
-- Milestone: v0.1
+- Milestone: Post-MVP
 - Priority: P0
 - Status: Open
 - Dependencies: SW-0007, SW-0009
@@ -103,7 +125,7 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 - Commit: None
 
 ## SW-0011 — Motivation engine
-- Milestone: v0.1
+- Milestone: Post-MVP
 - Priority: P0
 - Status: Open
 - Dependencies: SW-0010
@@ -113,7 +135,7 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 - Commit: None
 
 ## SW-0012 — Durable scheduler and checkpoint
-- Milestone: v0.2
+- Milestone: Post-MVP
 - Priority: P0
 - Status: Open
 - Dependencies: SW-0008, SW-0011
@@ -123,12 +145,12 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 - Commit: None
 
 ## SW-0013 — Agent instance and control plane
-- Milestone: v0.2
+- Milestone: MVP
 - Priority: P0
 - Status: Open
-- Dependencies: SW-0012
+- Dependencies: SW-0008, SW-0009
 - [ ] Implementation
-- [ ] Acceptance: Isolated state, configure models and grants, pause/revoke, audit, export.
+- [ ] Acceptance: Persist one user-owned Agent with isolated state, provider/model configuration, explicit grants and hard budget allocation; pause/revoke blocks new calls; audit and export contain no secrets; no background scheduler or external tool execution is required.
 - Evidence: Not Run
 - Commit: None
 
@@ -163,12 +185,12 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 - Commit: None
 
 ## SW-0017 — Chat and context
-- Milestone: v0.4
+- Milestone: MVP
 - Priority: P0
 - Status: Open
-- Dependencies: SW-0013, SW-0003, SW-0006
+- Dependencies: SW-0013, SW-0003, SW-0006, SW-0031
 - [ ] Implementation
-- [ ] Acceptance: Independent views, streaming, IME, citations, context isolation.
+- [ ] Acceptance: User can select an Agent from the roster, create and resume its isolated persisted conversation after Host restart, send a message and receive a streamed provider response with visible activity; typed loading/error/usage states, IME and context isolation pass interaction tests across desktop and mobile views. Citations are shown when the provider returns source references.
 - Evidence: Not Run
 - Commit: None
 
@@ -188,7 +210,7 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 - Status: Open
 - Dependencies: SW-0013
 - [ ] Implementation
-- [ ] Acceptance: Bounded task checkpoints, explicit tool grants, invalid output/revocation tests.
+- [ ] Acceptance: Bounded task checkpoints, explicit tool grants, invalid output/revocation tests, and inline approval cards that show the exact proposed scope and let the user approve, reject or revoke before external execution.
 - Evidence: Not Run
 - Commit: None
 
@@ -279,6 +301,36 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 - Evidence: 2026-12-11, .NET SDK 10.0.300: `dotnet run --project RemoteControlBoundary.csproj -c Release` passed all 7 contract groups; `dotnet format RemoteControlBoundary.csproj --verify-no-changes --no-restore` passed; `git diff --check` passed; local Markdown links passed across 9 changed documents. OpenCode review was Not Run because the automatic permission review did not finish before launch on two attempts. No production network, tunnel, Service or Client integration was exercised.
 - Recheck: 2026-12-12, Windows, .NET SDK 10.0.300. OpenCode Yuxi-AVIC Pro review completed. Flash revised replay validation and interrupted-write handling. From [the fixture](tests/contracts/SW-0028/README.md), `dotnet run --project RemoteControlBoundary.csproj -c Release --no-restore` passed 7 groups including the new cases. `dotnet format RemoteControlBoundary.csproj --verify-no-changes --no-restore` passed. No live integration.
 - Commit: `git log --diff-filter=A --format=%h -- tests/contracts/SW-0028/Program.cs`
+
+## SW-0031 — Configured model provider adapter
+- Milestone: MVP
+- Priority: P0
+- Status: Open
+- Dependencies: SW-0007, SW-0009, SW-0013
+- [ ] Implementation
+- [ ] Acceptance: Integrate one user-configured provider/model through a typed adapter; support streaming, deadlines/cancellation and typed failures; return usage for budget settlement; keep credentials out of prompts, logs and exports; cover timeout, cancellation, malformed usage and provider errors with synthetic HTTP fixtures. No live paid call by default.
+- Evidence: Not Run
+- Commit: None
+
+## SW-0032 — Docker application composition
+- Milestone: MVP
+- Priority: P0
+- Status: Open
+- Dependencies: SW-0013, SW-0017, SW-0031
+- [ ] Implementation
+- [ ] Acceptance: A clean local Docker start serves the real Web chat and Host with persistent database state; smoke-test setup, configured mock-provider chat, restart/resume, budget visibility and pause/revoke. Bind only to the explicitly configured local interface by default; no live provider call in CI.
+- Evidence: Not Run
+- Commit: None
+
+## SW-0033 — Define the first usable chat MVP
+- Milestone: MVP planning
+- Priority: P0
+- Status: Done
+- Dependencies: SW-0003, SW-0008, SW-0009
+- [x] Implementation
+- [x] Acceptance: Define a user-verifiable MVP exit, order the required Agent/model/chat/Docker slices, record non-goals, and capture the user-provided OpenMausBot interaction reference without copying its implementation.
+- Evidence: 2026-12-12. `TODO.md` now describes the local single-user chat outcome, persisted conversation recovery, host-side secret boundary, capability/budget gate, pause/revoke controls, implementation order, and post-MVP autonomy boundary. It records Agent roster, per-Agent model selection, conversation-first navigation, and visible streaming/activity as reference points. No source UI or feature completion is claimed.
+- Commit: Pending
 
 ## Backlog
 - Evaluate embedding/reranking providers; decide exact model/versions.
