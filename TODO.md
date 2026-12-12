@@ -348,12 +348,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0035 — Serialize chat turns and bind idempotency
 - Milestone: MVP
 - Priority: P0
-- Status: Review (implemented and tested; uncommitted)
+- Status: Review (implemented and tested; committed locally)
 - Dependencies: SW-0017
 - [x] Implementation
 - [x] Acceptance: At most one pending turn may exist per conversation; a second different idempotency key returns `TurnInProgress`; reusing a key with different user text returns `IdempotencyConflict` and makes no provider call; a stale pending turn reports `ReservationRetained` only when the durable budget reservation is actually `Active`; the behavior is covered by deterministic PostgreSQL checks.
 - Evidence: 2026-12-13. Added a transaction-scoped PostgreSQL advisory lock and a partial unique index `chat_turn_one_pending_uidx` to serialize turn starts per owner/conversation; added payload binding against the stored user message in `ChatStore.BeginTurnAsync` and the completed-turn replay path; changed startup stale-turn recovery to derive `reservation_retained` from `budget_reservation.state = 'Active'` instead of a non-null id. `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` passed with 0 warnings/0 errors; Chat/Persistence/SW-0017 format checks passed; `node tests/contracts/SW-0017/runner.mjs` passed all seed and restart groups including the new serialization/idempotency group. Not Run: Docker runtime, browser matrix, live provider.
-- Commit: pending
+- Commit: `64d42d7`
 
 ## Backlog
 - Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host. SW-0017 is loopback-only and rejects non-loopback binding; broader exposure also needs TLS, origin/CSRF protection, per-route authorization, rate limiting and a multi-user data review.
