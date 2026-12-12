@@ -22,6 +22,7 @@ const ROOT = resolve(HERE, "..", "..", "..");
 const CLI_PROJECT = join(ROOT, "src", "Sereinwhile.Admin", "Sereinwhile.Admin.csproj");
 const OWNER = "owner-sw0036";
 const DATABASE = "sereinwhile_admin_check";
+const EMPTY_DATABASE = "sereinwhile_admin_empty";
 const CREDENTIAL_VALUE = "sw0036-credential-must-not-appear";
 
 function assert(condition, message) {
@@ -120,6 +121,7 @@ async function main() {
     await cluster.start();
     started = true;
     await cluster.createDatabase(DATABASE);
+    await cluster.createDatabase(EMPTY_DATABASE);
     env.SEREINWHILE_DATABASE =
       `Host=127.0.0.1;Port=${cluster.port};Database=${DATABASE};`
       + `Username=${cluster.superuser};Password=${cluster.password};`
@@ -149,6 +151,27 @@ async function main() {
         && recovery.unfinalizedTurns.length === 0
         && recovery.settledWithoutCompletedChatTurn.length === 0,
       "The empty database has no recovery findings.",
+    );
+
+    const unmigratedEnv = {
+      ...env,
+      SEREINWHILE_DATABASE: env.SEREINWHILE_DATABASE.replace(
+        `Database=${DATABASE};`,
+        `Database=${EMPTY_DATABASE};`,
+      ),
+    };
+    const unmigrated = await run(
+      "dotnet",
+      ["run", "--project", CLI_PROJECT, "-c", "Release", "--no-build", "--", "recovery"],
+      { env: unmigratedEnv },
+    );
+    assert(
+      unmigrated.code === 1,
+      "Recovery on an unmigrated database fails closed instead of migrating first.",
+    );
+    assert(
+      unmigrated.stderr.includes("\"StoreUnavailable\""),
+      "Recovery reports a typed store-unavailable error on an old schema.",
     );
 
     const agentId = crypto.randomUUID();
@@ -187,6 +210,10 @@ async function main() {
     const settledReservationId = "sw0036-res-settled";
     const completedReservationId = "sw0036-res-completed";
     const completedTurnId = crypto.randomUUID();
+    const completedUserId = crypto.randomUUID();
+    const completedAssistantId = crypto.randomUUID();
+    const otherOwner = "owner-sw0036-other";
+    const otherAgentId = crypto.randomUUID();
     await psql(
       cluster,
       `
@@ -195,11 +222,32 @@ async function main() {
       VALUES
         ('${OWNER}', '${agentId}', '${conversationId}', 'Recovery fixture', now(), now());
 
+      INSERT INTO sereinwhile.chat_message
+        (owner_user_id, agent_id, conversation_id, message_id, role, content, created_at)
+      VALUES
+        ('${OWNER}', '${agentId}', '${conversationId}', '${completedUserId}',
+         'User', 'completed control', now()),
+        ('${OWNER}', '${agentId}', '${conversationId}', '${completedAssistantId}',
+         'Assistant', 'completed answer', now());
+
+      INSERT INTO sereinwhile.agent_instance
+        (owner_user_id, agent_id, name, status, version, policy_version,
+         model_provider, model_id, secret_key_name, created_at, updated_at)
+      VALUES
+        ('${otherOwner}', '${otherAgentId}', 'Other owner Agent', 'Paused', 1, 1,
+         'synthetic', 'other-model', 'OTHER_KEY', now(), now());
+
+      INSERT INTO sereinwhile.agent_budget_allocation
+        (owner_user_id, agent_id, category, limit_units)
+      VALUES
+        ('${otherOwner}', '${otherAgentId}', 'UserInteraction', 1000);
+
       INSERT INTO sereinwhile.budget_partition
         (owner_user_id, agent_id, category, limit_units,
          settled_actual_units, reserved_units, version)
       VALUES
-        ('${OWNER}', '${agentId}', 'UserInteraction', 1000, 0, 0, 1);
+        ('${OWNER}', '${agentId}', 'UserInteraction', 1000, 0, 0, 1),
+        ('${otherOwner}', '${otherAgentId}', 'UserInteraction', 1000, 0, 0, 1);
 
       INSERT INTO sereinwhile.budget_reservation
         (reservation_id, owner_user_id, agent_id, category,
@@ -224,7 +272,12 @@ async function main() {
          'fixture-ticket', 'fixture-grant', 'fixture-request', 'model.completion',
          'invoke', 'user-interaction', 'scope', 'local', NULL, 'PreApproved', 1,
          10, 5, 'Settled', false, NULL, NULL, now(), now() + interval '1 hour',
-         now(), 'fixture-completed', NULL, NULL);
+         now(), 'fixture-completed', NULL, NULL),
+        ('sw0036-res-other-active', '${otherOwner}', '${otherAgentId}', 'UserInteraction',
+         'fixture-ticket', 'fixture-grant', 'fixture-request', 'model.completion',
+         'invoke', 'user-interaction', 'scope', 'local', NULL, 'PreApproved', 1,
+         10, NULL, 'Active', false, NULL, NULL, now(), now() + interval '1 hour',
+         NULL, 'fixture-other-active', NULL, NULL);
 
       INSERT INTO sereinwhile.chat_turn
         (turn_id, owner_user_id, agent_id, conversation_id, idempotency_key,
@@ -237,8 +290,8 @@ async function main() {
          'fixture pending turn', '${activeReservationId}', true,
          NULL, NULL, NULL, now(), now()),
         ('${completedTurnId}', '${OWNER}', '${agentId}', '${conversationId}',
-         'fixture-completed-turn', '${crypto.randomUUID()}',
-         '${crypto.randomUUID()}', 'Completed', 'None',
+         'fixture-completed-turn', '${completedUserId}',
+         '${completedAssistantId}', 'Completed', 'None',
          '${completedReservationId}', false, 3, 4, 5, now(), now());
       `,
     );
@@ -248,8 +301,9 @@ async function main() {
       populated.heldReservations.length === 1
         && populated.heldReservations[0].reservationId === activeReservationId
         && populated.heldReservations[0].executionStarted === false
-        && populated.heldReservations[0].reservedUnits === 10,
-      "The recovery report lists the active held reservation.",
+        && populated.heldReservations[0].reservedUnits === 10
+        && !populated.heldReservations.some((row) => row.ownerUserId === otherOwner),
+      "The recovery report lists only the configured owner's held reservation.",
     );
     assert(
       populated.unfinalizedTurns.length === 1

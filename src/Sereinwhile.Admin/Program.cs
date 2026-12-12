@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Sereinwhile.Admin;
 using Sereinwhile.ControlPlane;
 
@@ -21,6 +22,13 @@ namespace Sereinwhile.Admin
             catch (AgentControlStoreException exception)
             {
                 Console.Error.WriteLine($"error: {exception.Message}");
+                return 1;
+            }
+            catch (DbException)
+            {
+                // Keep the recovery diagnostics machine-readable even when the
+                // schema is old or the database cannot be reached.
+                Console.Error.WriteLine("{\"error\":\"StoreUnavailable\"}");
                 return 1;
             }
             catch (InvalidOperationException exception)

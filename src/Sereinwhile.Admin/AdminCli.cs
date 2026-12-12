@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -79,6 +80,13 @@ internal static class AdminCli
         }
 
         AdminConfig config = AdminConfig.Load();
+        if (command == "recovery")
+        {
+            // The diagnostic must run before migrations: an old schema or a
+            // migration-stopping duplicate is exactly what it may need to show.
+            return await RecoveryAsync(config, options).ConfigureAwait(false);
+        }
+
         await AgentControlStore.MigrateAsync(config.ConnectionString).ConfigureAwait(false);
         var store = new AgentControlStore(config.ConnectionString);
         var service = new AgentControlService(
@@ -89,7 +97,6 @@ internal static class AdminCli
         return command switch
         {
             "list" => await ListAsync(service, config, options).ConfigureAwait(false),
-            "recovery" => await RecoveryAsync(config, options).ConfigureAwait(false),
             "show" => await ShowAsync(service, config, options).ConfigureAwait(false),
             "export" => await ExportAsync(service, config, options).ConfigureAwait(false),
             "audit" => await AuditAsync(service, config, options).ConfigureAwait(false),
@@ -154,6 +161,9 @@ internal static class AdminCli
 
         await using var connection = new NpgsqlConnection(config.ConnectionString);
         await connection.OpenAsync().ConfigureAwait(false);
+        await using var transaction = await connection
+            .BeginTransactionAsync(IsolationLevel.RepeatableRead)
+            .ConfigureAwait(false);
 
         await using (var command = new NpgsqlCommand(
             """
@@ -161,11 +171,14 @@ internal static class AdminCli
                    reserved_units, execution_started, created_at
             FROM sereinwhile.budget_reservation
             WHERE state = 'Active'
+              AND owner_user_id = @owner
             ORDER BY created_at, reservation_id
             """,
-            connection))
-        await using (var reader = await command.ExecuteReaderAsync().ConfigureAwait(false))
+            connection,
+            transaction))
         {
+            command.Parameters.AddWithValue("owner", config.OwnerUserId);
+            await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
             while (await reader.ReadAsync().ConfigureAwait(false))
             {
                 held.Add(new HeldReservation(
@@ -186,11 +199,14 @@ internal static class AdminCli
             FROM sereinwhile.chat_turn
             WHERE reservation_id IS NOT NULL
               AND status <> 'Completed'
+              AND owner_user_id = @owner
             ORDER BY created_at, turn_id
             """,
-            connection))
-        await using (var reader = await command.ExecuteReaderAsync().ConfigureAwait(false))
+            connection,
+            transaction))
         {
+            command.Parameters.AddWithValue("owner", config.OwnerUserId);
+            await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
             while (await reader.ReadAsync().ConfigureAwait(false))
             {
                 unfinalized.Add(new UnfinalizedTurn(
@@ -211,16 +227,25 @@ internal static class AdminCli
             SELECT r.owner_user_id, r.agent_id, r.reservation_id,
                    r.actual_units, r.settled_at
             FROM sereinwhile.budget_reservation AS r
-            LEFT JOIN sereinwhile.chat_turn AS t
-              ON t.reservation_id = r.reservation_id
-             AND t.status = 'Completed'
             WHERE r.state = 'Settled'
-              AND t.turn_id IS NULL
+              AND r.owner_user_id = @owner
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM sereinwhile.chat_turn AS t
+                  JOIN sereinwhile.chat_message AS m
+                    ON m.owner_user_id = t.owner_user_id
+                   AND m.agent_id = t.agent_id
+                   AND m.conversation_id = t.conversation_id
+                   AND m.message_id = t.assistant_message_id
+                  WHERE t.reservation_id = r.reservation_id
+                    AND t.status = 'Completed')
             ORDER BY r.settled_at, r.reservation_id
             """,
-            connection))
-        await using (var reader = await command.ExecuteReaderAsync().ConfigureAwait(false))
+            connection,
+            transaction))
         {
+            command.Parameters.AddWithValue("owner", config.OwnerUserId);
+            await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
             while (await reader.ReadAsync().ConfigureAwait(false))
             {
                 settledWithoutChat.Add(new SettledWithoutChat(
@@ -232,6 +257,7 @@ internal static class AdminCli
             }
         }
 
+        await transaction.CommitAsync().ConfigureAwait(false);
         Console.WriteLine(
             JsonSerializer.Serialize(
                 new RecoveryReport(held, unfinalized, settledWithoutChat),
