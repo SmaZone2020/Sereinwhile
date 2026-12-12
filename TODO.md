@@ -74,12 +74,12 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 ## SW-0008 — Database ownership spike
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Done (database spike)
 - Dependencies: SW-0001
-- [ ] Implementation
-- [ ] Acceptance: Prove transaction and outbox recovery, decide EF/Marten and document ADR.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Prove transaction and outbox recovery, decide EF/Marten and document ADR.
+- Evidence: 2026-12-12 Windows, PostgreSQL 18.6 and Node 24.13.0. [Reproduction](tests/spikes/SW-0008/README.md), [ADR-0006](docs/adr/0006-relational-state-and-outbox.md). From the spike directory with PG_BIN set, `node --check runner.mjs`, `node --check lib/cluster.mjs` and `node runner.mjs` passed. Migration, rollback, connection loss, restart, logical restore, dedupe, tenant scope, concurrent version and event uniqueness verified. EF Core and Marten integration not run.
+- Commit: `git log --diff-filter=A --format=%h -- src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql`
 
 ## SW-0009 — Capability and budget policy
 - Milestone: Phase 0

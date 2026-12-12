@@ -1,5 +1,6 @@
 # Changelog
 ## Unreleased
+- Added the PostgreSQL state and outbox migration with isolated restart, restore, concurrency and redelivery checks (SW-0008).
 - Documented client-initiated Service connections and target-owned AI sessions and local permissions for remote application control (SW-0027).
 
 - Verified the Docker-hosted .NET and React build, the local AI abstraction, and the Windows and Android MAUI template builds with reproducible Phase 0 fixtures (SW-0001).
