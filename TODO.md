@@ -57,12 +57,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0004 — Font and avatar license review
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Done (licensing decision; vivo/avatar gates open)
 - Dependencies: None
-- [ ] Implementation
-- [ ] Acceptance: Document embedding and distribution rights; no public avatar/font without clearance.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Document embedding and distribution rights; no public avatar/font without clearance.
+- Evidence: 2026-12-12. [Asset license review](docs/design-system/ASSET_LICENSES.md) records the Source Han Serif SIL OFL 1.1 upstream license and Reserved Font Name clause, vivo Sans commercial-use article without package-level binary/conversion terms, and private-only avatar restrictions. Source Han Serif can be distributed under OFL-compliant conditions; no font binary is included. `git ls-files` found only `profiles/lvy-ma/avatar.jpg` and no font binaries; no font or avatar binary was added. Local Markdown link check passed over eight changed documents (33 links); `git diff --check` passed. The Adobe official repository/license and SIL OFL FAQ were verified from primary sources; a direct PowerShell `curl` attempt to GitHub returned HTTP 000 in this environment. The official vivo page responded HTTP 200 but its body was not readable; indexed official-source evidence states commercial use is allowed, while package-specific rights remain unverified. Remaining clearance gates: vivo Sans package terms and avatar redistribution rights. No public release occurred. Not Run: vivo package-term archive, avatar permission.
+- Commit: `git log --diff-filter=A --format=%h -- docs/design-system/ASSET_LICENSES.md`
 
 ## SW-0005 — MAUI desktop window spike
 - Milestone: Phase 0

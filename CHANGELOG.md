@@ -13,6 +13,7 @@
 - Added an English-only prompt library and deterministic validation probe for the reviewed prompt catalog (SW-0007).
 - Added the PostgreSQL state and outbox migration with isolated restart, restore, concurrency and redelivery checks (SW-0008).
 - Documented client-initiated Service connections and target-owned AI sessions and local permissions for remote application control (SW-0027).
+- Documented the font and avatar licensing decision: Source Han Serif is conditionally distributable under SIL OFL 1.1, no vivo Sans binary distribution until package terms are archived, and the user-provided avatar is restricted to private design review. No font or avatar binaries were added (SW-0004).
 
 - Verified the Docker-hosted .NET and React build, the local AI abstraction, and the Windows and Android MAUI template builds with reproducible Phase 0 fixtures (SW-0001).
 
