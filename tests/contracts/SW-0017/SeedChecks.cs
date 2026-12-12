@@ -34,6 +34,7 @@ internal static class SeedChecks
         await CompletionAndReplayAsync(harness, cancellationToken).ConfigureAwait(false);
         await TurnSerializationAndIdempotencyAsync(harness, cancellationToken).ConfigureAwait(false);
         await SameKeyRaceAsync(harness, cancellationToken).ConfigureAwait(false);
+        await HistoryRaceAsync(harness, cancellationToken).ConfigureAwait(false);
         await StoreGuardsAsync(harness, cancellationToken).ConfigureAwait(false);
         await IsolationAsync(harness, cancellationToken).ConfigureAwait(false);
         await PausedAgentAsync(harness, cancellationToken).ConfigureAwait(false);
@@ -417,6 +418,59 @@ internal static class SeedChecks
 
         throw new CheckFailedException(
             "The racing BeginTurn call did not block on the advisory lock.");
+    }
+
+    private static async Task HistoryRaceAsync(
+        Harness harness,
+        CancellationToken cancellationToken)
+    {
+        Guid conversationId = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, conversationId);
+        var delayed = new DelayedBeginTurnStore(harness.ChatStore);
+        var chat = new ChatService(
+            delayed,
+            harness.AgentStore,
+            harness.Control,
+            harness.Execution,
+            harness.Clock,
+            Fixtures.Authorization);
+        Task<ChatRun> second = ChatEvents.RunAsync(
+            chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "SECOND",
+                    "history-race-second"),
+                cancellationToken));
+        try
+        {
+            await delayed.Entered
+                .WaitAsync(TimeSpan.FromSeconds(10), cancellationToken)
+                .ConfigureAwait(false);
+            ChatRun first = await ChatEvents.RunAsync(
+                harness.Chat.SendAsync(
+                    Fixtures.Send(
+                        conversationId,
+                        Guid.NewGuid(),
+                        "HISTORY-ANCHOR",
+                        "history-race-first"),
+                    cancellationToken)).ConfigureAwait(false);
+            Check.NotNull(first.Completed, "The first turn completes while the second is paused.");
+        }
+        finally
+        {
+            delayed.Release();
+        }
+
+        ChatRun secondRun = await second.ConfigureAwait(false);
+        Check.NotNull(secondRun.Completed, "The paused second turn completes after release.");
+        IReadOnlyList<string> bodies = harness.Handler.Bodies;
+        string body = bodies[bodies.Count - 1];
+        Check.True(
+            body.Contains("HISTORY-ANCHOR", StringComparison.Ordinal),
+            "The second turn context includes the turn completed in the preflight window.");
+        Console.WriteLine(
+            "PASS  post-lock history re-read includes a turn completed in the preflight window");
     }
 
     private static async Task StoreGuardsAsync(

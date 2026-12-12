@@ -214,6 +214,99 @@ internal sealed class ReservationRecordingFailureStore(IChatStore inner) : IChat
         _inner.FailStaleTurnsAsync(olderThan, cancellationToken);
 }
 
+/// <summary>
+/// Test-only store decorator that pauses BeginTurn after the caller has read
+/// its preflight history. It lets a test complete another turn in the window
+/// between that read and the turn lock.
+/// </summary>
+internal sealed class DelayedBeginTurnStore(IChatStore inner) : IChatStore
+{
+    private readonly IChatStore _inner = inner;
+    private readonly TaskCompletionSource<bool> _entered =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<bool> _release =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Task Entered => _entered.Task;
+
+    public void Release() => _release.TrySetResult(true);
+
+    public Task<ConversationRecord?> ReadConversationAsync(
+        string ownerUserId,
+        Guid conversationId,
+        CancellationToken cancellationToken = default) =>
+        _inner.ReadConversationAsync(ownerUserId, conversationId, cancellationToken);
+
+    public Task<IReadOnlyList<ConversationSummary>> ListConversationsAsync(
+        string ownerUserId,
+        Guid agentId,
+        CancellationToken cancellationToken = default) =>
+        _inner.ListConversationsAsync(ownerUserId, agentId, cancellationToken);
+
+    public Task<CreateConversationResult> CreateConversationAsync(
+        ConversationRecord conversation,
+        CancellationToken cancellationToken = default) =>
+        _inner.CreateConversationAsync(conversation, cancellationToken);
+
+    public Task<IReadOnlyList<ChatMessageRecord>> ReadMessagesAsync(
+        string ownerUserId,
+        Guid agentId,
+        Guid conversationId,
+        CancellationToken cancellationToken = default) =>
+        _inner.ReadMessagesAsync(ownerUserId, agentId, conversationId, cancellationToken);
+
+    public Task<ChatTurnRecord?> ReadTurnByKeyAsync(
+        string ownerUserId,
+        Guid conversationId,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        _inner.ReadTurnByKeyAsync(ownerUserId, conversationId, idempotencyKey, cancellationToken);
+
+    public Task<ChatTurnRecord?> ReadLatestTurnAsync(
+        string ownerUserId,
+        Guid conversationId,
+        CancellationToken cancellationToken = default) =>
+        _inner.ReadLatestTurnAsync(ownerUserId, conversationId, cancellationToken);
+
+    public async Task<BeginTurnResult> BeginTurnAsync(
+        ChatTurnRecord turn,
+        ChatMessageRecord userMessage,
+        CancellationToken cancellationToken = default)
+    {
+        _entered.TrySetResult(true);
+        await _release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return await _inner.BeginTurnAsync(turn, userMessage, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<ChatMessageRecord> CompleteTurnAsync(
+        ChatTurnRecord turn,
+        ChatMessageRecord assistantMessage,
+        ChatUsage usage,
+        long actualUnits,
+        CancellationToken cancellationToken = default) =>
+        _inner.CompleteTurnAsync(turn, assistantMessage, usage, actualUnits, cancellationToken);
+
+    public Task FailTurnAsync(
+        ChatTurnRecord turn,
+        ChatTurnStatus status,
+        ChatErrorCode error,
+        string? reservationId,
+        bool reservationRetained,
+        CancellationToken cancellationToken = default) =>
+        _inner.FailTurnAsync(turn, status, error, reservationId, reservationRetained, cancellationToken);
+
+    public Task RecordReservationAsync(
+        ChatTurnRecord turn,
+        string reservationId,
+        CancellationToken cancellationToken = default) =>
+        _inner.RecordReservationAsync(turn, reservationId, cancellationToken);
+
+    public Task<int> FailStaleTurnsAsync(
+        DateTimeOffset olderThan,
+        CancellationToken cancellationToken = default) =>
+        _inner.FailStaleTurnsAsync(olderThan, cancellationToken);
+}
+
 internal sealed class Harness
 {
     private Harness(

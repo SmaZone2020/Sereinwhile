@@ -524,6 +524,76 @@ public sealed class ChatService
 
         userMessage = begin.UserMessage;
         turn = begin.Turn;
+
+        // The preflight history was read before the turn lock. Another turn may
+        // have completed in between, so re-read under the now-exclusive turn
+        // window and drop the user message just persisted. This keeps the model
+        // context consistent with the conversation at the moment the turn starts.
+        bool historyCancelled = false;
+        ChatFailure? historyFailure = null;
+        try
+        {
+            IReadOnlyList<ChatMessageRecord> snapshot = await _chat
+                .ReadMessagesAsync(
+                    command.OwnerUserId,
+                    conversation.AgentId,
+                    command.ConversationId,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            history = snapshot
+                .Where(message => message.MessageId != userMessage.MessageId)
+                .ToArray();
+        }
+        catch (OperationCanceledException)
+        {
+            historyCancelled = true;
+        }
+        catch (ChatStoreException)
+        {
+            historyFailure = new ChatFailure(
+                ChatErrorCode.StoreFailure,
+                "The conversation store is unavailable.",
+                UserMessagePersisted: true);
+        }
+
+        if (historyCancelled)
+        {
+            await TryFailTurnAsync(
+                turn,
+                ChatTurnStatus.Cancelled,
+                ChatErrorCode.Cancelled,
+                null,
+                false).ConfigureAwait(false);
+            yield break;
+        }
+
+        if (historyFailure is not null)
+        {
+            await TryFailTurnAsync(
+                turn,
+                ChatTurnStatus.Failed,
+                ChatErrorCode.StoreFailure,
+                null,
+                false).ConfigureAwait(false);
+            yield return new ChatFailed(historyFailure);
+            yield break;
+        }
+
+        if (history.Count + 1 > MaximumMessages)
+        {
+            await TryFailTurnAsync(
+                turn,
+                ChatTurnStatus.Failed,
+                ChatErrorCode.ContextTooLong,
+                null,
+                false).ConfigureAwait(false);
+            yield return new ChatFailed(new ChatFailure(
+                ChatErrorCode.ContextTooLong,
+                "The conversation exceeds the supported context length; start a new conversation.",
+                UserMessagePersisted: true));
+            yield break;
+        }
+
         yield return new ChatAccepted(userMessage);
 
         var messages = new List<ModelMessage>(history.Count + 1);
