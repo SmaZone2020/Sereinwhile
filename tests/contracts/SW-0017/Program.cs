@@ -6,6 +6,13 @@ string connectionString = Environment.GetEnvironmentVariable("SW0017_CONNECTION_
 string mode = args.FirstOrDefault() ?? "seed";
 try
 {
+    if (mode == "migration")
+    {
+        await MigrationChecks.RunAsync(connectionString);
+        Console.WriteLine("SW-0017 migration checks passed.");
+        return 0;
+    }
+
     await AgentControlStore.MigrateAsync(connectionString);
     switch (mode)
     {

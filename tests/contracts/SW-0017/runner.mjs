@@ -23,6 +23,7 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PROJECT = join(HERE, "ChatChecks.csproj");
 const DATABASE = "sw0017_test";
+const MIGRATION_DATABASE = "sw0017_migration";
 const DOTNET_TIMEOUT_MS = 300_000;
 
 function dotnetEnv(connectionString) {
@@ -89,10 +90,20 @@ async function main() {
     await cluster.init();
     await cluster.start();
     await cluster.createDatabase(DATABASE);
-    const connectionString = () =>
-      `Host=127.0.0.1;Port=${cluster.port};Database=${DATABASE};` +
+    await cluster.createDatabase(MIGRATION_DATABASE);
+    const connectionString = (database = DATABASE) =>
+      `Host=127.0.0.1;Port=${cluster.port};Database=${database};` +
       `Username=${cluster.superuser};Password=${cluster.password};` +
       "SSL Mode=Disable;Pooling=false;Timeout=15;Command Timeout=30";
+
+    console.log("SW-0017 migration upgrade phase");
+    assertDotnet(
+      await runDotnet(
+        ["run", "--project", PROJECT, "-c", "Release", "--no-build", "--", "migration"],
+        { env: dotnetEnv(connectionString(MIGRATION_DATABASE)) },
+      ),
+      "migration upgrade phase",
+    );
 
     console.log("SW-0017 seed phase");
     assertDotnet(
