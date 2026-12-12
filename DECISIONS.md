@@ -1,5 +1,7 @@
 # Decisions
 
+SW-0017 keeps the first real chat Host loopback-only and resolves one owner from host configuration; the browser cannot select owner identity, endpoint, price or credential values. Host authentication, TLS, origin/CSRF protection and multi-user authorization remain a required decision before any broader exposure.
+
 [ADR-0007](docs/adr/0007-durable-budget-ledger.md) records the SW-0031 durable hard-budget ledger: the same PostgreSQL store, row-locked reservation/settlement transactions, a validated SW-0009 restore/checkpoint surface, a durable provider-validated usage receipt written only after a complete validated stream, receipt-only restart recovery with in-flight retention when no receipt exists, and original price snapshots.
 
 [ADR-0006](docs/adr/0006-relational-state-and-outbox.md) selects single-store PostgreSQL transactions and EF Core ownership for the initial persistence slice. Marten is deferred. The SQL evidence does not certify a future ORM adapter.

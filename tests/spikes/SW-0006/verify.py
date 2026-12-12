@@ -126,6 +126,7 @@ def open_case(browser, profile: dict, theme: str):
 def goto(page, profile: dict, theme: str, view: str, state: str) -> None:
     query = urlencode(
         {
+            "mode": "fixture",
             "layout": profile["layout"],
             "view": view,
             "theme": theme,

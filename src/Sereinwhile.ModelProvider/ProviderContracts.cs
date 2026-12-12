@@ -35,6 +35,53 @@ public sealed record ModelMessage(string Role, string Content);
 public sealed record ModelChatRequest(IReadOnlyList<ModelMessage> Messages, int MaxOutputTokens);
 
 /// <summary>
+/// One typed source reference reported by the provider. It is optional metadata,
+/// never a fabricated citation. Only absolute HTTP(S) URLs without embedded
+/// credentials are accepted.
+/// </summary>
+public sealed record ModelSourceReference(string Title, string Url, string? Snippet = null)
+{
+    public const int MaximumTitleLength = 300;
+    public const int MaximumUrlLength = 2048;
+    public const int MaximumSnippetLength = 500;
+
+    public static bool TryCreate(
+        string? title,
+        string? url,
+        string? snippet,
+        out ModelSourceReference? source)
+    {
+        source = null;
+        string normalizedTitle = (title ?? string.Empty).Trim();
+        string normalizedUrl = (url ?? string.Empty).Trim();
+        string? normalizedSnippet = string.IsNullOrWhiteSpace(snippet) ? null : snippet.Trim();
+        if (normalizedTitle.Length == 0
+            || normalizedTitle.Length > MaximumTitleLength
+            || normalizedUrl.Length == 0
+            || normalizedUrl.Length > MaximumUrlLength
+            || (normalizedSnippet is not null && normalizedSnippet.Length > MaximumSnippetLength)
+            || ContainsControl(normalizedTitle)
+            || ContainsControl(normalizedUrl)
+            || (normalizedSnippet is not null && ContainsControl(normalizedSnippet)))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(normalizedUrl, UriKind.Absolute, out Uri? parsed)
+            || (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)
+            || !string.IsNullOrEmpty(parsed.UserInfo))
+        {
+            return false;
+        }
+
+        source = new ModelSourceReference(normalizedTitle, parsed.AbsoluteUri, normalizedSnippet);
+        return true;
+    }
+
+    private static bool ContainsControl(string value) => value.Any(char.IsControl);
+}
+
+/// <summary>
 /// Validated provider usage. Values are token counts reported by the provider and
 /// must be non-negative before they can drive settlement.
 /// </summary>
@@ -109,6 +156,8 @@ public abstract record ModelStreamEvent;
 public sealed record ModelTextDelta(string Text) : ModelStreamEvent;
 
 public sealed record ModelUsageReported(ModelUsage Usage) : ModelStreamEvent;
+
+public sealed record ModelSourceReported(ModelSourceReference Source) : ModelStreamEvent;
 
 public sealed record ModelStreamCompleted(string? FinishReason) : ModelStreamEvent;
 

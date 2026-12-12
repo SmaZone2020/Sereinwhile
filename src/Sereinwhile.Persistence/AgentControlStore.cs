@@ -110,6 +110,22 @@ public sealed class AgentControlStore : IAgentControlStore
                 return row is null ? null : MapAgent(row);
             });
 
+        public Task<IReadOnlyList<AgentSnapshot>> ReadAgentsAsync(
+            string ownerUserId,
+            CancellationToken cancellationToken = default) =>
+            GuardAsync(async () =>
+            {
+                List<AgentInstanceRow> rows = await _context.Agents
+                    .AsNoTracking()
+                    .Include(agent => agent.Grants)
+                    .Include(agent => agent.Budgets)
+                    .Where(agent => agent.OwnerUserId == ownerUserId)
+                    .OrderBy(agent => agent.Name)
+                    .ThenBy(agent => agent.AgentId)
+                    .ToListAsync(cancellationToken);
+                return (IReadOnlyList<AgentSnapshot>)rows.Select(MapAgent).ToArray();
+            });
+
         public Task<CommandReceipt?> ReadReceiptAsync(
             string ownerUserId,
             Guid agentId,

@@ -59,6 +59,12 @@ public sealed record ModelExecutionStarted(
 
 public sealed record ModelExecutionDelta(string Text) : ModelExecutionEvent;
 
+/// <summary>
+/// One provider-reported source reference. The reference is emitted only when the
+/// provider supplied it; execution never invents citations.
+/// </summary>
+public sealed record ModelExecutionSource(ModelSourceReference Source) : ModelExecutionEvent;
+
 public sealed record ModelExecutionCompleted(
     ModelUsage Usage,
     long ActualUnits,

@@ -12,4 +12,14 @@ export default defineConfig({
       "@": vendorDirectory,
     },
   },
+  server: {
+    proxy: {
+      "/api": "http://127.0.0.1:5217",
+    },
+  },
+  preview: {
+    proxy: {
+      "/api": "http://127.0.0.1:5217",
+    },
+  },
 });

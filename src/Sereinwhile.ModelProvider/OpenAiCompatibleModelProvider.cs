@@ -135,6 +135,7 @@ public sealed class OpenAiCompatibleModelProvider : IModelProvider
             string? finishReason = null;
             ModelUsage? usage = null;
             bool completed = false;
+            var sourceUrls = new HashSet<string>(StringComparer.Ordinal);
             while (!completed)
             {
                 string? line = null;
@@ -182,16 +183,33 @@ public sealed class OpenAiCompatibleModelProvider : IModelProvider
                     break;
                 }
 
-                ModelStreamEvent? parsed = ParseChunk(data, ref finishReason, ref usage);
-                if (parsed is ModelStreamFailed)
+                List<ModelStreamEvent> parsed = ParseChunk(data, ref finishReason, ref usage);
+                foreach (ModelStreamEvent item in parsed)
                 {
-                    yield return parsed;
-                    yield break;
-                }
+                    if (item is ModelStreamFailed)
+                    {
+                        yield return item;
+                        yield break;
+                    }
 
-                if (parsed is not null)
-                {
-                    yield return parsed;
+                    if (item is ModelSourceReported source)
+                    {
+                        if (source.Source is not null
+                            && ModelSourceReference.TryCreate(
+                                source.Source.Title,
+                                source.Source.Url,
+                                source.Source.Snippet,
+                                out ModelSourceReference? validated)
+                            && validated is not null
+                            && sourceUrls.Add(validated.Url))
+                        {
+                            yield return new ModelSourceReported(validated);
+                        }
+
+                        continue;
+                    }
+
+                    yield return item;
                 }
             }
 
@@ -234,11 +252,12 @@ public sealed class OpenAiCompatibleModelProvider : IModelProvider
         return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
-    private static ModelStreamEvent? ParseChunk(
+    private static List<ModelStreamEvent> ParseChunk(
         string data,
         ref string? finishReason,
         ref ModelUsage? usage)
     {
+        var events = new List<ModelStreamEvent>(capacity: 3);
         JsonDocument document;
         try
         {
@@ -246,7 +265,8 @@ public sealed class OpenAiCompatibleModelProvider : IModelProvider
         }
         catch (JsonException)
         {
-            return Failure(ModelProviderErrorCode.MalformedResponse, "The provider response is malformed.");
+            events.Add(Failure(ModelProviderErrorCode.MalformedResponse, "The provider response is malformed."));
+            return events;
         }
 
         using (document)
@@ -254,12 +274,14 @@ public sealed class OpenAiCompatibleModelProvider : IModelProvider
             JsonElement root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                return Failure(ModelProviderErrorCode.MalformedResponse, "The provider response is malformed.");
+                events.Add(Failure(ModelProviderErrorCode.MalformedResponse, "The provider response is malformed."));
+                return events;
             }
 
             if (root.TryGetProperty("error", out _))
             {
-                return Failure(ModelProviderErrorCode.UpstreamUnavailable, "The provider reported an error.");
+                events.Add(Failure(ModelProviderErrorCode.UpstreamUnavailable, "The provider reported an error."));
+                return events;
             }
 
             if (root.TryGetProperty("usage", out JsonElement usageElement)
@@ -267,25 +289,35 @@ public sealed class OpenAiCompatibleModelProvider : IModelProvider
             {
                 if (!TryParseUsage(usageElement, out ModelUsage? parsed) || parsed is null)
                 {
-                    return Failure(ModelProviderErrorCode.MalformedUsage, "The provider usage is invalid.");
+                    events.Add(Failure(ModelProviderErrorCode.MalformedUsage, "The provider usage is invalid."));
+                    return events;
                 }
 
                 if (usage is not null
                     && (usage.InputTokens != parsed.InputTokens
                         || usage.OutputTokens != parsed.OutputTokens))
                 {
-                    return Failure(ModelProviderErrorCode.MalformedUsage, "The provider usage changed within one stream.");
+                    events.Add(Failure(
+                        ModelProviderErrorCode.MalformedUsage,
+                        "The provider usage changed within one stream."));
+                    return events;
                 }
 
                 usage = parsed;
-                return new ModelUsageReported(parsed);
+                events.Add(new ModelUsageReported(parsed));
+                return events;
+            }
+
+            if (root.TryGetProperty("sources", out JsonElement rootSources))
+            {
+                AddSources(rootSources, events);
             }
 
             if (!root.TryGetProperty("choices", out JsonElement choices)
                 || choices.ValueKind != JsonValueKind.Array
                 || choices.GetArrayLength() == 0)
             {
-                return null;
+                return events;
             }
 
             JsonElement choice = choices[0];
@@ -295,20 +327,100 @@ public sealed class OpenAiCompatibleModelProvider : IModelProvider
                 finishReason = finish.GetString();
             }
 
-            if (choice.TryGetProperty("delta", out JsonElement delta)
-                && delta.ValueKind == JsonValueKind.Object
-                && delta.TryGetProperty("content", out JsonElement content)
+            if (!choice.TryGetProperty("delta", out JsonElement delta)
+                || delta.ValueKind != JsonValueKind.Object)
+            {
+                return events;
+            }
+
+            if (delta.TryGetProperty("sources", out JsonElement deltaSources))
+            {
+                AddSources(deltaSources, events);
+            }
+
+            if (delta.TryGetProperty("annotations", out JsonElement annotations))
+            {
+                AddSources(annotations, events);
+            }
+
+            if (delta.TryGetProperty("content", out JsonElement content)
                 && content.ValueKind == JsonValueKind.String)
             {
                 string? text = content.GetString();
                 if (!string.IsNullOrEmpty(text))
                 {
-                    return new ModelTextDelta(text);
+                    events.Add(new ModelTextDelta(text));
                 }
             }
 
+            return events;
+        }
+    }
+
+    /// <summary>
+    /// Reads optional source references from a provider payload. A malformed entry
+    /// is ignored because citations are optional metadata; a valid entry is emitted
+    /// only when its URL and title pass the typed source validation. Nothing is
+    /// invented when the provider supplies no source.
+    /// </summary>
+    private static void AddSources(JsonElement element, List<ModelStreamEvent> events)
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (JsonElement item in element.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            if (item.TryGetProperty("url_citation", out JsonElement citation)
+                && citation.ValueKind == JsonValueKind.Object)
+            {
+                AddSource(
+                    ReadString(citation, "title") ?? ReadString(citation, "url"),
+                    ReadString(citation, "url"),
+                    ReadString(citation, "content") ?? ReadString(citation, "snippet"),
+                    events);
+                continue;
+            }
+
+            if (item.TryGetProperty("url", out _))
+            {
+                AddSource(
+                    ReadString(item, "title") ?? ReadString(item, "name") ?? ReadString(item, "url"),
+                    ReadString(item, "url"),
+                    ReadString(item, "snippet") ?? ReadString(item, "content"),
+                    events);
+            }
+        }
+    }
+
+    private static void AddSource(
+        string? title,
+        string? url,
+        string? snippet,
+        List<ModelStreamEvent> events)
+    {
+        if (ModelSourceReference.TryCreate(title, url, snippet, out ModelSourceReference? source)
+            && source is not null)
+        {
+            events.Add(new ModelSourceReported(source));
+        }
+    }
+
+    private static string? ReadString(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out JsonElement value)
+            || value.ValueKind != JsonValueKind.String)
+        {
             return null;
         }
+
+        return value.GetString();
     }
 
     private static bool TryParseUsage(JsonElement element, out ModelUsage? usage)

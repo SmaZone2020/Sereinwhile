@@ -18,7 +18,7 @@ The first user-facing business flow depends on these tasks, in order:
 - [x] SW-0013 Agent instance and control plane — persist one user's Agent, model/grant configuration, pause/revoke and audit; depends on SW-0008, SW-0009.
 - [x] SW-0031 configured model provider adapter — one user-configured provider/model, streaming, cancellation, usage settlement and secret-safe handling; depends on SW-0007, SW-0009, SW-0013.
 - [ ] SW-0004 font/avatar license review and SW-0006 mobile/WebView spike — required before their respective user-facing surfaces.
-- [ ] SW-0017 chat and context — Agent roster, persistent isolated conversations, per-Agent model selection, streamed responses, IME, typed errors, usage and session isolation; depends on SW-0013, SW-0003, SW-0006, SW-0031.
+- [x] SW-0017 chat and context — Agent roster, persistent isolated conversations, per-Agent model selection, streamed responses, IME, typed errors, usage and session isolation; depends on SW-0013, SW-0003, SW-0006, SW-0031. Status: Review (implemented and tested; committed locally).
 - [ ] SW-0032 Docker application composition — launch the real Host, database and Web client together and verify setup, chat, restart/resume, budget visibility and pause/revoke from a clean start; depends on SW-0013, SW-0017, SW-0031.
 
 After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011 motivation engine, SW-0012 durable background scheduler, SW-0016 memory/dreaming, SW-0014 exploration/Radar, SW-0015 proactive communication, SW-0018 Device Runtime/workspace, and SW-0019 tasks/MCP/skills. SW-0005 is required before native desktop workspace access. SW-0020–SW-0026 remain later milestones/backlog.
@@ -82,7 +82,8 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Independent mobile shell, keyboard, safe area, touch, light/dark screenshots.
 - Evidence: 2026-12-12 Windows, Node 24.13.0, npm 11.6.2, Chrome 158.0.8127.108, Python 3.14.5, Playwright 1.62.0. [Reproduction, source/license/hash review and limitations](tests/spikes/SW-0006/README.md); [screenshots](tests/spikes/SW-0006/screenshots). `node prepare.mjs` verified 44 pinned files. `npm audit --audit-level=high` found 0 vulnerabilities. Strict build and `npm run verify` passed. `verify.py` passed 64 matrix cases across mobile 320×640 and 390×844, desktop 1024×768 and 1440×900, light/dark, normal/long/empty/error/loading, plus navigation, composer, Shift+Enter, CJK input, IME composition guard, Retry, Stop, safe-area simulation and 390×430 keyboard simulation. `node scripts/quality.mjs` passed. No standalone Prettier/ESLint configuration exists; strict TypeScript and `git diff --check` were used. Android WebView, iOS WKWebView, native keyboard, real OS IME, rotation and real safe-area insets are Not Run. The official Prompt Input send target is 32×32; app-owned targets are ≥44×44.
-- Commit: None (not staged or committed on user instruction)
+- Commit: `1494a42`
+- Recheck: 2026-12-12, Windows, Node 24.13.0, Chrome 158.0.8127.108, Python 3.14.5, Playwright 1.62.0. The SW-0017 Web client keeps the fixture path behind `?mode=fixture`. `npm --prefix src/Sereinwhile.MobileWeb run preview -- --host 127.0.0.1 --port 4174 --strictPort` followed by `py -3 tests/spikes/SW-0006/verify.py` passed all 64 matrix cases with 0 failures. No native WebView or real OS IME claim is added.
 
 ## SW-0007 — Mock model and prompt loader
 - Milestone: Phase 0
@@ -187,12 +188,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0017 — Chat and context
 - Milestone: MVP
 - Priority: P0
-- Status: Open
+- Status: Review (implemented and tested; committed locally)
 - Dependencies: SW-0013, SW-0003, SW-0006, SW-0031
-- [ ] Implementation
-- [ ] Acceptance: User can select an Agent from the roster, create and resume its isolated persisted conversation after Host restart, send a message and receive a streamed provider response with visible activity; typed loading/error/usage states, IME and context isolation pass interaction tests across desktop and mobile views. Citations are shown when the provider returns source references.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: User can select an Agent from the roster, create and resume its isolated persisted conversation after Host restart, send a message and receive a streamed provider response with visible activity; typed loading/error/usage states, IME and context isolation pass interaction tests across desktop and mobile views. Citations are shown when the provider returns source references.
+- Evidence: 2026-12-12, Windows, .NET SDK 11.0.101 targeting net10.0, PostgreSQL 18.6, Node 24.13.0, npm 11.6.2, Chrome 158.0.8127.108, Python 3.14.5, Playwright 1.62.0. [Implementation, boundary, provenance, commands and limits](tests/contracts/SW-0017/README.md); [screenshots](tests/contracts/SW-0017/screenshots). Release builds passed for ControlPlane, ModelProvider, Chat, Persistence, Host and the SW-0017/SW-0013/SW-0031 fixtures with warnings as errors. All nine `dotnet format ... --verify-no-changes --no-restore` checks passed after normalizing the generated migration to LF/UTF-8. `node tests/contracts/SW-0017/runner.mjs` passed roster/idempotent creation, streamed completion with a typed source and validated usage, budget settlement and replay, cross-owner/cross-Agent isolation, paused Agent, missing route, budget denial, malformed/interrupted streams, empty/over-reservation/oversized output, caller cancellation with a held reservation, reservation-linkage failure without provider work, credential scans and real PostgreSQL restart persistence, stale-turn `Interrupted` with and without a durable reservation, idempotent replay and continued conversation. `node tests/contracts/SW-0017/browser.mjs` passed 40 Chrome screenshot/interaction cases plus IME, Shift+Enter, keyboard, touch, safe-area, 390×430 keyboard, reduced motion and no-external-request checks; the Host request boundary rejected owner/endpoint/price/credential fields with 400, exposed none in roster/budget JSON, and a Host-only restart resumed the persisted conversation in desktop light and mobile dark. The SW-0006 fixture matrix was rerun in `?mode=fixture` and passed all 64 cases. Dependency reruns passed: SW-0013 control-plane/restart and SW-0031 provider/ledger/restart. `npm audit --audit-level=high` found 0 vulnerabilities; `npm run verify` verified 44 pinned files; NuGet `--vulnerable --include-transitive` reported 0 vulnerable entries for ControlPlane, ModelProvider, Chat, Persistence, Host and the fixture; `node scripts/quality.mjs` and `git diff --check` passed. The Host is loopback-only, resolves one owner from host configuration, rejects non-loopback binding, and accepts no browser owner/provider/price/credential selection. The credential stays in host environment; scans found no credential in any chat/control/ledger table or provider request body. No Docker composition (SW-0032), live provider/paid call, tool execution, scheduler, autonomous action, native WebView/MAUI, real OS IME/keyboard, device safe-area/rotation, screen-reader, high-contrast or 200% zoom run is claimed. Not Run: SW-0032 Docker startup, live provider capability/pricing probe, multi-node budget coordination, soak/benchmark, native platforms and release packaging. The host authentication/identity decision remains required before any broader exposure.
+- Commit: `ac571cd`
 
 ## SW-0018 — Device Runtime and workspace
 - Milestone: v0.4
@@ -333,7 +334,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - Commit: `9809b2e`
 
 ## Backlog
-- Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host.
+- Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host. SW-0017 is loopback-only and rejects non-loopback binding; broader exposure also needs TLS, origin/CSRF protection, per-route authorization, rate limiting and a multi-user data review.
 - Emit control-plane state changes to the durable outbox/event path once a consumer is authorized; SW-0013 commits state, receipts and audit only.
 - Evaluate embedding/reranking providers; decide exact model/versions.
 - Decide plugin IPC and sandbox after threat review.

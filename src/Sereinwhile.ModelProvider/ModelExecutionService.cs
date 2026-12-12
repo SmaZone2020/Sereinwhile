@@ -418,6 +418,18 @@ public sealed class ModelExecutionService
                     case ModelTextDelta delta:
                         yield return new ModelExecutionDelta(delta.Text);
                         break;
+                    case ModelSourceReported source:
+                        if (ModelSourceReference.TryCreate(
+                                source.Source?.Title,
+                                source.Source?.Url,
+                                source.Source?.Snippet,
+                                out ModelSourceReference? validatedSource)
+                            && validatedSource is not null)
+                        {
+                            yield return new ModelExecutionSource(validatedSource);
+                        }
+
+                        break;
                     case ModelUsageReported reported:
                         usage = reported.Usage;
                         break;

@@ -215,3 +215,99 @@ internal sealed class AgentAuditEventRow
 
     public long AmountUnits { get; set; }
 }
+
+/// <summary>
+/// One owner- and Agent-scoped conversation. The composite key includes the Agent
+/// so a conversation can never be read or used under another Agent.
+/// </summary>
+internal sealed class ConversationRow
+{
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public List<ChatMessageRow> Messages { get; set; } = [];
+}
+
+internal sealed class ChatMessageRow
+{
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public Guid MessageId { get; set; }
+
+    public string Role { get; set; } = string.Empty;
+
+    public string Content { get; set; } = string.Empty;
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public long Sequence { get; set; }
+
+    public List<ChatMessageSourceRow> Sources { get; set; } = [];
+}
+
+internal sealed class ChatMessageSourceRow
+{
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public Guid MessageId { get; set; }
+
+    public int Ordinal { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    public string Url { get; set; } = string.Empty;
+
+    public string? Snippet { get; set; }
+}
+
+internal sealed class ChatTurnRow
+{
+    public Guid TurnId { get; set; }
+
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public string IdempotencyKey { get; set; } = string.Empty;
+
+    public Guid UserMessageId { get; set; }
+
+    public Guid? AssistantMessageId { get; set; }
+
+    public string Status { get; set; } = string.Empty;
+
+    public string Error { get; set; } = string.Empty;
+
+    public string? ReservationId { get; set; }
+
+    public bool ReservationRetained { get; set; }
+
+    public int? InputTokens { get; set; }
+
+    public int? OutputTokens { get; set; }
+
+    public long? ActualUnits { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}

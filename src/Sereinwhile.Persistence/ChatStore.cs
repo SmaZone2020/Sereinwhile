@@ -1,0 +1,621 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Sereinwhile.Chat;
+
+namespace Sereinwhile.Persistence;
+
+/// <summary>
+/// EF Core PostgreSQL adapter for owner-scoped conversations, messages and turns.
+/// Every operation uses its own transaction. User input and the pending turn commit
+/// before provider work; assistant output and the completed turn commit only after
+/// a validated stream. A cross-owner or cross-Agent lookup is reported as not
+/// found. No prompt body, credential or provider endpoint is ever logged.
+/// </summary>
+public sealed class ChatStore : IChatStore
+{
+    private readonly DbContextOptions<AgentControlDbContext> _options;
+
+    public ChatStore(string connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new ArgumentException("A connection string is required.", nameof(connectionString));
+        }
+
+        _options = new DbContextOptionsBuilder<AgentControlDbContext>()
+            .UseNpgsql(connectionString)
+            .Options;
+    }
+
+    public Task<ConversationRecord?> ReadConversationAsync(
+        string ownerUserId,
+        Guid conversationId,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(async context =>
+        {
+            ConversationRow? row = await context.Conversations
+                .AsNoTracking()
+                .SingleOrDefaultAsync(
+                    conversation => conversation.OwnerUserId == ownerUserId
+                        && conversation.ConversationId == conversationId,
+                    cancellationToken);
+            return row is null ? null : MapConversation(row);
+        }, cancellationToken);
+
+    public Task<IReadOnlyList<ConversationSummary>> ListConversationsAsync(
+        string ownerUserId,
+        Guid agentId,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(async context =>
+        {
+            List<ConversationRow> rows = await context.Conversations
+                .AsNoTracking()
+                .Where(conversation => conversation.OwnerUserId == ownerUserId
+                    && conversation.AgentId == agentId)
+                .OrderByDescending(conversation => conversation.UpdatedAt)
+                .ThenByDescending(conversation => conversation.ConversationId)
+                .ToListAsync(cancellationToken);
+            if (rows.Count == 0)
+            {
+                return (IReadOnlyList<ConversationSummary>)[];
+            }
+
+            Guid[] ids = rows.Select(row => row.ConversationId).ToArray();
+            Dictionary<Guid, int> counts = await context.ChatMessages
+                .AsNoTracking()
+                .Where(message => message.OwnerUserId == ownerUserId
+                    && message.AgentId == agentId
+                    && ids.Contains(message.ConversationId))
+                .GroupBy(message => message.ConversationId)
+                .Select(group => new { ConversationId = group.Key, Count = group.Count() })
+                .ToDictionaryAsync(item => item.ConversationId, item => item.Count, cancellationToken);
+            List<ChatTurnRow> turns = await context.ChatTurns
+                .AsNoTracking()
+                .Where(turn => turn.OwnerUserId == ownerUserId
+                    && turn.AgentId == agentId
+                    && ids.Contains(turn.ConversationId))
+                .ToListAsync(cancellationToken);
+            Dictionary<Guid, ChatTurnRow> latest = turns
+                .GroupBy(turn => turn.ConversationId)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.OrderByDescending(turn => turn.CreatedAt).First());
+
+            var summaries = new List<ConversationSummary>(rows.Count);
+            foreach (ConversationRow row in rows)
+            {
+                counts.TryGetValue(row.ConversationId, out int count);
+                latest.TryGetValue(row.ConversationId, out ChatTurnRow? turn);
+                summaries.Add(new ConversationSummary(
+                    row.ConversationId,
+                    row.AgentId,
+                    row.Title,
+                    row.CreatedAt,
+                    row.UpdatedAt,
+                    count,
+                    turn is null ? null : ParseStatus(turn.Status),
+                    turn is null ? null : ParseError(turn.Error)));
+            }
+
+            return summaries;
+        }, cancellationToken);
+
+    public Task<CreateConversationResult> CreateConversationAsync(
+        ConversationRecord conversation,
+        CancellationToken cancellationToken = default) =>
+        RunTransactionAsync(async context =>
+        {
+            int inserted = await context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO sereinwhile.conversation
+                    (owner_user_id, agent_id, conversation_id, title, created_at, updated_at)
+                VALUES
+                    ({conversation.OwnerUserId}, {conversation.AgentId}, {conversation.ConversationId},
+                     {conversation.Title}, {conversation.CreatedAt}, {conversation.UpdatedAt})
+                ON CONFLICT (owner_user_id, conversation_id) DO NOTHING
+                """,
+                cancellationToken);
+
+            ConversationRow? existing = await context.Conversations
+                .AsNoTracking()
+                .SingleOrDefaultAsync(
+                    row => row.OwnerUserId == conversation.OwnerUserId
+                        && row.ConversationId == conversation.ConversationId,
+                    cancellationToken);
+            if (existing is null)
+            {
+                return CreateConversationResult.Failure(ChatErrorCode.StoreFailure);
+            }
+
+            if (existing.AgentId != conversation.AgentId)
+            {
+                return CreateConversationResult.Failure(ChatErrorCode.IdempotencyConflict);
+            }
+
+            return inserted == 1
+                ? CreateConversationResult.Success(MapConversation(existing), false)
+                : CreateConversationResult.Success(MapConversation(existing), true);
+        }, cancellationToken);
+
+    public Task<IReadOnlyList<ChatMessageRecord>> ReadMessagesAsync(
+        string ownerUserId,
+        Guid agentId,
+        Guid conversationId,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(async context =>
+        {
+            List<ChatMessageRow> rows = await context.ChatMessages
+                .AsNoTracking()
+                .Include(message => message.Sources)
+                .Where(message => message.OwnerUserId == ownerUserId
+                    && message.AgentId == agentId
+                    && message.ConversationId == conversationId)
+                .OrderBy(message => message.Sequence)
+                .ToListAsync(cancellationToken);
+            return (IReadOnlyList<ChatMessageRecord>)rows.Select(MapMessage).ToArray();
+        }, cancellationToken);
+
+    public Task<ChatTurnRecord?> ReadTurnByKeyAsync(
+        string ownerUserId,
+        Guid conversationId,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(async context =>
+        {
+            ChatTurnRow? row = await context.ChatTurns
+                .AsNoTracking()
+                .SingleOrDefaultAsync(
+                    turn => turn.OwnerUserId == ownerUserId
+                        && turn.ConversationId == conversationId
+                        && turn.IdempotencyKey == idempotencyKey,
+                    cancellationToken);
+            return row is null ? null : MapTurn(row);
+        }, cancellationToken);
+
+    public Task<ChatTurnRecord?> ReadLatestTurnAsync(
+        string ownerUserId,
+        Guid conversationId,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(async context =>
+        {
+            ChatTurnRow? row = await context.ChatTurns
+                .AsNoTracking()
+                .Where(turn => turn.OwnerUserId == ownerUserId
+                    && turn.ConversationId == conversationId)
+                .OrderByDescending(turn => turn.CreatedAt)
+                .ThenByDescending(turn => turn.TurnId)
+                .FirstOrDefaultAsync(cancellationToken);
+            return row is null ? null : MapTurn(row);
+        }, cancellationToken);
+
+    public Task<BeginTurnResult> BeginTurnAsync(
+        ChatTurnRecord turn,
+        ChatMessageRecord userMessage,
+        CancellationToken cancellationToken = default) =>
+        RunTransactionAsync(async context =>
+        {
+            ConversationRow? conversation = await context.Conversations
+                .SingleOrDefaultAsync(
+                    row => row.OwnerUserId == turn.OwnerUserId
+                        && row.ConversationId == turn.ConversationId,
+                    cancellationToken);
+            if (conversation is null)
+            {
+                return new BeginTurnResult(
+                    BeginTurnOutcome.ConversationNotFound,
+                    null,
+                    null,
+                    null,
+                    ChatErrorCode.ConversationNotFound);
+            }
+
+            if (conversation.AgentId != turn.AgentId
+                || userMessage.AgentId != turn.AgentId
+                || userMessage.OwnerUserId != turn.OwnerUserId
+                || userMessage.ConversationId != turn.ConversationId)
+            {
+                return new BeginTurnResult(
+                    BeginTurnOutcome.AgentMismatch,
+                    null,
+                    null,
+                    null,
+                    ChatErrorCode.ConversationNotFound);
+            }
+
+            ChatTurnRow? existing = await context.ChatTurns
+                .AsNoTracking()
+                .SingleOrDefaultAsync(
+                    row => row.OwnerUserId == turn.OwnerUserId
+                        && row.ConversationId == turn.ConversationId
+                        && row.IdempotencyKey == turn.IdempotencyKey,
+                    cancellationToken);
+            if (existing is not null)
+            {
+                ChatMessageRow? existingUser = await context.ChatMessages
+                    .AsNoTracking()
+                    .Include(message => message.Sources)
+                    .SingleOrDefaultAsync(
+                        message => message.OwnerUserId == existing.OwnerUserId
+                            && message.AgentId == existing.AgentId
+                            && message.ConversationId == existing.ConversationId
+                            && message.MessageId == existing.UserMessageId,
+                        cancellationToken);
+                ChatMessageRow? existingAssistant = existing.AssistantMessageId is null
+                    ? null
+                    : await context.ChatMessages
+                        .AsNoTracking()
+                        .Include(message => message.Sources)
+                        .SingleOrDefaultAsync(
+                            message => message.OwnerUserId == existing.OwnerUserId
+                                && message.AgentId == existing.AgentId
+                                && message.ConversationId == existing.ConversationId
+                                && message.MessageId == existing.AssistantMessageId.Value,
+                            cancellationToken);
+                ChatTurnRecord existingTurn = MapTurn(existing);
+                return existing.Status == ChatTurnStatus.Completed.ToString()
+                    ? new BeginTurnResult(
+                        BeginTurnOutcome.ReplayCompleted,
+                        existingTurn,
+                        existingUser is null ? null : MapMessage(existingUser),
+                        existingAssistant is null ? null : MapMessage(existingAssistant),
+                        ChatErrorCode.None)
+                    : new BeginTurnResult(
+                        BeginTurnOutcome.Conflict,
+                        existingTurn,
+                        existingUser is null ? null : MapMessage(existingUser),
+                        existingAssistant is null ? null : MapMessage(existingAssistant),
+                        ChatErrorCode.IdempotencyConflict);
+            }
+
+            var messageRow = new ChatMessageRow
+            {
+                OwnerUserId = userMessage.OwnerUserId,
+                AgentId = userMessage.AgentId,
+                ConversationId = userMessage.ConversationId,
+                MessageId = userMessage.MessageId,
+                Role = userMessage.Role.ToString(),
+                Content = userMessage.Content,
+                CreatedAt = userMessage.CreatedAt,
+            };
+            context.ChatMessages.Add(messageRow);
+            await context.SaveChangesAsync(cancellationToken);
+
+            var turnRow = new ChatTurnRow
+            {
+                TurnId = turn.TurnId,
+                OwnerUserId = turn.OwnerUserId,
+                AgentId = turn.AgentId,
+                ConversationId = turn.ConversationId,
+                IdempotencyKey = turn.IdempotencyKey,
+                UserMessageId = turn.UserMessageId,
+                Status = ChatTurnStatus.Pending.ToString(),
+                Error = ChatErrorCode.None.ToString(),
+                CreatedAt = turn.CreatedAt,
+                UpdatedAt = turn.UpdatedAt,
+            };
+            context.ChatTurns.Add(turnRow);
+            conversation.UpdatedAt = turn.UpdatedAt;
+            await context.SaveChangesAsync(cancellationToken);
+            return new BeginTurnResult(
+                BeginTurnOutcome.Started,
+                MapTurn(turnRow),
+                MapMessage(messageRow, []),
+                null,
+                ChatErrorCode.None);
+        }, cancellationToken);
+
+    public Task<ChatMessageRecord> CompleteTurnAsync(
+        ChatTurnRecord turn,
+        ChatMessageRecord assistantMessage,
+        ChatUsage usage,
+        long actualUnits,
+        CancellationToken cancellationToken = default) =>
+        RunTransactionAsync(async context =>
+        {
+            if (assistantMessage.OwnerUserId != turn.OwnerUserId
+                || assistantMessage.AgentId != turn.AgentId
+                || assistantMessage.ConversationId != turn.ConversationId
+                || assistantMessage.Role != ChatMessageRole.Assistant)
+            {
+                throw new ChatStoreException("The assistant message does not belong to the turn.");
+            }
+
+            ChatTurnRow? row = await context.ChatTurns
+                .SingleOrDefaultAsync(
+                    candidate => candidate.TurnId == turn.TurnId
+                        && candidate.OwnerUserId == turn.OwnerUserId
+                        && candidate.AgentId == turn.AgentId
+                        && candidate.ConversationId == turn.ConversationId,
+                    cancellationToken);
+            if (row is null)
+            {
+                throw new ChatStoreException("The chat turn was not found.");
+            }
+
+            if (row.Status == ChatTurnStatus.Completed.ToString())
+            {
+                if (row.AssistantMessageId != assistantMessage.MessageId)
+                {
+                    throw new ChatStoreException("The chat turn is already completed with different output.");
+                }
+
+                ChatMessageRow? existing = await context.ChatMessages
+                    .AsNoTracking()
+                    .Include(message => message.Sources)
+                    .SingleOrDefaultAsync(
+                        message => message.OwnerUserId == row.OwnerUserId
+                            && message.AgentId == row.AgentId
+                            && message.ConversationId == row.ConversationId
+                            && message.MessageId == row.AssistantMessageId,
+                        cancellationToken);
+                return existing is null
+                    ? throw new ChatStoreException("The completed assistant message was not found.")
+                    : MapMessage(existing);
+            }
+
+            if (row.Status != ChatTurnStatus.Pending.ToString())
+            {
+                throw new ChatStoreException("The chat turn is not pending.");
+            }
+
+            var messageRow = new ChatMessageRow
+            {
+                OwnerUserId = assistantMessage.OwnerUserId,
+                AgentId = assistantMessage.AgentId,
+                ConversationId = assistantMessage.ConversationId,
+                MessageId = assistantMessage.MessageId,
+                Role = assistantMessage.Role.ToString(),
+                Content = assistantMessage.Content,
+                CreatedAt = assistantMessage.CreatedAt,
+            };
+            int ordinal = 0;
+            foreach (ChatSourceReference source in assistantMessage.Sources)
+            {
+                messageRow.Sources.Add(new ChatMessageSourceRow
+                {
+                    OwnerUserId = assistantMessage.OwnerUserId,
+                    AgentId = assistantMessage.AgentId,
+                    ConversationId = assistantMessage.ConversationId,
+                    MessageId = assistantMessage.MessageId,
+                    Ordinal = ordinal++,
+                    Title = source.Title,
+                    Url = source.Url,
+                    Snippet = source.Snippet,
+                });
+            }
+
+            context.ChatMessages.Add(messageRow);
+            await context.SaveChangesAsync(cancellationToken);
+
+            row.Status = ChatTurnStatus.Completed.ToString();
+            row.Error = ChatErrorCode.None.ToString();
+            row.AssistantMessageId = assistantMessage.MessageId;
+            row.InputTokens = usage.InputTokens;
+            row.OutputTokens = usage.OutputTokens;
+            row.ActualUnits = actualUnits;
+            row.UpdatedAt = assistantMessage.CreatedAt;
+            ConversationRow? conversation = await context.Conversations
+                .SingleOrDefaultAsync(
+                    candidate => candidate.OwnerUserId == row.OwnerUserId
+                        && candidate.AgentId == row.AgentId
+                        && candidate.ConversationId == row.ConversationId,
+                    cancellationToken);
+            if (conversation is not null)
+            {
+                conversation.UpdatedAt = assistantMessage.CreatedAt;
+            }
+
+            await context.SaveChangesAsync(cancellationToken);
+            return MapMessage(messageRow);
+        }, cancellationToken);
+
+    public Task FailTurnAsync(
+        ChatTurnRecord turn,
+        ChatTurnStatus status,
+        ChatErrorCode error,
+        string? reservationId,
+        bool reservationRetained,
+        CancellationToken cancellationToken = default) =>
+        RunTransactionAsync<object?>(async context =>
+        {
+            ChatTurnRow? row = await context.ChatTurns
+                .SingleOrDefaultAsync(
+                    candidate => candidate.TurnId == turn.TurnId
+                        && candidate.OwnerUserId == turn.OwnerUserId
+                        && candidate.AgentId == turn.AgentId
+                        && candidate.ConversationId == turn.ConversationId,
+                    cancellationToken);
+            if (row is null || row.Status != ChatTurnStatus.Pending.ToString())
+            {
+                return null;
+            }
+
+            row.Status = status.ToString();
+            row.Error = error.ToString();
+            row.ReservationId ??= reservationId;
+            row.ReservationRetained = row.ReservationRetained || reservationRetained;
+            row.UpdatedAt = DateTimeOffset.UtcNow;
+            await context.SaveChangesAsync(cancellationToken);
+            return null;
+        }, cancellationToken);
+
+    public Task RecordReservationAsync(
+        ChatTurnRecord turn,
+        string reservationId,
+        CancellationToken cancellationToken = default) =>
+        RunTransactionAsync<object?>(async context =>
+        {
+            if (string.IsNullOrWhiteSpace(reservationId) || reservationId.Length > 128)
+            {
+                throw new ChatStoreException("The reservation id is invalid.");
+            }
+
+            ChatTurnRow? row = await context.ChatTurns
+                .SingleOrDefaultAsync(
+                    candidate => candidate.TurnId == turn.TurnId
+                        && candidate.OwnerUserId == turn.OwnerUserId
+                        && candidate.AgentId == turn.AgentId
+                        && candidate.ConversationId == turn.ConversationId,
+                    cancellationToken);
+            if (row is null || row.Status != ChatTurnStatus.Pending.ToString())
+            {
+                return null;
+            }
+
+            if (row.ReservationId is null)
+            {
+                row.ReservationId = reservationId;
+                row.UpdatedAt = DateTimeOffset.UtcNow;
+                await context.SaveChangesAsync(cancellationToken);
+            }
+
+            return null;
+        }, cancellationToken);
+
+    public Task<int> FailStaleTurnsAsync(
+        DateTimeOffset olderThan,
+        CancellationToken cancellationToken = default) =>
+        RunTransactionAsync(async context =>
+        {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            return await context.ChatTurns
+                .Where(turn => turn.Status == ChatTurnStatus.Pending.ToString()
+                    && turn.CreatedAt < olderThan)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(turn => turn.Status, ChatTurnStatus.Failed.ToString())
+                        .SetProperty(turn => turn.Error, ChatErrorCode.Interrupted.ToString())
+                        .SetProperty(
+                            turn => turn.ReservationRetained,
+                            turn => turn.ReservationId != null)
+                        .SetProperty(turn => turn.UpdatedAt, now),
+                    cancellationToken);
+        }, cancellationToken);
+
+    private async Task<T> RunAsync<T>(
+        Func<AgentControlDbContext, Task<T>> action,
+        CancellationToken cancellationToken)
+    {
+        await using var context = new AgentControlDbContext(_options);
+        try
+        {
+            return await action(context).ConfigureAwait(false);
+        }
+        catch (ChatStoreException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (ExceptionClassifier.IsStoreFailure(exception))
+        {
+            throw new ChatStoreException("The chat store is unavailable.", exception);
+        }
+    }
+
+    private async Task<T> RunTransactionAsync<T>(
+        Func<AgentControlDbContext, Task<T>> action,
+        CancellationToken cancellationToken)
+    {
+        await using var context = new AgentControlDbContext(_options);
+        await using IDbContextTransaction transaction = await context.Database
+            .BeginTransactionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        try
+        {
+            T result = await action(context).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return result;
+        }
+        catch (ChatStoreException)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+        catch (DbUpdateException exception)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw new ChatStoreException("The chat store rejected the write.", exception);
+        }
+        catch (DbException exception)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw new ChatStoreException("The chat store is unavailable.", exception);
+        }
+        catch (InvalidOperationException exception) when (exception.InnerException is DbException)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw new ChatStoreException("The chat store is unavailable.", exception);
+        }
+    }
+
+    private static ConversationRecord MapConversation(ConversationRow row) =>
+        new(
+            row.OwnerUserId,
+            row.AgentId,
+            row.ConversationId,
+            row.Title,
+            row.CreatedAt,
+            row.UpdatedAt);
+
+    private static ChatMessageRecord MapMessage(ChatMessageRow row) =>
+        MapMessage(
+            row,
+            row.Sources
+                .OrderBy(source => source.Ordinal)
+                .Select(source => new ChatSourceReference(source.Title, source.Url, source.Snippet))
+                .ToArray());
+
+    private static ChatMessageRecord MapMessage(
+        ChatMessageRow row,
+        IReadOnlyList<ChatSourceReference> sources) =>
+        new(
+            row.OwnerUserId,
+            row.AgentId,
+            row.ConversationId,
+            row.MessageId,
+            Enum.TryParse(row.Role, out ChatMessageRole role) ? role : ChatMessageRole.User,
+            row.Content,
+            sources,
+            row.CreatedAt,
+            row.Sequence);
+
+    private static ChatTurnRecord MapTurn(ChatTurnRow row) =>
+        new(
+            row.OwnerUserId,
+            row.AgentId,
+            row.ConversationId,
+            row.TurnId,
+            row.IdempotencyKey,
+            row.UserMessageId,
+            row.AssistantMessageId,
+            ParseStatus(row.Status),
+            ParseError(row.Error),
+            row.ReservationId,
+            row.ReservationRetained,
+            row.InputTokens,
+            row.OutputTokens,
+            row.ActualUnits,
+            row.CreatedAt,
+            row.UpdatedAt);
+
+    private static ChatTurnStatus ParseStatus(string value) =>
+        Enum.TryParse(value, out ChatTurnStatus status) ? status : ChatTurnStatus.Failed;
+
+    private static ChatErrorCode ParseError(string value) =>
+        Enum.TryParse(value, out ChatErrorCode error) ? error : ChatErrorCode.Unexpected;
+}
+
+/// <summary>
+/// Classifies a persistence exception without exposing provider internals. Query
+/// shape errors are programming errors and are not relabelled as an outage.
+/// </summary>
+internal static class ExceptionClassifier
+{
+    public static bool IsStoreFailure(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return exception is DbException
+            || exception is DbUpdateException
+            || (exception is InvalidOperationException && exception.InnerException is DbException);
+    }
+}

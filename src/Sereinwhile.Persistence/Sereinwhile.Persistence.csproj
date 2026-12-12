@@ -13,12 +13,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Sereinwhile.Chat\Sereinwhile.Chat.csproj" />
     <ProjectReference Include="..\Sereinwhile.ControlPlane\Sereinwhile.ControlPlane.csproj" />
     <ProjectReference Include="..\Sereinwhile.ModelProvider\Sereinwhile.ModelProvider.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="SW0013.AgentControlChecks" />
+    <InternalsVisibleTo Include="SW0017.ChatChecks" />
   </ItemGroup>
 
   <ItemGroup>

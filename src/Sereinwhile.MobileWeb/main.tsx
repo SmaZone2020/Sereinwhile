@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { DesktopShell } from "./app/DesktopShell";
-import { MobileShell } from "./app/MobileShell";
+import { RealChatApp, type ChatLayout } from "./app/RealChatApp";
+import { FixtureApp } from "./app/FixtureApp";
 import {
   fixtureStates,
   shellViews,
@@ -9,11 +9,13 @@ import {
   type ShellView,
   type Theme,
 } from "./app/fixtures";
-import { useViewportHeight } from "./app/useViewportHeight";
 import locale from "./locale.en.json";
 import "./style.css";
 
 const parameters = new URLSearchParams(window.location.search);
+const layouts = ["mobile", "desktop"] as const;
+const themes = ["light", "dark"] as const;
+const modes = ["chat", "fixture"] as const;
 
 function readChoice<T extends string>(
   allowed: readonly T[],
@@ -25,62 +27,53 @@ function readChoice<T extends string>(
     : fallback;
 }
 
-const layouts = ["mobile", "desktop"] as const;
-const themes = ["light", "dark"] as const;
-
-const initialLayout = readChoice(
+const initialMode = readChoice(
+  modes,
+  parameters.get("mode"),
+  "chat",
+) as "chat" | "fixture";
+const initialLayout = readChoice<ChatLayout>(
   layouts,
   parameters.get("layout"),
   window.matchMedia("(max-width: 767px)").matches ? "mobile" : "desktop",
 );
-const initialTheme = readChoice(
+const initialTheme = readChoice<Theme>(
   themes,
   parameters.get("theme"),
   window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
 );
-const initialView = readChoice(shellViews, parameters.get("view"), "home");
-const initialState = readChoice(fixtureStates, parameters.get("state"), "normal");
+const initialView = readChoice<ShellView>(
+  shellViews,
+  parameters.get("view"),
+  "home",
+);
+const initialState = readChoice<FixtureState>(
+  fixtureStates,
+  parameters.get("state"),
+  "normal",
+);
 
 document.documentElement.classList.toggle("dark", initialTheme === "dark");
 document.documentElement.style.colorScheme = initialTheme;
-document.title = locale.documentTitle;
-
-type Layout = (typeof layouts)[number];
+document.title =
+  initialMode === "fixture" ? locale.documentTitle : locale.real.documentTitle;
 
 function App() {
-  const [layout] = useState<Layout>(initialLayout);
-  const [theme] = useState<Theme>(initialTheme);
-  const [view, setView] = useState<ShellView>(initialView);
-  const state: FixtureState = initialState;
+  const [mode] = useState(initialMode);
+  const [theme] = useState(initialTheme);
 
-  useViewportHeight();
-
-  useEffect(() => {
-    document.documentElement.dataset.layout = layout;
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.dataset.view = view;
-    document.documentElement.dataset.fixtureState = state;
-  }, [layout, state, theme, view]);
-
-  if (layout === "mobile") {
+  if (mode === "fixture") {
     return (
-      <MobileShell
-        view={view}
-        state={state}
+      <FixtureApp
+        layout={initialLayout}
         theme={theme}
-        onViewChange={setView}
+        initialView={initialView}
+        initialState={initialState}
       />
     );
   }
 
-  return (
-    <DesktopShell
-      view={view}
-      state={state}
-      theme={theme}
-      onViewChange={setView}
-    />
-  );
+  return <RealChatApp layout={initialLayout} theme={theme} />;
 }
 
 const rootElement = document.getElementById("root");

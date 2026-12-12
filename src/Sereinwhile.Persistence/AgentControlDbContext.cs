@@ -30,6 +30,14 @@ public sealed class AgentControlDbContext : DbContext
 
     internal DbSet<BudgetUsageReceiptRow> BudgetUsageReceipts => Set<BudgetUsageReceiptRow>();
 
+    internal DbSet<ConversationRow> Conversations => Set<ConversationRow>();
+
+    internal DbSet<ChatMessageRow> ChatMessages => Set<ChatMessageRow>();
+
+    internal DbSet<ChatMessageSourceRow> ChatMessageSources => Set<ChatMessageSourceRow>();
+
+    internal DbSet<ChatTurnRow> ChatTurns => Set<ChatTurnRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -293,6 +301,150 @@ public sealed class AgentControlDbContext : DbContext
             entity.HasOne<BudgetReservationRow>()
                 .WithOne()
                 .HasForeignKey<BudgetUsageReceiptRow>(row => row.ReservationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ConversationRow>(entity =>
+        {
+            entity.ToTable("conversation", table =>
+            {
+                table.HasCheckConstraint("ck_conversation_title", "char_length(title) > 0");
+            });
+            entity.HasKey(row => new { row.OwnerUserId, row.AgentId, row.ConversationId });
+            entity.HasIndex(row => new { row.OwnerUserId, row.ConversationId }).IsUnique();
+            entity.HasIndex(row => new { row.OwnerUserId, row.AgentId, row.UpdatedAt });
+            entity.Property(row => row.OwnerUserId).HasColumnName("owner_user_id");
+            entity.Property(row => row.AgentId).HasColumnName("agent_id");
+            entity.Property(row => row.ConversationId).HasColumnName("conversation_id");
+            entity.Property(row => row.Title).HasColumnName("title").HasMaxLength(120);
+            entity.Property(row => row.CreatedAt).HasColumnName("created_at");
+            entity.Property(row => row.UpdatedAt).HasColumnName("updated_at");
+            entity.HasOne<AgentInstanceRow>()
+                .WithMany()
+                .HasForeignKey(row => new { row.OwnerUserId, row.AgentId })
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(row => row.Messages)
+                .WithOne()
+                .HasForeignKey(message => new
+                {
+                    message.OwnerUserId,
+                    message.AgentId,
+                    message.ConversationId,
+                })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ChatMessageRow>(entity =>
+        {
+            entity.ToTable("chat_message", table =>
+            {
+                table.HasCheckConstraint(
+                    "ck_chat_message_role",
+                    "role IN ('User', 'Assistant')");
+            });
+            entity.HasKey(row => new
+            {
+                row.OwnerUserId,
+                row.AgentId,
+                row.ConversationId,
+                row.MessageId,
+            });
+            entity.HasIndex(row => new { row.OwnerUserId, row.ConversationId, row.Sequence }).IsUnique();
+            entity.Property(row => row.OwnerUserId).HasColumnName("owner_user_id");
+            entity.Property(row => row.AgentId).HasColumnName("agent_id");
+            entity.Property(row => row.ConversationId).HasColumnName("conversation_id");
+            entity.Property(row => row.MessageId).HasColumnName("message_id");
+            entity.Property(row => row.Role).HasColumnName("role");
+            entity.Property(row => row.Content).HasColumnName("content");
+            entity.Property(row => row.CreatedAt).HasColumnName("created_at");
+            entity.Property(row => row.Sequence).HasColumnName("sequence").UseIdentityAlwaysColumn();
+            entity.HasMany(row => row.Sources)
+                .WithOne()
+                .HasForeignKey(source => new
+                {
+                    source.OwnerUserId,
+                    source.AgentId,
+                    source.ConversationId,
+                    source.MessageId,
+                })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ChatMessageSourceRow>(entity =>
+        {
+            entity.ToTable("chat_message_source");
+            entity.HasKey(row => new
+            {
+                row.OwnerUserId,
+                row.AgentId,
+                row.ConversationId,
+                row.MessageId,
+                row.Ordinal,
+            });
+            entity.Property(row => row.OwnerUserId).HasColumnName("owner_user_id");
+            entity.Property(row => row.AgentId).HasColumnName("agent_id");
+            entity.Property(row => row.ConversationId).HasColumnName("conversation_id");
+            entity.Property(row => row.MessageId).HasColumnName("message_id");
+            entity.Property(row => row.Ordinal).HasColumnName("ordinal");
+            entity.Property(row => row.Title).HasColumnName("title").HasMaxLength(300);
+            entity.Property(row => row.Url).HasColumnName("url").HasMaxLength(2048);
+            entity.Property(row => row.Snippet).HasColumnName("snippet").HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<ChatTurnRow>(entity =>
+        {
+            entity.ToTable("chat_turn", table =>
+            {
+                table.HasCheckConstraint(
+                    "ck_chat_turn_status",
+                    "status IN ('Pending', 'Completed', 'Failed', 'Cancelled')");
+                table.HasCheckConstraint(
+                    "ck_chat_turn_error",
+                    "char_length(error) > 0");
+                table.HasCheckConstraint(
+                    "ck_chat_turn_tokens",
+                    "(input_tokens IS NULL OR input_tokens >= 0) "
+                    + "AND (output_tokens IS NULL OR output_tokens >= 0) "
+                    + "AND (actual_units IS NULL OR actual_units >= 0)");
+                table.HasCheckConstraint(
+                    "ck_chat_turn_completion",
+                    "(status = 'Completed' AND assistant_message_id IS NOT NULL "
+                    + "AND input_tokens IS NOT NULL AND output_tokens IS NOT NULL "
+                    + "AND actual_units IS NOT NULL) "
+                    + "OR (status <> 'Completed' AND assistant_message_id IS NULL)");
+            });
+            entity.HasKey(row => row.TurnId);
+            entity.HasIndex(row => new
+            {
+                row.OwnerUserId,
+                row.ConversationId,
+                row.IdempotencyKey,
+            }).IsUnique();
+            entity.HasIndex(row => new { row.OwnerUserId, row.ConversationId, row.CreatedAt });
+            entity.Property(row => row.TurnId).HasColumnName("turn_id");
+            entity.Property(row => row.OwnerUserId).HasColumnName("owner_user_id");
+            entity.Property(row => row.AgentId).HasColumnName("agent_id");
+            entity.Property(row => row.ConversationId).HasColumnName("conversation_id");
+            entity.Property(row => row.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(128);
+            entity.Property(row => row.UserMessageId).HasColumnName("user_message_id");
+            entity.Property(row => row.AssistantMessageId).HasColumnName("assistant_message_id");
+            entity.Property(row => row.Status).HasColumnName("status");
+            entity.Property(row => row.Error).HasColumnName("error");
+            entity.Property(row => row.ReservationId).HasColumnName("reservation_id");
+            entity.Property(row => row.ReservationRetained).HasColumnName("reservation_retained");
+            entity.Property(row => row.InputTokens).HasColumnName("input_tokens");
+            entity.Property(row => row.OutputTokens).HasColumnName("output_tokens");
+            entity.Property(row => row.ActualUnits).HasColumnName("actual_units");
+            entity.Property(row => row.CreatedAt).HasColumnName("created_at");
+            entity.Property(row => row.UpdatedAt).HasColumnName("updated_at");
+            entity.HasOne<ConversationRow>()
+                .WithMany()
+                .HasForeignKey(row => new
+                {
+                    row.OwnerUserId,
+                    row.AgentId,
+                    row.ConversationId,
+                })
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

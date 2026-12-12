@@ -2,6 +2,8 @@
   "status": "verified-slices",
   "source": "https://beui.dev/llms.txt",
   "verifiedAt": "2026-12-12",
+  "recheckedAt": "2026-12-12",
+  "sw0017Review": "SW-0017 rechecked https://beui.dev/llms.txt and the official Base Button and Prompt Input docs. The real chat uses only these two documented components plus semantic content HTML. No additional visible component, custom control or vendored file was added.",
   "policy": "Only components documented by the official beUI index are authorized.",
   "components": [
     {
@@ -38,7 +40,8 @@
       ],
       "usedBy": [
         "SW-0003",
-        "SW-0006"
+        "SW-0006",
+        "SW-0017"
       ],
       "notes": "Only the base variant is vendored. The page's other install slugs are not authorized by this review.",
       "pins": {
@@ -98,13 +101,15 @@
         "library": "lucide-react",
         "version": "1.91.0",
         "license": "ISC",
-        "approval": "Explicit user approval for the official Prompt Input and its built-in icons in the SW-0006 task on 2026-12-12.",
+        "exceptionId": "EX-0006-ICON-001",
+        "approval": "Explicit user approval for the official Prompt Input and its built-in icons in the SW-0006 task on 2026-12-12; reused for the SW-0017 real chat composer under the same approval.",
         "scope": "Send, stop, plus and chevron icons rendered inside Prompt Input only."
       },
       "usedBy": [
-        "SW-0006"
+        "SW-0006",
+        "SW-0017"
       ],
-      "notes": "Only the composer is used. models, actions, commands and leadingAction are not supplied, so model and slash menus stay hidden. No transport or persistence is implemented.",
+      "notes": "SW-0017 uses the official composer for the real chat path. models, actions, commands and leadingAction are not supplied, so model and slash menus stay hidden; per-Agent model selection is host configuration displayed as text. Transport is the SW-0017 Host API, not the component.",
       "pins": {
         "file": "src/Sereinwhile.MobileWeb/registry-pins.json",
         "files": {

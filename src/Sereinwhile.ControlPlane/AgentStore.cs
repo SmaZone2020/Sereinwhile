@@ -34,6 +34,14 @@ public interface IAgentControlSession : IAsyncDisposable
         Guid agentId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Owner-scoped roster read. It returns every Agent owned by the caller and
+    /// never another owner's Agent. Ordering is deterministic by name and id.
+    /// </summary>
+    Task<IReadOnlyList<AgentSnapshot>> ReadAgentsAsync(
+        string ownerUserId,
+        CancellationToken cancellationToken = default);
+
     Task<CommandReceipt?> ReadReceiptAsync(
         string ownerUserId,
         Guid agentId,
