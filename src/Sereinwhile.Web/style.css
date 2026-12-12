@@ -1,0 +1,10 @@
+@import "tailwindcss";
+@import "./vendor/theme.css";
+
+@source "./vendor";
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: "vivo Sans";
+}

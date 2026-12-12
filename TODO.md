@@ -24,12 +24,12 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 ## SW-0003 — BeUI and Gravity compatibility spike
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Done (base button web compatibility)
 - Dependencies: SW-0001
-- [ ] Implementation
-- [ ] Acceptance: Inspect official registry, icon slots, license and screenshot; missing components remain approval-blocked.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Inspect official registry, icon slots, license and screenshot; missing components remain approval-blocked.
+- Evidence: 2026-12-12 Windows, Chrome 158.0.8127.108. [Reproduction](tests/spikes/SW-0003/README.md) and [screenshots](tests/spikes/SW-0003/screenshots). All eight hashes matched. After pinning csstype, strict TypeScript and Vite passed, npm audit reported zero vulnerabilities. Playwright passed 40 cases after fixing the test to check keyboard focus before pointer activation. English, light/dark, normal/long/empty/error/loading, desktop 1440×900 and 1024×768, touch emulation 320×640 and 390×844. No native coverage or permission for other controls.
+- Commit: `git log --diff-filter=A --format=%h -- src/Sereinwhile.Web/main.tsx`
 
 ## SW-0004 — Font and avatar license review
 - Milestone: Phase 0
