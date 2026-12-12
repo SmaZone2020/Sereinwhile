@@ -14,12 +14,13 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 ## SW-0002 — Establish repository quality gates
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Done (local gates)
 - Dependencies: SW-0001
-- [ ] Implementation
-- [ ] Acceptance: Configure build/lint/test/commit validation; verify rejected invalid commit in test repo.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Configure build/lint/test/commit validation; verify rejected invalid commit in test repo.
+- Evidence: 2026-12-12, Windows, Git 2.49.0, Node 24.13.0, npm 11.6.2, .NET SDK 10.0.300. `npm --prefix tests/spikes/SW-0001/web ci --offline --ignore-scripts --no-fund --no-audit` and `node scripts/quality.mjs` passed. Four hook tests include invalid commits rejected without changing HEAD. The first format check caught CRLF. Applied LF checkout rules and ran `dotnet format whitespace tests/spikes/SW-0001/runtime/RuntimeProbe.csproj --no-restore` before repeating the gate.
+- CI: [Workflow scope](docs/engineering/GITHUB_ACTIONS.md). Local YAML parse and pin checks passed. `node scripts/check-pr-commits.mjs` with BASE_SHA and HEAD_SHA from main and a543b72 validated two commits. Equal and malformed SHAs exited 2. Hosted checks and branch protection Not Run (no remote). No persistent hooks configured.
+- Commit: `git log --diff-filter=A --format=%h -- scripts/quality.mjs`
 
 ## SW-0003 — BeUI and Gravity compatibility spike
 - Milestone: Phase 0

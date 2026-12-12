@@ -1,2 +1,5 @@
 # Contributing
+
+Use the [commit and release rules](docs/engineering/GIT_CONVENTIONS.md), [Definition of Done](docs/engineering/DEFINITION_OF_DONE.md), [test strategy](docs/engineering/TESTING.md), [coding style](docs/engineering/CODE_STYLE.md) and [GitHub Actions standard](docs/engineering/GITHUB_ACTIONS.md).
+
 Read [AGENTS](AGENTS.md), [TODO](TODO.md) and applicable ADR/RFC. Pick one scoped task with acceptance criteria. Preserve user work, use a short branch and English source/commit. Run relevant gates, record reproducible evidence, update changelog and TODO. Include a rationale for dependencies/architecture changes; no custom visible components without prior user approval. Changes to prompt must include paired English/Chinese files, hash and tests. Do not submit secrets, real private data, third-party assets without rights, fabricated measurements or unrelated formatting. Local commits allowed within approved tasks; push/merge/tag/release need explicit authorization. Public contributor workflow and contact not set up yet.

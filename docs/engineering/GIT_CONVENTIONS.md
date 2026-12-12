@@ -1,5 +1,22 @@
 # Git conventions
-Status: accepted policy; hooks/CI are not implemented.
+Status: accepted policy. SW-0002 provides local checks and a [GitHub Actions workflow](../../.github/workflows/quality.yml). See the [CI standard](GITHUB_ACTIONS.md) for scope and hosted verification.
+
+## Run the local gates
+
+Use the [SW-0001 toolchain](../../tests/spikes/SW-0001/README.md) and Git. From a fresh checkout at the repository root, restore the reviewed lockfile and run the checks before committing.
+
+```powershell
+npm --prefix tests/spikes/SW-0001/web ci --ignore-scripts --no-fund --no-audit
+node scripts/quality.mjs
+```
+
+The runner stops on the first failure. It checks the commit hook in a temporary Git repository, validator syntax, staged and unstaged whitespace, the locked .NET probe (Release build, warnings as errors, format and execution), and the strict TypeScript build and asset check. Stage new files before the final run so whitespace checks include them. Docker, native builds and live providers are outside this fast gate.
+
+For a single commit in a checkout without existing hooks, use `git -c core.hooksPath=.githooks commit` with your usual message options. This leaves no persistent setting. If hooks are already configured, preserve them and integrate the validator into the existing commit-msg chain. Run `node scripts/validate-commit.mjs <message-file>` for a standalone check.
+
+The hook validates message structure. Reviewers check imperative English, task relevance, migrations and ADR approval. The 72-character target remains advisory.
+
+## Message and branch policy
 
 | Concern | Rule |
 |---|---|

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Validate the proposed commit message with the repository quality gate.
+# Git runs hooks from the working tree root, so the validator path is stable.
+set -eu
+
+if [ "$#" -ne 1 ]; then
+  echo "commit-msg: expected exactly one commit message file" >&2
+  exit 2
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "commit-msg: node is required to validate the commit message" >&2
+  exit 1
+fi
+
+exec node scripts/validate-commit.mjs "$1"

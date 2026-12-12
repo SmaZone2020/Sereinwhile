@@ -1,0 +1,68 @@
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const runtime = join(root, "tests", "spikes", "SW-0001", "runtime", "RuntimeProbe.csproj");
+const web = join(root, "tests", "spikes", "SW-0001", "web");
+
+// Run npm through its JS entry point so no shell or .cmd shim is required on Windows.
+function npm(args) {
+  const candidates = [
+    process.env.npm_execpath,
+    join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"),
+    join(dirname(process.execPath), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+  ];
+  const cli = candidates.find((value) => value?.endsWith(".js") && existsSync(value));
+  return cli ? { command: process.execPath, args: [cli, ...args] } : { command: "npm", args };
+}
+
+const steps = [
+  {
+    label: "commit message tests",
+    command: process.execPath,
+    args: ["--test", join(root, "tests", "quality", "commit.test.mjs")],
+  },
+  {
+    label: "commit message validator syntax",
+    command: process.execPath,
+    args: ["--check", join(root, "scripts", "validate-commit.mjs")],
+  },
+  { label: "unstaged whitespace", command: "git", args: ["diff", "--check"] },
+  { label: "staged whitespace", command: "git", args: ["diff", "--cached", "--check"] },
+  {
+    label: "runtime locked restore",
+    command: "dotnet",
+    args: ["restore", runtime, "--locked-mode"],
+  },
+  {
+    label: "runtime release build",
+    command: "dotnet",
+    args: ["build", runtime, "-c", "Release", "--no-restore", "-p:TreatWarningsAsErrors=true"],
+  },
+  {
+    label: "runtime format verification",
+    command: "dotnet",
+    args: ["format", runtime, "--verify-no-changes", "--no-restore"],
+  },
+  {
+    label: "runtime run",
+    command: "dotnet",
+    args: ["run", "--project", runtime, "-c", "Release", "--no-build"],
+  },
+  { label: "web strict build", ...npm(["--prefix", web, "run", "build"]) },
+  { label: "web build verification", ...npm(["--prefix", web, "run", "verify"]) },
+];
+
+for (const step of steps) {
+  console.log(`\n[quality] ${step.label}`);
+  const result = spawnSync(step.command, step.args, { cwd: root, stdio: "inherit" });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    console.error(`[quality] failed: ${step.label} (exit ${result.status ?? "unknown"})`);
+    process.exit(result.status ?? 1);
+  }
+}
+
+console.log("\n[quality] all checks passed");
