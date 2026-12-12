@@ -74,6 +74,18 @@ const steps = [
       "--nologo",
     ],
   },
+  ...["Policy", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
+    (project) => ({
+      label: `${project} format verification`,
+      command: "dotnet",
+      args: [
+        "format",
+        join(root, "src", `Sereinwhile.${project}`, `Sereinwhile.${project}.csproj`),
+        "--verify-no-changes",
+        "--no-restore",
+      ],
+    }),
+  ),
   { label: "web strict build", ...npm(["--prefix", web, "run", "build"]) },
   { label: "web build verification", ...npm(["--prefix", web, "run", "verify"]) },
   {
