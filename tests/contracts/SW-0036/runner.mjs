@@ -185,6 +185,8 @@ async function main() {
     const pendingTurnId = crypto.randomUUID();
     const activeReservationId = "sw0036-res-active";
     const settledReservationId = "sw0036-res-settled";
+    const completedReservationId = "sw0036-res-completed";
+    const completedTurnId = crypto.randomUUID();
     await psql(
       cluster,
       `
@@ -217,7 +219,12 @@ async function main() {
          'fixture-ticket', 'fixture-grant', 'fixture-request', 'model.completion',
          'invoke', 'user-interaction', 'scope', 'local', NULL, 'PreApproved', 1,
          10, 7, 'Settled', false, NULL, NULL, now(), now() + interval '1 hour',
-         now(), 'fixture-settled', NULL, NULL);
+         now(), 'fixture-settled', NULL, NULL),
+        ('${completedReservationId}', '${OWNER}', '${agentId}', 'UserInteraction',
+         'fixture-ticket', 'fixture-grant', 'fixture-request', 'model.completion',
+         'invoke', 'user-interaction', 'scope', 'local', NULL, 'PreApproved', 1,
+         10, 5, 'Settled', false, NULL, NULL, now(), now() + interval '1 hour',
+         now(), 'fixture-completed', NULL, NULL);
 
       INSERT INTO sereinwhile.chat_turn
         (turn_id, owner_user_id, agent_id, conversation_id, idempotency_key,
@@ -228,7 +235,11 @@ async function main() {
         ('${pendingTurnId}', '${OWNER}', '${agentId}', '${conversationId}',
          'fixture-turn', '${crypto.randomUUID()}', NULL, 'Pending',
          'fixture pending turn', '${activeReservationId}', true,
-         NULL, NULL, NULL, now(), now());
+         NULL, NULL, NULL, now(), now()),
+        ('${completedTurnId}', '${OWNER}', '${agentId}', '${conversationId}',
+         'fixture-completed-turn', '${crypto.randomUUID()}',
+         '${crypto.randomUUID()}', 'Completed', 'None',
+         '${completedReservationId}', false, 3, 4, 5, now(), now());
       `,
     );
 
@@ -250,8 +261,11 @@ async function main() {
     assert(
       populated.settledWithoutCompletedChatTurn.length === 1
         && populated.settledWithoutCompletedChatTurn[0].reservationId === settledReservationId
-        && populated.settledWithoutCompletedChatTurn[0].actualUnits === 7,
-      "The recovery report lists the settled reservation without a completed turn.",
+        && populated.settledWithoutCompletedChatTurn[0].actualUnits === 7
+        && !populated.settledWithoutCompletedChatTurn.some(
+          (row) => row.reservationId === completedReservationId,
+        ),
+      "The recovery report lists the settled orphan and excludes the completed reservation.",
     );
     assert(
       !JSON.stringify(populated).includes(CREDENTIAL_VALUE),
