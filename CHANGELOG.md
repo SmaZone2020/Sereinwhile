@@ -1,5 +1,6 @@
 # Changelog
 ## Unreleased
+- Added the SW-0009 in-memory capability authorization and hard budget policy library with fail-closed injectable per-operation approval verification, one-ticket-per-request binding with replay revalidation, ticket-first reservation idempotency, pre-mutation identifier generation with duplicate ticket/reservation/permit rejection, typed time-overflow denial, BeginExecution-gated settlement and deterministic contract checks. No persistence adapter, external operation, model call, real approval service or UI is claimed.
 - Added local build, lint, test and commit-message checks for the Phase 0 probes and a read-only GitHub Actions workflow for pull requests to main (SW-0002).
 - Added the SW-0028 Service egress and target-client control boundary ADR and deterministic contract fixture. No production Service, Client, tunnel or model integration is claimed.
 - Verified the official beUI base button with a Gravity icon in a standalone React web probe (SW-0003).
