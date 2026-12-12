@@ -1,0 +1,25 @@
+{
+  "documentTitle": "SW-0003 beUI Compatibility Probe",
+  "states": {
+    "normal": {
+      "add": "Add",
+      "added": "Added"
+    },
+    "long": {
+      "add": "Add to project queue",
+      "added": "Added to project queue"
+    },
+    "empty": {
+      "add": "Add item",
+      "added": "Item added"
+    },
+    "error": {
+      "add": "Add failed. Try again",
+      "added": "Added after retry"
+    },
+    "loading": {
+      "add": "Adding",
+      "added": "Adding"
+    }
+  }
+}
