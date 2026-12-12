@@ -643,6 +643,57 @@ async function checkFailClosed(baseUrl, paused, revoked) {
   pass("the browser cannot select owner, provider endpoint, price or credential");
 }
 
+async function checkBootstrapRepair(baseUrl, analyst, project, env) {
+  const owner = env.SEREINWHILE_OWNER_USER_ID;
+  const user = env.SEREINWHILE_DB_USER;
+  const database = env.SEREINWHILE_DB_NAME;
+  const setStatus = (version) =>
+    `UPDATE sereinwhile.agent_instance SET status='Paused', version=${version}, updated_at=now() `
+    + `WHERE owner_user_id='${owner}' AND agent_id='${analyst.agentId}'`;
+  // A real create-then-crash has no status receipt. Remove the receipt left by
+  // the earlier normal bootstrap so the simulated version-1 row is reachable.
+  const clearStatusReceipt =
+    `DELETE FROM sereinwhile.agent_command_receipt `
+    + `WHERE owner_user_id='${owner}' AND agent_id='${analyst.agentId}' `
+    + `AND command_id='bootstrap-${analyst.agentId.replaceAll("-", "")}-resume-1'`;
+
+  await compose(project, ["stop", "host"], env);
+  let result = await compose(
+    project,
+    [
+      "exec", "-T", "db", "psql", "-U", user, "-d", database, "-v", "ON_ERROR_STOP=1",
+      "-c", `${setStatus(1)}; ${clearStatusReceipt}`,
+    ],
+    env,
+  );
+  assertRun(result, "simulate an interrupted demo create");
+  await compose(project, ["start", "host"], env);
+  await waitForHealth(baseUrl, 120_000);
+  let roster = await getJson(`${baseUrl}api/roster`);
+  let repaired = findAgent(roster.body?.agents, "Analyst");
+  assert(
+    repaired?.status === "Available",
+    "the version-1 demo status was not repaired after an interrupted create",
+  );
+
+  await compose(project, ["stop", "host"], env);
+  result = await compose(
+    project,
+    ["exec", "-T", "db", "psql", "-U", user, "-d", database, "-v", "ON_ERROR_STOP=1", "-c", setStatus(2)],
+    env,
+  );
+  assertRun(result, "simulate an operator pause");
+  await compose(project, ["start", "host"], env);
+  await waitForHealth(baseUrl, 120_000);
+  roster = await getJson(`${baseUrl}api/roster`);
+  const preserved = findAgent(roster.body?.agents, "Analyst");
+  assert(
+    preserved?.status === "Paused",
+    "an operator pause at a later version was overwritten by the demo bootstrap",
+  );
+  pass("demo status repair applies only at version 1 and preserves an operator pause");
+}
+
 async function cleanup(project, volumeName, networkName, edgeNetworkName, env) {
   console.log("SW-0032: removing only the smoke project resources");
   const down = await compose(
@@ -808,6 +859,7 @@ async function main() {
     const conversation = await checkChatAndBudget(baseUrl, agents.analyst);
     await checkRestartResume(baseUrl, conversation, project, env);
     await checkFailClosed(baseUrl, agents.paused, agents.revoked);
+    await checkBootstrapRepair(baseUrl, agents.analyst, project, env);
 
     console.log("SW-0032 Docker application composition checks passed.");
   } catch (error) {

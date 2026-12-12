@@ -139,9 +139,9 @@ Environment: Windows, Docker Engine 29.7.2, Docker Compose v5.5.0, .NET SDK
 
 | Command | Result |
 |---|---|
-| `node tests/contracts/SW-0032/runner.mjs` | Passed all non-Docker and Docker checks: fail-closed bind policy, Compose definition, clean startup health, real Web page, roster boundary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, browser request-field rejection and isolated cleanup. |
+| `node tests/contracts/SW-0032/runner.mjs` | Passed all non-Docker and Docker checks: fail-closed bind policy, Compose definition, clean startup health, real Web page, roster boundary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, version-1 demo status repair with an operator-pause preservation control, browser request-field rejection and isolated cleanup. |
 | `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` | 15 checks passed. |
-| `docker compose up -d --build` | The default stack served `/api/health` with `{"status":"ok"}` and the real page with title `Sereinwhile` at `http://127.0.0.1:5217/`. The roster contained the four demo Agents and the revoked seed. |
+| `docker compose up -d --build --wait` | The default stack served `/api/health` with `{"status":"ok"}` and the real page with title `Sereinwhile` at `http://127.0.0.1:5217/`. The roster contained the four demo Agents and the revoked seed. |
 | `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` | Passed with 0 warnings and 0 errors; Persistence and dependencies built transitively. |
 | `dotnet format ... --verify-no-changes --no-restore` | Passed for Host, Persistence and the SW-0032 fixture. |
 | `node scripts/quality.mjs` | All repository quality gates passed. |
