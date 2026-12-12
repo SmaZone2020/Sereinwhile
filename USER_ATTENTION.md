@@ -26,6 +26,20 @@ as released or production-ready.
 - Canonical local run path is the SW-0032 Compose stack at
   `http://127.0.0.1:5217/`, not the old `8080` preview.
 
+## Verification passed on the integration branch
+
+- SW-0032 full isolated Docker runtime smoke: startup, real Web page, roster,
+  streamed text/source/usage, persisted conversation, settled budget, Host
+  restart resume, paused/revoked fail-closed and request-field rejection.
+- SW-0017 browser matrix: 40 cases plus interaction, request-boundary and
+  Host-restart resume checks.
+- SW-0017 PostgreSQL runner: all seed and restart groups, including the new
+  turn-serialization and idempotency-binding checks.
+- SW-0036 admin CLI: disposable PostgreSQL lifecycle, idempotent replay and
+  stale-version rejection.
+- Local quality gate: Host/Admin builds plus format verification for the backend
+  projects and the existing probes.
+
 ## Decisions taken automatically
 
 1. **Agent setup surface: host-side admin CLI (option A).** No unauthenticated
