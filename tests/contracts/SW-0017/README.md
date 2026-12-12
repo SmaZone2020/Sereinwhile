@@ -155,9 +155,13 @@ node tests/contracts/SW-0017/runner.mjs
 node tests/contracts/SW-0017/browser.mjs
 ```
 
-`runner.mjs` creates a disposable PostgreSQL cluster, runs the chat
-authorization/persistence/isolation checks, restarts the real cluster and runs
-restart verification in a new process. `browser.mjs` builds the Web client and
+`runner.mjs` creates a disposable PostgreSQL cluster and two databases. The
+migration database is migrated to the previous schema, seeded with three
+duplicate Pending turns in one conversation, then upgraded to the latest
+migration; the runner asserts the older duplicates are marked `Interrupted`, the
+newest survives, and the partial unique index rejects another Pending turn. The
+main database runs the chat authorization/persistence/isolation checks, restarts
+the real cluster and runs restart verification in a new process. `browser.mjs` builds the Web client and
 Host, starts a deterministic synthetic OpenAI-compatible provider on loopback,
 starts the real Host with `SEREINWHILE_BOOTSTRAP_SCENARIO=demo`, runs the Chrome
 matrix, checks the request boundary, restarts only the Host and verifies the
@@ -179,7 +183,7 @@ Node 24.13.0, npm 11.6.2, Chrome 158.0.8127.108, Python 3.14.5, Playwright 1.62.
 
 | Command | Result |
 |---|---|
-| `node tests/contracts/SW-0017/runner.mjs` | All seed groups passed: roster/idempotent creation, completion + typed source + usage + budget + replay, per-conversation turn serialization + idempotency payload binding, cross-owner/cross-Agent isolation, paused Agent, missing route, budget denial, malformed/interrupted streams, empty/over-reservation/oversized output, cancellation with held reservation, credential scan, restart seed. Restart passed: completed conversation/list/messages/sources, held reservation, stale-turn `Interrupted` with and without a durable reservation (a fake reservation id is not reported as retained), idempotent replay and continued conversation. |
+| `node tests/contracts/SW-0017/runner.mjs` | Migration upgrade passed: duplicate Pending turns were cleaned and the unique index rejected a new duplicate. All seed groups passed: roster/idempotent creation, completion + typed source + usage + budget + replay, per-conversation turn serialization + idempotency payload binding, cross-owner/cross-Agent isolation, paused Agent, missing route, budget denial, malformed/interrupted streams, empty/over-reservation/oversized output, cancellation with held reservation, credential scan, restart seed. Restart passed: completed conversation/list/messages/sources, held reservation, stale-turn `Interrupted` with and without a durable reservation (a fake reservation id is not reported as retained), idempotent replay and continued conversation. |
 | `node tests/contracts/SW-0017/browser.mjs` | 40 matrix cases plus interaction checks, 0 failures. Host request boundary rejected owner/endpoint/price/credential fields with 400 and exposed none in roster/budget JSON. Host restart resume passed for desktop light and mobile dark. |
 | `py -3 tests/spikes/SW-0006/verify.py` | 64 fixture matrix cases, 0 failures. |
 | `node tests/contracts/SW-0013/runner.mjs` | SW-0013 control-plane checks and restart passed. |
