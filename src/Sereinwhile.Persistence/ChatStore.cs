@@ -428,13 +428,34 @@ public sealed class ChatStore : IChatStore
             context.ChatMessages.Add(messageRow);
             await context.SaveChangesAsync(cancellationToken);
 
-            row.Status = ChatTurnStatus.Completed.ToString();
-            row.Error = ChatErrorCode.None.ToString();
-            row.AssistantMessageId = assistantMessage.MessageId;
-            row.InputTokens = usage.InputTokens;
-            row.OutputTokens = usage.OutputTokens;
-            row.ActualUnits = actualUnits;
-            row.UpdatedAt = assistantMessage.CreatedAt;
+            // Re-check Pending in the same UPDATE. A concurrent startup sweep or
+            // a second Host can fail the turn after the read above; a blind
+            // tracked update would then complete an interrupted turn.
+            int updated = await context.ChatTurns
+                .Where(candidate => candidate.TurnId == row.TurnId
+                    && candidate.OwnerUserId == row.OwnerUserId
+                    && candidate.AgentId == row.AgentId
+                    && candidate.ConversationId == row.ConversationId
+                    && candidate.Status == ChatTurnStatus.Pending.ToString())
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(
+                            candidate => candidate.Status,
+                            ChatTurnStatus.Completed.ToString())
+                        .SetProperty(candidate => candidate.Error, ChatErrorCode.None.ToString())
+                        .SetProperty(
+                            candidate => candidate.AssistantMessageId,
+                            assistantMessage.MessageId)
+                        .SetProperty(candidate => candidate.InputTokens, usage.InputTokens)
+                        .SetProperty(candidate => candidate.OutputTokens, usage.OutputTokens)
+                        .SetProperty(candidate => candidate.ActualUnits, actualUnits)
+                        .SetProperty(candidate => candidate.UpdatedAt, assistantMessage.CreatedAt),
+                    cancellationToken);
+            if (updated != 1)
+            {
+                throw new ChatStoreException("The chat turn is no longer pending.");
+            }
+
             ConversationRow? conversation = await context.Conversations
                 .SingleOrDefaultAsync(
                     candidate => candidate.OwnerUserId == row.OwnerUserId
@@ -498,9 +519,14 @@ public sealed class ChatStore : IChatStore
                         && candidate.AgentId == turn.AgentId
                         && candidate.ConversationId == turn.ConversationId,
                     cancellationToken);
-            if (row is null || row.Status != ChatTurnStatus.Pending.ToString())
+            if (row is null)
             {
-                return null;
+                throw new ChatStoreException("The chat turn was not found.");
+            }
+
+            if (row.Status != ChatTurnStatus.Pending.ToString())
+            {
+                throw new ChatStoreException("The chat turn is not pending.");
             }
 
             if (row.ReservationId is null)
@@ -508,6 +534,10 @@ public sealed class ChatStore : IChatStore
                 row.ReservationId = reservationId;
                 row.UpdatedAt = DateTimeOffset.UtcNow;
                 await context.SaveChangesAsync(cancellationToken);
+            }
+            else if (!string.Equals(row.ReservationId, reservationId, StringComparison.Ordinal))
+            {
+                throw new ChatStoreException("The chat turn already has a different reservation.");
             }
 
             return null;

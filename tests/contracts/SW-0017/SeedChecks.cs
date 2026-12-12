@@ -1,6 +1,7 @@
 using Npgsql;
 using Sereinwhile.Chat;
 using Sereinwhile.ControlPlane;
+using Sereinwhile.Persistence;
 using Sereinwhile.Policy;
 
 namespace SW0017.ChatChecks;
@@ -33,6 +34,7 @@ internal static class SeedChecks
         await CompletionAndReplayAsync(harness, cancellationToken).ConfigureAwait(false);
         await TurnSerializationAndIdempotencyAsync(harness, cancellationToken).ConfigureAwait(false);
         await SameKeyRaceAsync(harness, cancellationToken).ConfigureAwait(false);
+        await StoreGuardsAsync(harness, cancellationToken).ConfigureAwait(false);
         await IsolationAsync(harness, cancellationToken).ConfigureAwait(false);
         await PausedAgentAsync(harness, cancellationToken).ConfigureAwait(false);
         await MissingRouteAsync(harness, cancellationToken).ConfigureAwait(false);
@@ -415,6 +417,122 @@ internal static class SeedChecks
 
         throw new CheckFailedException(
             "The racing BeginTurn call did not block on the advisory lock.");
+    }
+
+    private static async Task StoreGuardsAsync(
+        Harness harness,
+        CancellationToken cancellationToken)
+    {
+        Guid conversationId = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, conversationId);
+        DateTimeOffset now = harness.Clock.UtcNow;
+        Guid messageId = Guid.NewGuid();
+        var turn = new ChatTurnRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            conversationId,
+            messageId,
+            "store-guard-key",
+            messageId,
+            null,
+            ChatTurnStatus.Pending,
+            ChatErrorCode.None,
+            null,
+            false,
+            null,
+            null,
+            null,
+            now,
+            now);
+        var message = new ChatMessageRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            conversationId,
+            messageId,
+            ChatMessageRole.User,
+            "store guard",
+            [],
+            now,
+            0);
+        BeginTurnResult began = await harness.ChatStore.BeginTurnAsync(
+            turn,
+            message,
+            cancellationToken);
+        Check.Equal(BeginTurnOutcome.Started, began.Outcome, "The guard turn starts.");
+        ChatTurnRecord pending = began.Turn
+            ?? throw new CheckFailedException("The guard turn was not returned.");
+
+        await harness.ChatStore.RecordReservationAsync(
+            pending,
+            "res-guard-one",
+            cancellationToken);
+        Check.True(
+            await ThrowsStoreFailureAsync(
+                () => harness.ChatStore.RecordReservationAsync(
+                    pending,
+                    "res-guard-two",
+                    cancellationToken)),
+            "A turn cannot switch to a different reservation.");
+
+        await harness.ChatStore.FailTurnAsync(
+            pending,
+            ChatTurnStatus.Cancelled,
+            ChatErrorCode.Cancelled,
+            "res-guard-one",
+            true,
+            cancellationToken);
+        Check.True(
+            await ThrowsStoreFailureAsync(
+                () => harness.ChatStore.RecordReservationAsync(
+                    pending,
+                    "res-guard-one",
+                    cancellationToken)),
+            "Recording a reservation on a non-pending turn fails closed.");
+        Check.True(
+            await ThrowsStoreFailureAsync(
+                () => harness.ChatStore.CompleteTurnAsync(
+                    pending,
+                    new ChatMessageRecord(
+                        Fixtures.Owner,
+                        Fixtures.AgentMain,
+                        conversationId,
+                        Guid.NewGuid(),
+                        ChatMessageRole.Assistant,
+                        "must not be stored",
+                        [],
+                        now,
+                        0),
+                    new ChatUsage(1, 1),
+                    1,
+                    cancellationToken)),
+            "Completing a non-pending turn fails closed.");
+
+        ConversationReadResult read = await harness.Chat.GetConversationAsync(
+            Fixtures.Owner,
+            conversationId,
+            cancellationToken);
+        Check.Equal(
+            1,
+            read.Snapshot?.Messages.Count,
+            "The rejected completion stores no assistant message.");
+        Check.Equal(
+            ChatTurnStatus.Cancelled,
+            read.Snapshot?.LastTurn?.Status,
+            "The cancelled turn keeps its terminal status.");
+        Console.WriteLine("PASS  reservation and completion store guards fail closed");
+    }
+
+    private static async Task<bool> ThrowsStoreFailureAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+            return false;
+        }
+        catch (ChatStoreException)
+        {
+            return true;
+        }
     }
 
     private static async Task IsolationAsync(
