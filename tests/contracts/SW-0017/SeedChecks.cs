@@ -205,6 +205,27 @@ internal static class SeedChecks
             cancellationToken);
         Check.Equal(BeginTurnOutcome.Started, first.Outcome, "The first pending turn starts.");
 
+        int beforePending = harness.Handler.Requests;
+        ChatRun pendingReplay = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    serializedConversation,
+                    Guid.NewGuid(),
+                    "first pending turn",
+                    "serialized-first-key"),
+                cancellationToken));
+        Check.Equal(
+            ChatErrorCode.TurnInProgress,
+            pendingReplay.Failed?.Failure.Code,
+            "Retrying a pending key reports a turn in progress.");
+        Check.True(
+            pendingReplay.Failed!.Failure.UserMessagePersisted,
+            "The pending retry reports that the original user message is persisted.");
+        Check.Equal(
+            beforePending,
+            harness.Handler.Requests,
+            "The pending retry makes no provider call.");
+
         Guid secondMessageId = Guid.NewGuid();
         var secondTurn = new ChatTurnRecord(
             Fixtures.Owner,
@@ -249,6 +270,26 @@ internal static class SeedChecks
             null,
             false,
             cancellationToken);
+
+        ChatRun failedReplay = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    serializedConversation,
+                    Guid.NewGuid(),
+                    "first pending turn",
+                    "serialized-first-key"),
+                cancellationToken));
+        Check.Equal(
+            ChatErrorCode.TurnInProgress,
+            failedReplay.Failed?.Failure.Code,
+            "Reusing a terminal non-completed key does not start a new turn.");
+        Check.True(
+            failedReplay.Failed!.Failure.UserMessagePersisted,
+            "The terminal replay reports the original user message as persisted.");
+        Check.Equal(
+            beforePending,
+            harness.Handler.Requests,
+            "The terminal replay makes no provider call.");
 
         Guid bindingConversation = Guid.NewGuid();
         await harness.CreateConversationAsync(Fixtures.AgentMain, bindingConversation);

@@ -360,7 +360,8 @@ public sealed class ChatService
                         cancellationToken).ConfigureAwait(false);
                     replayEvent ??= new ChatFailed(new ChatFailure(
                         ChatErrorCode.TurnInProgress,
-                        "A turn with this request key is already in progress or did not complete; use a new request key."));
+                        "A turn with this request key is already in progress or did not complete; use a new request key.",
+                        UserMessagePersisted: true));
                 }
                 else
                 {
@@ -914,6 +915,16 @@ public sealed class ChatService
             return new ChatFailed(new ChatFailure(
                 ChatErrorCode.IdempotencyConflict,
                 "The request key conflicts with a different request."));
+        }
+
+        if (turn.Status == ChatTurnStatus.Pending)
+        {
+            return new ChatFailed(new ChatFailure(
+                ChatErrorCode.TurnInProgress,
+                "A turn with this request key is already in progress; wait for it to finish or retry with the same request key.",
+                UserMessagePersisted: true,
+                ReservationId: turn.ReservationId,
+                ReservationRetained: turn.ReservationRetained));
         }
 
         if (turn.Status != ChatTurnStatus.Completed || turn.AssistantMessageId is null)
