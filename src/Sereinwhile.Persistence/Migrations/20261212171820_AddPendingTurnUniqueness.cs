@@ -13,7 +13,10 @@ namespace Sereinwhile.Persistence.Migrations
             // Pre-fix databases allowed more than one Pending turn per
             // conversation. Keep the newest Pending turn and mark the older
             // ones interrupted before adding the partial unique index, so an
-            // upgrade cannot fail and strand the Host at startup.
+            // upgrade cannot fail and strand the Host at startup. The UPDATE
+            // re-checks Pending so a concurrent terminal write cannot be
+            // overwritten. Down drops the index only; the data repair is
+            // intentionally one-way.
             migrationBuilder.Sql(
                 """
                 WITH ranked AS (
@@ -35,7 +38,8 @@ namespace Sereinwhile.Persistence.Migrations
                     updated_at = CURRENT_TIMESTAMP
                 FROM ranked
                 WHERE turn.turn_id = ranked.turn_id
-                  AND ranked.position > 1;
+                  AND ranked.position > 1
+                  AND turn.status = 'Pending';
                 """);
 
             migrationBuilder.CreateIndex(

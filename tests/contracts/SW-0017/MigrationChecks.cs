@@ -42,6 +42,40 @@ internal static class MigrationChecks
                 VALUES
                     (@owner, @agent, @conversation, 'Migration fixture', now(), now());
 
+                INSERT INTO sereinwhile.agent_budget_allocation
+                    (owner_user_id, agent_id, category, limit_units)
+                VALUES
+                    (@owner, @agent, 'UserInteraction', 1000);
+
+                INSERT INTO sereinwhile.budget_partition
+                    (owner_user_id, agent_id, category, limit_units,
+                     settled_actual_units, reserved_units, version)
+                VALUES
+                    (@owner, @agent, 'UserInteraction', 1000, 0, 0, 1);
+
+                INSERT INTO sereinwhile.budget_reservation
+                    (reservation_id, owner_user_id, agent_id, category,
+                     authorization_ticket_id, grant_id, request_id, capability,
+                     operation, purpose, scope_kind, scope_id, scope_path,
+                     approval_mode, policy_version, reserved_units, actual_units,
+                     state, execution_started, execution_started_at, permit_id,
+                     created_at, expires_at, settled_at, idempotency_key,
+                     input_price_units_per_million_tokens,
+                     output_price_units_per_million_tokens)
+                VALUES
+                    ('migration-active-res', @owner, @agent, 'UserInteraction',
+                     'fixture-ticket', 'fixture-grant', 'fixture-request',
+                     'model.completion', 'invoke', 'user-interaction', 'scope',
+                     'local', NULL, 'PreApproved', 1, 10, NULL, 'Active', false,
+                     NULL, NULL, now(), now() + interval '1 hour', NULL,
+                     'migration-active-res-key', NULL, NULL),
+                    ('migration-settled-res', @owner, @agent, 'UserInteraction',
+                     'fixture-ticket', 'fixture-grant', 'fixture-request',
+                     'model.completion', 'invoke', 'user-interaction', 'scope',
+                     'local', NULL, 'PreApproved', 1, 10, 5, 'Settled', false,
+                     NULL, NULL, now(), now() + interval '1 hour', now(),
+                     'migration-settled-res-key', NULL, NULL);
+
                 INSERT INTO sereinwhile.chat_turn
                     (turn_id, owner_user_id, agent_id, conversation_id, idempotency_key,
                      user_message_id, assistant_message_id, status, error, reservation_id,
@@ -49,10 +83,12 @@ internal static class MigrationChecks
                      created_at, updated_at)
                 VALUES
                     (@oldest, @owner, @agent, @conversation, 'migration-key-1',
-                     @user1, NULL, 'Pending', 'None', NULL, false, NULL, NULL, NULL,
+                     @user1, NULL, 'Pending', 'None', 'migration-active-res', false,
+                     NULL, NULL, NULL,
                      now() - interval '3 minutes', now() - interval '3 minutes'),
                     (@middle, @owner, @agent, @conversation, 'migration-key-2',
-                     @user2, NULL, 'Pending', 'None', NULL, false, NULL, NULL, NULL,
+                     @user2, NULL, 'Pending', 'None', 'migration-settled-res', false,
+                     NULL, NULL, NULL,
                      now() - interval '2 minutes', now() - interval '2 minutes'),
                     (@newest, @owner, @agent, @conversation, 'migration-key-3',
                      @user3, NULL, 'Pending', 'None', NULL, false, NULL, NULL, NULL,
@@ -105,11 +141,17 @@ internal static class MigrationChecks
                 Check.True(rows[0].TurnId == oldestTurnId, "The oldest turn is the first fixture row.");
                 Check.Equal("Failed", rows[0].Status, "The oldest duplicate is marked Failed.");
                 Check.Equal("Interrupted", rows[0].Error, "The oldest duplicate records the interruption.");
-                Check.True(!rows[0].Retained, "A turn without a reservation is not marked retained.");
+                Check.True(
+                    rows[0].Retained,
+                    "A duplicate with an Active reservation is marked retained.");
                 Check.Equal("Failed", rows[1].Status, "The middle duplicate is marked Failed.");
                 Check.Equal("Interrupted", rows[1].Error, "The middle duplicate records the interruption.");
+                Check.True(
+                    !rows[1].Retained,
+                    "A duplicate with a Settled reservation is not marked retained.");
                 Check.Equal(newestTurnId, rows[2].TurnId, "The newest pending turn survives.");
                 Check.Equal("Pending", rows[2].Status, "The newest pending turn stays Pending.");
+                Check.True(!rows[2].Retained, "The surviving turn without a reservation is not retained.");
             }
 
             await using var duplicate = new NpgsqlCommand(
