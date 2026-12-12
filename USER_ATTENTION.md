@@ -16,6 +16,8 @@ as released or production-ready.
   - SW-0032 Docker composition and Host changes: `0954b77`
   - SW-0004 font/avatar licensing decision: `3dfa0e3`
   - SW-0005 MAUI native-window probe: `d20d500`
+  - SW-0035 chat turn serialization/idempotency/ledger retention: `64d42d7`
+  - SW-0036 host-side Agent admin CLI: `b36f2ee`
   - SW-0030 service status screen: `cff0183` on its own archived branch
 - Not merged:
   - SW-0029 one-button Docker preview
@@ -35,8 +37,11 @@ as released or production-ready.
    commits are being made.
 4. **No live provider or paid call.** All model-path evidence remains synthetic
    and local.
-5. **Docker runtime smoke is currently Not Run** because Docker Desktop is not
-   running. The non-Docker bind and Compose checks do pass.
+5. **Docker runtime smoke passed** on the integration branch after Docker
+   Desktop started: isolated Compose startup, Web page, roster, streamed
+   text/source/usage, persisted conversation, settled budget, Host restart
+   resume, paused/revoked fail-closed behavior and request-field rejection. No
+   live provider was used.
 
 ## Things you need to do or decide
 
@@ -59,9 +64,9 @@ as released or production-ready.
    Not Run. SW-0006 is a Web shell, not native validation.
 7. **Network exposure**: the Host has no authentication, TLS, CSRF/Origin
    protection, rate limiting or multi-user authorization. Keep it loopback-only.
-8. **Docker daemon test gap**: the SW-0032 runtime runner has recorded evidence
-   from 2026-12-13, but the latest recheck could not reproduce it because the
-   daemon was unavailable. The result remains Not Run in this session.
+8. **Docker daemon recheck passed**: after Docker Desktop started, the SW-0032
+   runtime runner passed the full isolated smoke on the integration branch,
+   including the SW-0035 migration. The earlier `Not Run` result is historical.
 
 ## Backend risks found by review
 
@@ -77,9 +82,14 @@ These are the highest-priority correctness issues, not UI polish:
    can start concurrent provider calls on one conversation and double-spend.
 4. **Chat idempotency is not payload-bound.** Reusing a key with different text
    can silently replay the old answer instead of returning a conflict.
-5. **No host-side Agent setup/control CLI yet.** This is the selected next
-   backend slice; the demo bootstrap is still the only setup path.
-6. **Outbox, scheduler, cognitive workers, memory, exploration and tools remain
+5. **Host-side Agent setup/control now exists** in `Sereinwhile.Admin`
+   (SW-0036): list/create/show/export/audit/configure/pause/resume/revoke with
+   explicit grants and hard budgets. There is still no browser-side Agent
+   management UI or HTTP admin endpoint.
+6. **Settlement and chat completion are not atomic.** This is the remaining P0
+   backend risk; see `P0-ATOMICITY.md` in the autopilot support directory. A
+   settlement can succeed before the assistant message is stored.
+7. **Outbox, scheduler, cognitive workers, memory, exploration and tools remain
    design-only.** No autonomous cognitive loop is implemented.
 
 ## Telegram bridge
