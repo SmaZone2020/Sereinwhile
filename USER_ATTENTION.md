@@ -124,6 +124,10 @@ decision B; merging the experimental branch is a separate review decision.
    Not Run. SW-0006 is a Web shell, not native validation.
 7. **Network exposure**: the Host has no authentication, TLS, CSRF/Origin
    protection, rate limiting or multi-user authorization. Keep it loopback-only.
+8. **Rotate the test API key after the live smoke if it is not disposable.**
+   The key was supplied in chat and used only for the real `deepseek-flash`
+   smoke through a process environment variable. It is not stored in the
+   repository, test fixtures, logs or the database; no secret value is printed.
 
 ## Backend risks found by review
 
