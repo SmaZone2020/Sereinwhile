@@ -25,6 +25,13 @@ public sealed class RadarEngine(RadarPolicy policy)
             return new ExplorationRun(invalid, Array.Empty<Discovery>(), 0);
         }
 
+        if (!ValidatePolicy(_policy))
+        {
+            return new ExplorationRun(ExplorationStopReason.InvalidPolicy, Array.Empty<Discovery>(), 0);
+        }
+
+        sources ??= Array.Empty<IExplorationSource>();
+        known ??= Array.Empty<Discovery>();
         var knownHashes = new HashSet<string>(
             known.Select(discovery => discovery.ContentHash),
             StringComparer.OrdinalIgnoreCase);
@@ -78,9 +85,9 @@ public sealed class RadarEngine(RadarPolicy policy)
                     return new ExplorationRun(ExplorationStopReason.SourceFailed, discoveries, sourcesRead);
                 }
 
-                if (knownHashes.Contains(candidate.ContentHash)
-                    || knownUrls.Contains(candidate.Url)
-                    || candidate.Confidence < topic.Budget.MinConfidence)
+                if (candidate.Confidence < topic.Budget.MinConfidence
+                    || knownHashes.Contains(candidate.ContentHash)
+                    || knownUrls.Contains(candidate.Url))
                 {
                     continue;
                 }
@@ -117,6 +124,12 @@ public sealed class RadarEngine(RadarPolicy policy)
         }
 
         return new ExplorationRun(ExplorationStopReason.Completed, discoveries, sourcesRead);
+    }
+
+    public static string HashContent(string content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
     }
 
     private bool IsSourceAllowed(ResearchTopic topic, IExplorationSource source) =>
@@ -157,6 +170,18 @@ public sealed class RadarEngine(RadarPolicy policy)
                 || host.EndsWith("." + suffix, StringComparison.OrdinalIgnoreCase)));
     }
 
+    private static bool ValidatePolicy(RadarPolicy policy) =>
+        policy is not null
+        && policy.AllowedSourceIds is not null
+        && policy.AllowedSourceClasses is not null
+        && policy.AllowedHostSuffixes is not null
+        && policy.AllowedSourceIds.Count is > 0 and <= 32
+        && policy.AllowedSourceClasses.Count is > 0 and <= 16
+        && policy.AllowedHostSuffixes.Count is > 0 and <= 32
+        && policy.AllowedHostSuffixes.All(suffix =>
+            !string.IsNullOrWhiteSpace(suffix)
+            && suffix.Length <= 253);
+
     private static bool Validate(ResearchTopic topic, DateTimeOffset now, out ExplorationStopReason reason)
     {
         reason = ExplorationStopReason.None;
@@ -167,6 +192,7 @@ public sealed class RadarEngine(RadarPolicy policy)
             || topic.AgentId == Guid.Empty
             || string.IsNullOrWhiteSpace(topic.Question)
             || topic.Question.Length > 2_000
+            || topic.AllowedSourceClasses is null
             || topic.AllowedSourceClasses.Count == 0
             || topic.Budget is null
             || topic.Budget.MaxSources <= 0
@@ -204,12 +230,6 @@ public sealed class RadarEngine(RadarPolicy policy)
     private static bool IsHexHash(string? value) =>
         value is { Length: >= 32 and <= 128 }
         && value.All(char.IsAsciiHexDigit);
-
-    public static string HashContent(string content)
-    {
-        ArgumentNullException.ThrowIfNull(content);
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
-    }
 
     private static Guid DeterministicId(Guid topicId, string contentHash)
     {

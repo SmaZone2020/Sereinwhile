@@ -459,6 +459,7 @@ public sealed class InboxService
             && message.Title.Length <= 256
             && !string.IsNullOrWhiteSpace(message.Body)
             && message.Body.Length <= 4_096
+            && message.EvidenceRefs is not null
             && message.EvidenceRefs.Count is > 0 and <= 16
             && message.EvidenceRefs.All(value => !string.IsNullOrWhiteSpace(value) && value.Length <= 512)
             && !string.IsNullOrWhiteSpace(message.DedupeKey)
@@ -470,7 +471,8 @@ public sealed class InboxService
     }
 
     private static bool ValidateScore(MessageScore score) =>
-        IsUnit(score.Relevance)
+        score is not null
+        && IsUnit(score.Relevance)
         && IsUnit(score.Novelty)
         && IsUnit(score.Importance)
         && IsUnit(score.Actionability)
@@ -490,8 +492,10 @@ public sealed class InboxService
             && policy.MinimumInterval >= TimeSpan.Zero
             && double.IsFinite(policy.MinimumValue)
             && policy.MinimumValue is >= 0 and <= 1
+            && policy.AllowedChannels is not null
             && policy.AllowedChannels.Count is > 0 and <= 16
             && policy.AllowedChannels.All(value => !string.IsNullOrWhiteSpace(value) && value.Length <= 64)
+            && policy.MutedTopics is not null
             && policy.MutedTopics.Count <= 64;
     }
 

@@ -47,6 +47,7 @@ public enum ExplorationStopReason
     Cancelled,
     NotOptedIn,
     InvalidTopic,
+    InvalidPolicy,
     Expired,
     SourceNotAllowed,
     SourceFailed,
