@@ -229,6 +229,17 @@ const steps = [
     ],
   },
   {
+    label: "world model postgres release build",
+    command: "dotnet",
+    args: [
+      "build",
+      join(root, "src", "Sereinwhile.WorldModel.Postgres", "Sereinwhile.WorldModel.Postgres.csproj"),
+      "-c",
+      "Release",
+      "--nologo",
+    ],
+  },
+  {
     label: "profile release build",
     command: "dotnet",
     args: [
@@ -261,7 +272,7 @@ const steps = [
       "--nologo",
     ],
   },
-  ...["Policy", "Cognition", "Motivation", "Scheduler", "Outbox", "Memory", "Memory.Postgres", "Memory.Worker", "Exploration", "Communication", "Workspace", "Tasks", "Tasks.Postgres", "Tools", "WorldModel", "Profile", "Mind", "Evolution", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
+  ...["Policy", "Cognition", "Motivation", "Scheduler", "Outbox", "Memory", "Memory.Postgres", "Memory.Worker", "Exploration", "Communication", "Workspace", "Tasks", "Tasks.Postgres", "Tools", "WorldModel", "WorldModel.Postgres", "Profile", "Mind", "Evolution", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
     (project) => ({
       label: `${project} format verification`,
       command: "dotnet",

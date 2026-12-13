@@ -34,6 +34,7 @@ This document describes the schema the migrations actually create. If this docum
 | Scheduler | `scheduler_agent`, `scheduler_wake`, `scheduler_checkpoint` | composite; checkpoint and budget use owner/Agent keys |
 | Memory adapter | `memory_fact`, `memory_derived_from` | fact composite; derived composite with FK |
 | Task adapter | `task`, `task_step`, `task_checkpoint`, `task_approval` | task id; children composite with FK |
+| World adapter | `world_claim`, `world_derived_from` | scope+claim composite; derived composite with FK |
 
 Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`.
 
@@ -534,6 +535,58 @@ Purpose: exact-scope approval cards and their one-way decision.
 - Primary key: `approval_id`; lookup index `(task_id, state)`.
 - The adapter replaces the aggregate's child rows inside the same transaction as
   the task row, so checkpoint and approval writes cannot diverge from the state.
+
+### World adapter tables
+
+These tables are created by
+`src/Sereinwhile.WorldModel.Postgres/Sql/0001-world.sql`. The script is embedded
+and idempotent; the SW-0020 PostgreSQL runner applies it and the fixture proves
+reapplication. They are not created by EF Core.
+
+#### `sereinwhile.world_claim`
+
+Purpose: one temporal claim with provenance and lifecycle.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | first scope key |
+| `agent_id` | uuid | no | second scope key |
+| `project_id` | text | no | third scope key |
+| `claim_id` | uuid | no | caller-supplied deterministic id |
+| `subject` | text | no | bounded by the adapter |
+| `predicate` | text | no | bounded by the adapter |
+| `value` | text | no | bounded by the adapter |
+| `valid_from` | timestamptz | no | |
+| `valid_until` | timestamptz | yes | must be after `valid_from` |
+| `source_kind` | text | no | provenance |
+| `source_reference` | text | no | short reference, not a private body |
+| `source_hash` | text | no | content evidence |
+| `source_observed_at` | timestamptz | no | |
+| `status` | text | no | `Active`, `Superseded`, `Deleted` |
+| `version` | bigint | no | optimistic/version history |
+| `created_at` | timestamptz | no | |
+
+- Primary key: `(owner_user_id, agent_id, project_id, claim_id)`.
+- Recall index: `(owner_user_id, agent_id, project_id, status, valid_from, valid_until)`.
+- Conflict index: `(owner_user_id, agent_id, project_id, subject, predicate, status)`.
+- Remember, supersede and delete serialize per project scope with an advisory lock.
+- Supersession and deletion lock the root row `FOR UPDATE`.
+
+#### `sereinwhile.world_derived_from`
+
+Purpose: provenance links from a derived claim to its source claims.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `project_id` | text | no | |
+| `claim_id` | uuid | no | derived claim |
+| `derived_from` | uuid | no | source claim id |
+
+- Primary key: `(owner_user_id, agent_id, project_id, claim_id, derived_from)`.
+- Foreign key to `world_claim` with `ON DELETE CASCADE`.
+- Deletion uses a recursive CTE over this table to mark derived claims deleted.
 
 ## 3. Invariants
 

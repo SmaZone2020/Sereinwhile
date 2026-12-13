@@ -220,11 +220,11 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0020 — World Model and Living Projects
 - Milestone: v0.5
 - Priority: P1
-- Status: Done (temporal world core; durable projection and UI pending)
+- Status: Done (temporal world core and durable PostgreSQL projection; file watcher/ranking/UI pending)
 - Dependencies: SW-0016, SW-0018
 - [x] Implementation
 - [x] Acceptance: Temporal claims, conflicts, scoped retrieval and file event provenance.
-- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.WorldModel](src/Sereinwhile.WorldModel/Sereinwhile.WorldModel.csproj): owner/Agent/project-scoped temporal claims with validity intervals, source/observed/hash provenance, half-open recall, overlapping-value conflict and duplicate detection, supersession, recursive deletion of derived claims and file-event ingestion with path/hash validation. [The SW-0020 fixture](tests/contracts/SW-0020/README.md) passed five groups (temporal/scope, conflict/duplicate, file provenance, supersession/deletion, validation). Release build and format passed; no durable world schema, file watcher/content parser, ranking, Living Project UI, Host/API or model is claimed.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.WorldModel](src/Sereinwhile.WorldModel/Sereinwhile.WorldModel.csproj): owner/Agent/project-scoped temporal claims with validity intervals, source/observed/hash provenance, half-open recall, overlapping-value conflict and duplicate detection, supersession, recursive deletion of derived claims and file-event ingestion with path/hash validation. [The SW-0020 fixture](tests/contracts/SW-0020/README.md) passed five groups (temporal/scope, conflict/duplicate, file provenance, supersession/deletion, validation). Added [Sereinwhile.WorldModel.Postgres](src/Sereinwhile.WorldModel.Postgres/Sereinwhile.WorldModel.Postgres.csproj): durable `world_claim`/`world_derived_from` storage with a per-project scope advisory lock, overlapping-value checks, half-open recall, deterministic ordering, supersession, recursive deletion and restart persistence. [The PostgreSQL fixture](tests/contracts/SW-0020-postgres/README.md) passed six groups with restart assertions (temporal/scope, conflict/duplicate, file provenance, supersession/deletion, validation, concurrent writers). Release builds and formats passed; no file watcher/content parser, ranking/graph projection, Living Project UI, Host/API or model is claimed.
 - Commit: `516f42a`; the same commit also carries the world-model quality gate.
 
 ## SW-0021 — Profile and plugin lifecycle

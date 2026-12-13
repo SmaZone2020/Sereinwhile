@@ -1,5 +1,6 @@
 # Changelog
 ## Unreleased
+- Added the SW-0020 durable temporal world store (`Sereinwhile.WorldModel.Postgres`): `world_claim`/`world_derived_from` storage with a per-project scope advisory lock, conflict and duplicate checks, half-open recall, supersession, recursive deletion of derived claims, file-event provenance and restart persistence. A disposable-cluster fixture passes six groups, including concurrent writers. No file watcher/content parser, ranking, Living Project UI or Host API is claimed.
 - Added an opt-in SW-0032 Docker stability soak (`SEREINWHILE_SOAK_SECONDS`): after the normal checks, the runner keeps the isolated stack and the Dreaming loop alive and polls `/api/health` every 30 seconds. A 300-second run passed and removed its project resources. No multi-hour or native soak is claimed.
 - Added the SW-0019 durable task store (`Sereinwhile.Tasks.Postgres`): a transaction-scoped `ITaskStore` serializes load-modify-save with a per-task advisory lock and version-guarded writes, persists plan steps, ordered checkpoints and approval cards, and reuses the existing task runtime through `DurableTaskService`. The in-memory SW-0019 fixture now passes eight groups; a new disposable-cluster fixture passes five groups (restart recovery, durable owner-bound approval/authorization, concurrent writers, guards/idempotent schema, inconsistent-aggregate validation). No Host HTTP surface, task executor, scheduler integration or UI is claimed.
 - Added the opt-in Host Dreaming loop (`SEREINWHILE_DREAMING_INTERVAL_SECONDS`, 1-3600 seconds, default off). It lists the owner's available Agents, configures the scheduler-local budget, enqueues one dreaming task per Agent and runs the one-pass worker on each interval, logging only counts/typed errors. The SW-0032 Docker runner passed a 2-second loop and observed a derived summary; the default stack remains loop-free.
@@ -54,7 +55,7 @@
 
 - Verified the Docker-hosted .NET and React build, the local AI abstraction, and the Windows and Android MAUI template builds with reproducible Phase 0 fixtures (SW-0001).
 
-## 0.3.0-design — 2026-12-11
+## 0.3.0-design �?2026-12-11
 - Accepted engineering governance, English source/prompt requirements, task IDs, Git/release rules and Apache-2.0 target.
 - English prompt runtime and Chinese reference, manifests, schema fixtures.
 - Device Runtime, workspace authorization, MAUI window and platform validation.
