@@ -128,6 +128,11 @@ decision B; merging the experimental branch is a separate review decision.
    The key was supplied in chat and used only for the real `deepseek-flash`
    smoke through a process environment variable. It is not stored in the
    repository, test fixtures, logs or the database; no secret value is printed.
+9. **Reasoning-model sizing**: `deepseek-flash` emits `reasoning_content`; the
+   adapter streams only user-visible `content`. With the default
+   `SEREINWHILE_MAX_OUTPUT_TOKENS=512`, a complex prompt can spend the cap on
+   reasoning and yield a typed empty response. Raise the max-output setting and
+   the Agent budget for real use, and review the provider's current limits.
 
 ## Backend risks found by review
 
