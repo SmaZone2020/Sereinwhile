@@ -184,7 +184,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Source/time/conflict, temporary exclusion, deletion propagation.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Memory](src/Sereinwhile.Memory/Sereinwhile.Memory.csproj) and [Sereinwhile.Memory.Postgres](src/Sereinwhile.Memory.Postgres/Sereinwhile.Memory.Postgres.csproj): bounded provenance, half-open validity, conflict/duplicate detection, supersession, exclusion, recursive deletion, owner/Agent scope and deterministic ordering; the PostgreSQL adapter adds transactional writes, a per-scope advisory lock, durable recall/lifecycle and a recursive derived-deletion CTE. In-memory fixture: 7 groups including Dreaming consolidation and lexical retrieval; PostgreSQL runner: 5 groups including restart persistence. Release builds/formats passed; `node scripts/quality.mjs` includes both memory projects. Known limits: no model-driven Dreaming worker, vector/embedding ranker, Host/API/UI or model call; conflict returns a typed result.
-- Commit: `3a32fe4` (in-memory core), `5ee8a16` (PostgreSQL adapter), `687aaf3` (Dreaming consolidation).
+- Commit: `3a32fe4` (in-memory core), `5ee8a16` (PostgreSQL adapter), `687aaf3` (Dreaming consolidation), `bda7930` (lexical retrieval).
 
 ## SW-0017 — Chat and context
 - Milestone: MVP
@@ -215,7 +215,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Bounded task checkpoints, explicit tool grants, invalid output/revocation tests, and inline approval cards that show the exact proposed scope and let the user approve, reject or revoke before external execution.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Tasks](src/Sereinwhile.Tasks/Sereinwhile.Tasks.csproj): sequential bounded checkpoints with deadline/step/output validation, explicit owner/Agent/tool/prefix/class tool grants with expiry/version/revocation, external-call approval cards carrying the exact `ToolScope`, one-way approve/reject/revoke with expiry, scope matching and task-state denial. Added [Sereinwhile.Tools](src/Sereinwhile.Tools/Sereinwhile.Tools.csproj): a bounded MCP 2024-11-05 stdio client (explicit reviewed tool allowlist, cleared child environment, message/tool/page/schema/argument limits, timeouts and process-tree cleanup) and a hash-pinned reviewed-skill loader. [The SW-0019 fixture](tests/contracts/SW-0019/README.md) now passes seven groups (checkpoints/lifecycle, grants, external approvals, revocation/validation, MCP handshake/pagination/calls, MCP bounds/timeout/environment isolation, reviewed skill pinning/bounds). Release builds and formats passed; no local tool execution, HTTP/SSE MCP transport, sandbox, persistence or approval UI is claimed.
-- Commit: `e4fae7e`; the same commit also carries the Tasks quality gate.
+- Commit: `e4fae7e` (tasks/approvals; the same commit also carries the Tasks quality gate), `3bbef48` (MCP stdio client and reviewed-skill loader).
 
 ## SW-0020 — World Model and Living Projects
 - Milestone: v0.5
