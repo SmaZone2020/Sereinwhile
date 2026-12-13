@@ -556,6 +556,22 @@ async function checkMemory(baseUrl, analyst) {
     confidence: 0.9,
   });
   assert(persisted.status === 200, `the restart memory write returned HTTP ${persisted.status}`);
+
+  const contextId = randomUUID();
+  const contextFact = await postJson(base, {
+    memoryId: contextId,
+    subject: "user.timezone.chat",
+    predicate: "is",
+    value: "Asia/Shanghai",
+    sourceId: "sw0032-memory",
+    sourceKind: "smoke",
+    sourceReference: "sw0032",
+    confidence: 0.9,
+  });
+  assert(
+    contextFact.status === 200,
+    `the chat-context memory write returned HTTP ${contextFact.status}`,
+  );
   return restartId;
 }
 
@@ -606,7 +622,7 @@ async function checkChatAndBudget(baseUrl, analyst) {
     `${baseUrl}api/conversations/${created.conversationId}/messages`,
     {
       messageId: randomUUID(),
-      text: "Hello from the SW-0032 Docker smoke check.",
+      text: "What is my timezone?",
       idempotencyKey: randomUUID(),
     },
   );
@@ -618,6 +634,10 @@ async function checkChatAndBudget(baseUrl, analyst) {
     .map((event) => event.text ?? "")
     .join("");
   assert(streamedText.length > 0, "the stream produced no assistant text");
+  assert(
+    streamedText.includes("Memory context received."),
+    "the model request did not include the Host memory context",
+  );
   const source = events.find((event) => event.type === "source");
   assert(source?.source?.url?.startsWith("https://"), "the stream produced no typed source");
   const completed = events.find((event) => event.type === "completed");

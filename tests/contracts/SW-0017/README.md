@@ -58,6 +58,11 @@ the full MVP exit is claimed.
   sending, accepted/authorized, streaming, completion, cancellation or a typed
   failure. It does not animate a fake reasoning process or claim provider work
   that did not happen.
+- **Bounded memory context.** The Host may prepend a system context block from
+  owner/Agent memory recall for each user turn. It is local lexical retrieval,
+  capped at 8 items, 2,000 characters per item and 6,000 total, with a 2-second
+  timeout. It is not persisted as a chat message, grants no permission and is
+  framed as data, not instructions. A memory outage continues without context.
 - **Citations only from typed sources.** The OpenAI-compatible adapter maps
   provider source annotations or source arrays into a typed
   `ModelSourceReference` only when the title and absolute HTTP(S) URL pass
@@ -208,7 +213,7 @@ Node 24.13.0, npm 11.6.2, Chrome 158.0.8127.108, Python 3.14.5, Playwright 1.62.
 
 | Command | Result |
 |---|---|
-| `node tests/contracts/SW-0017/runner.mjs` | Migration upgrade passed: duplicate Pending turns were cleaned and the unique index rejected a new duplicate. Row-lock interleavers proved completion loses a terminal race without storing assistant output and a losing fail does not overwrite a terminal status. All seed groups passed: roster/idempotent creation, completion + typed source + usage + budget + replay, per-conversation turn serialization + idempotency payload binding, cross-owner/cross-Agent isolation, paused Agent, missing route, budget denial, malformed/interrupted streams, empty/over-reservation/oversized output, cancellation with held reservation, credential scan, restart seed. Restart passed: completed conversation/list/messages/sources, held reservation, stale-turn `Interrupted` with and without a durable reservation (a fake reservation id is not reported as retained), idempotent replay and continued conversation. |
+| `node tests/contracts/SW-0017/runner.mjs` | Migration upgrade passed: duplicate Pending turns were cleaned and the unique index rejected a new duplicate. Row-lock interleavers proved completion loses a terminal race without storing assistant output and a losing fail does not overwrite a terminal status. All seed groups passed: roster/idempotent creation, completion + typed source + usage + budget + replay, per-conversation turn serialization + idempotency payload binding, cross-owner/cross-Agent isolation, paused Agent, missing route, budget denial, malformed/interrupted streams, empty/over-reservation/oversized output, cancellation with held reservation, credential scan, bounded memory context injection, restart seed. Restart passed: completed conversation/list/messages/sources, held reservation, stale-turn `Interrupted` with and without a durable reservation (a fake reservation id is not reported as retained), idempotent replay and continued conversation. |
 | `node tests/contracts/SW-0017/browser.mjs` | 40 matrix cases plus interaction checks, 0 failures. Host request boundary rejected owner/endpoint/price/credential fields with 400 and exposed none in roster/budget JSON. Host restart resume passed for desktop light and mobile dark. |
 | `py -3 tests/spikes/SW-0006/verify.py` | 64 fixture matrix cases, 0 failures. |
 | `node tests/contracts/SW-0013/runner.mjs` | SW-0013 control-plane checks and restart passed. |

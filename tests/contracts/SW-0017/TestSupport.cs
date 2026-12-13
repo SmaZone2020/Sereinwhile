@@ -314,7 +314,8 @@ internal sealed class Harness
         ScenarioHandler handler,
         TestClock clock,
         TestIdGenerator ids,
-        bool includeRoute)
+        bool includeRoute,
+        IChatContextSource? context)
     {
         ConnectionString = connectionString;
         Handler = handler;
@@ -340,7 +341,8 @@ internal sealed class Harness
             Control,
             Execution,
             clock,
-            Fixtures.Authorization);
+            Fixtures.Authorization,
+            context);
     }
 
     public string ConnectionString { get; }
@@ -368,13 +370,15 @@ internal sealed class Harness
         ScenarioHandler? handler = null,
         TestClock? clock = null,
         TestIdGenerator? ids = null,
-        bool includeRoute = true) =>
+        bool includeRoute = true,
+        IChatContextSource? context = null) =>
         new(
             connectionString,
             handler ?? new ScenarioHandler(),
             clock ?? new TestClock(),
             ids ?? new TestIdGenerator("checks"),
-            includeRoute);
+            includeRoute,
+            context);
 
     public async Task CreateAvailableAsync(
         Guid agentId,
@@ -401,6 +405,23 @@ internal sealed class Harness
             new CreateConversationCommand(Fixtures.Owner, agentId, conversationId, "Fixture conversation"));
         Check.True(created.Succeeded && created.Conversation is not null, $"The conversation is created ({created.Error}).");
         return created.Conversation!;
+    }
+}
+
+internal sealed class StaticContextSource(params string[] facts) : IChatContextSource
+{
+    public ValueTask<IReadOnlyList<ChatContextItem>> ReadAsync(
+        string ownerUserId,
+        Guid agentId,
+        string query,
+        DateTimeOffset at,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        IReadOnlyList<ChatContextItem> items = facts
+            .Select(fact => new ChatContextItem("memory", fact))
+            .ToArray();
+        return ValueTask.FromResult(items);
     }
 }
 

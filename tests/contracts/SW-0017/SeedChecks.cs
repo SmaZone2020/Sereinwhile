@@ -48,6 +48,7 @@ internal static class SeedChecks
         await CancellationAsync(harness, cancellationToken).ConfigureAwait(false);
         await ReservationLinkFailureAsync(harness, cancellationToken).ConfigureAwait(false);
         await SecretScanAsync(harness, cancellationToken).ConfigureAwait(false);
+        await ContextInjectionAsync(connectionString, cancellationToken).ConfigureAwait(false);
         await SeedRestartAsync(harness, cancellationToken).ConfigureAwait(false);
 
         Console.WriteLine("PASS  SW-0017 seed checks completed");
@@ -1328,6 +1329,41 @@ internal static class SeedChecks
             harness.Handler.Bodies.All(body => !body.Contains(Fixtures.CredentialSentinel, StringComparison.Ordinal)),
             "No provider request body contains the host credential value.");
         Console.WriteLine("PASS  host credential never enters chat tables or provider bodies");
+    }
+
+    private static async Task ContextInjectionAsync(
+        string connectionString,
+        CancellationToken cancellationToken)
+    {
+        var context = new StaticContextSource("user.timezone is Asia/Shanghai");
+        var harness = Harness.Create(
+            connectionString,
+            ids: new TestIdGenerator("context"),
+            context: context);
+        Guid agentId = Guid.Parse("9a000000-0000-4000-8000-000000000002");
+        Guid conversationId = Guid.Parse("9a000000-0000-4000-8000-000000000001");
+        await harness.CreateAvailableAsync(agentId, "Context agent");
+        await harness.CreateConversationAsync(agentId, conversationId);
+        ChatRun run = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "What is my timezone?",
+                    "context-injection-1")),
+            cancellationToken);
+        Check.True(
+            run.Completed is not null,
+            $"The context turn completes ({run.Failed?.Failure.Code}: {run.Failed?.Failure.Message}).");
+        Check.Equal(1, harness.Handler.Bodies.Count, "The provider is called once.");
+        string body = harness.Handler.Bodies[0];
+        Check.True(
+            body.Contains("Owner-scoped reference context", StringComparison.Ordinal),
+            "The model request contains the bounded context block.");
+        Check.True(
+            body.Contains("Asia/Shanghai", StringComparison.Ordinal),
+            "The model request contains the retrieved memory fact.");
+        Console.WriteLine("PASS  context source injects bounded memory into the model request");
     }
 
     private static async Task SeedRestartAsync(

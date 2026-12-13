@@ -235,6 +235,10 @@ beyond the local trusted host.
   sends an Agent id here. A cross-Agent conversation is not found.
 - The full transcript may not exceed 256 messages; the check includes the new
   user message.
+- Before the provider call, the Host may prepend a bounded system message built
+  from owner/Agent memory recall (local lexical retrieval). It is not persisted,
+  grants no permission and is explicitly framed as data rather than instructions.
+  A memory outage continues without context.
 
 ### Response and event stream
 

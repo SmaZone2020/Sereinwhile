@@ -1,8 +1,9 @@
 // SW-0032 deterministic synthetic OpenAI-compatible provider.
 // This service is an internal Compose dependency. It has no published host port,
 // makes no outbound network request and never contacts a real model endpoint. The
-// last user message does not change the response, so repeated smoke runs are
-// deterministic. It does not log prompts or credentials.
+// response only changes when the bounded memory context marker is present, so the
+// smoke run can prove chat context injection; repeated runs stay deterministic. It
+// does not log prompts or credentials.
 
 import { timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
@@ -18,6 +19,7 @@ const expectedToken = process.env.SEREINWHILE_PROVIDER_TOKEN ?? "";
 const maximumBodyBytes = 1_048_576;
 const replyText =
   "Synthetic local reply. This deterministic response came from the Sereinwhile Compose provider.";
+const memoryPrefix = "Memory context received. ";
 const source = {
   title: "Synthetic runtime reference",
   url: "https://example.invalid/reference/runtime",
@@ -92,15 +94,15 @@ function readBody(request) {
   });
 }
 
-function sendStream(response) {
+function sendStream(response, text) {
   response.writeHead(200, {
     "content-type": "text/event-stream",
     "cache-control": "no-store",
     connection: "keep-alive",
     "x-accel-buffering": "no",
   });
-  response.write(deltaFrame(replyText.slice(0, 34)));
-  response.write(deltaFrame(replyText.slice(34)));
+  response.write(deltaFrame(text.slice(0, 34)));
+  response.write(deltaFrame(text.slice(34)));
   response.write(sourceFrame());
   response.write(finishFrame());
   response.write(usageFrame());
@@ -134,7 +136,11 @@ const server = createServer((request, response) => {
         response.writeHead(400).end();
         return;
       }
-      sendStream(response);
+      const text = body.includes("Asia/Shanghai")
+        && body.includes("Owner-scoped reference context")
+        ? memoryPrefix + replyText
+        : replyText;
+      sendStream(response, text);
     })
     .catch(() => {
       if (!response.headersSent) {

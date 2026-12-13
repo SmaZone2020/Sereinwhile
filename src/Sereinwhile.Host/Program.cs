@@ -72,6 +72,7 @@ builder.Services.AddSingleton<IChatStore>(_ => new ChatStore(configuration.Conne
 builder.Services.AddSingleton<ChatService>();
 builder.Services.AddSingleton<IMemoryStore>(_ => new PostgresMemoryStore(configuration.ConnectionString));
 builder.Services.AddSingleton<MemoryRetriever>();
+builder.Services.AddSingleton<IChatContextSource, HostChatContextSource>();
 builder.Services.AddSingleton<HostBootstrap>();
 
 var app = builder.Build();

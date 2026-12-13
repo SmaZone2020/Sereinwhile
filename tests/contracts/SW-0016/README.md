@@ -7,7 +7,7 @@ intervals, conflict detection, temporary exclusion, supersession and recursive
 deletion of derived facts, plus deterministic Dreaming consolidation, lexical
 retrieval and a one-pass Dreaming scheduler worker. The default store is
 in-memory; a PostgreSQL adapter has its own fixture and backs the loopback-only
-Host memory API. It is not yet wired to the chat context engine.
+Host memory API. The Host uses it as bounded system context for chat turns.
 
 ## What is enforced
 
@@ -69,7 +69,7 @@ groups and `SW-0016 PostgreSQL memory checks passed.`
   Host memory API at startup, not an EF/Host migration. Retrieval is lexical
   only: there is no embedding/vector index, hybrid ranker or context-engine
   packing yet.
-- The Host does not inject memory into the chat prompt or run a background
+- The Host injects bounded lexical memory into the chat prompt but does not run a background
   Dreaming polling loop; the one-pass worker must be called by a host loop.
 - Conflict handling returns `Conflict`; it does not automatically merge or
   create an approval workflow. The caller must decide whether to supersede.
