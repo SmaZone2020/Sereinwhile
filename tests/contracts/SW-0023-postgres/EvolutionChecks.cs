@@ -1,3 +1,4 @@
+using Npgsql;
 using Sereinwhile.Evolution;
 using Sereinwhile.Evolution.Postgres;
 
@@ -173,10 +174,69 @@ internal static class EvolutionChecks
         }
     }
 
+    public static async Task ConcurrencyAsync(string connectionString)
+    {
+        Guid proposalId = Guid.Parse("a7b1f3c0-0d1b-4a6e-9a51-000000000028");
+        Guid experimentId = Guid.Parse("a7b1f3c0-0d1b-4a6e-9a51-000000000029");
+        await using var store = new PostgresEvolutionStore(connectionString);
+        Check.Equal(
+            EvolutionError.None,
+            (await store.CreateProposalAsync(
+                Scope(),
+                proposalId,
+                ProposalKind.Rule,
+                "A concurrency proposal",
+                "Lock test.",
+                new string('d', 64),
+                Now,
+                CancellationToken.None)).Error,
+            "The concurrency proposal is created.");
+        Check.Equal(
+            EvolutionError.None,
+            (await store.ReviewAsync(Scope(), proposalId, "owner", approve: true, Now.AddMinutes(1), CancellationToken.None)).Error,
+            "The concurrency proposal is approved.");
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(CancellationToken.None);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(CancellationToken.None);
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT proposal_id
+            FROM sereinwhile.evolution_proposal
+            WHERE owner_user_id = @owner AND agent_id = @agent AND proposal_id = @proposal
+            FOR UPDATE
+            """,
+            connection,
+            transaction))
+        {
+            command.Parameters.AddWithValue("owner", Owner);
+            command.Parameters.AddWithValue("agent", AgentId);
+            command.Parameters.AddWithValue("proposal", proposalId);
+            Check.True(await command.ExecuteScalarAsync(CancellationToken.None) is Guid, "The test holds the proposal row lock.");
+        }
+
+        Task<EvolutionResult> pending = store.StartExperimentAsync(
+            Scope(),
+            experimentId,
+            proposalId,
+            "The lock serializes the start.",
+            Now.AddMinutes(2),
+            CancellationToken.None).AsTask();
+        await Task.Delay(300);
+        Check.True(!pending.IsCompleted, "A durable experiment start waits for the proposal lock.");
+
+        await transaction.CommitAsync(CancellationToken.None);
+        EvolutionResult started = await pending;
+        Check.Equal(EvolutionError.None, started.Error, "The durable experiment starts after the lock is released.");
+        Check.Equal(ExperimentState.Running, started.Experiment?.State, "The durable experiment is running.");
+    }
+
     public static async Task ScopeAndValidationAsync(string connectionString)
     {
         await using var store = new PostgresEvolutionStore(connectionString);
         EvolutionScope other = new("other-owner", AgentId);
+        Check.True(await store.GetProposalAsync(Scope(), SecondProposalId, CancellationToken.None) is not null, "The same-scope durable proposal is readable.");
+        Check.True(await store.GetExperimentAsync(Scope(), ExperimentId, CancellationToken.None) is not null, "The same-scope durable experiment is readable.");
         Check.True(await store.GetProposalAsync(other, SecondProposalId, CancellationToken.None) is null, "Durable proposals are owner-scoped.");
         Check.True(await store.GetProposalAsync(new EvolutionScope(Owner, Guid.NewGuid()), SecondProposalId, CancellationToken.None) is null, "Durable proposals are Agent-scoped.");
         Check.Equal(

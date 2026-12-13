@@ -8,8 +8,8 @@ if (string.IsNullOrWhiteSpace(connectionString))
     return 1;
 }
 
-// The runner applies the file schema; applying the embedded resource again proves
-// the Host path is present and idempotent.
+// The runner applies the file schema; this also proves the embedded schema
+// resource is present and idempotent. The Host does not apply this schema yet.
 await RadarSchema.ApplyAsync(connectionString);
 await RadarSchema.ApplyAsync(connectionString);
 
@@ -19,5 +19,7 @@ await RadarChecks.DedupeAndReplayAsync(connectionString);
 Console.WriteLine("PASS Durable dedupe and replay");
 await RadarChecks.ScopeAndValidationAsync(connectionString);
 Console.WriteLine("PASS Durable scope and validation");
-Console.WriteLine("SW-0014 PostgreSQL Radar checks passed (3 groups).");
+await RadarChecks.EngineRoundTripAsync(connectionString);
+Console.WriteLine("PASS Engine round trip with stored known discoveries");
+Console.WriteLine("SW-0014 PostgreSQL Radar checks passed (4 groups).");
 return 0;

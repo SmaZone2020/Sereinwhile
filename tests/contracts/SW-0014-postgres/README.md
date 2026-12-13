@@ -16,10 +16,15 @@ database.
   is skipped; the stored count does not grow.
 - **Scope isolation.** Owner, Agent and topic are part of the key; another scope
   lists nothing.
-- **Validation.** Non-HTTPS URLs, invalid hashes, empty owners and other invalid
-  discoveries are rejected before any insert.
+- **Validation.** Non-HTTPS URLs, URLs with credentials, future-dated evidence,
+  invalid hashes, empty owners and other invalid discoveries are rejected before
+  any insert.
+- **Engine round trip.** A real `RadarEngine` run is stored, listed and passed
+  back as known evidence; the next run stops with `NoNewEvidence` instead of
+  re-emitting the same discoveries.
 - **Schema resource.** The embedded forward-only `0001-radar.sql` is idempotent
-  and independent of EF-managed tables.
+  and independent of EF-managed tables. The Host does not apply it yet; the
+  runner does.
 
 ## Reproduce from the repository root
 
@@ -30,8 +35,8 @@ $env:PG_BIN='C:\Program Files\PostgreSQL\18\bin'
 node tests/contracts/SW-0014-postgres/runner.mjs
 ```
 
-The runner prints three `PASS` groups and
-`SW-0014 PostgreSQL Radar checks passed (3 groups).` The cluster is removed even
+The runner prints four `PASS` groups and
+`SW-0014 PostgreSQL Radar checks passed (4 groups).` The cluster is removed even
 when a check fails.
 
 ## Known limits
@@ -39,5 +44,7 @@ when a check fails.
 - This is a discovery projection, not a network adapter. The caller supplies the
   run and its evidence; there is no HTTP fetch, source allowlist enforcement,
   scheduler or retry loop here.
+- The schema is forward-only with `CREATE TABLE IF NOT EXISTS` and no migration
+  ledger; a future schema change needs an explicit ordered upgrade script.
 - No retention/archival, ranking beyond listing order, Host HTTP surface or UI is
   claimed.

@@ -133,12 +133,14 @@ public sealed class PostgresDiscoveryStore : IAsyncDisposable
             || discovery.DiscoveryId == Guid.Empty
             || !Uri.TryCreate(discovery.Url, UriKind.Absolute, out Uri? url)
             || url.Scheme != Uri.UriSchemeHttps
+            || !string.IsNullOrEmpty(url.UserInfo)
             || string.IsNullOrWhiteSpace(discovery.Title)
             || discovery.Title.Length > 512
-            || discovery.ContentHash is not { Length: 64 }
+            || discovery.ContentHash is not { Length: >= 32 and <= 128 }
             || !discovery.ContentHash.All(char.IsAsciiHexDigit)
             || discovery.PublishedAt == default
             || discovery.ObservedAt == default
+            || discovery.PublishedAt > discovery.ObservedAt
             || !double.IsFinite(discovery.Confidence)
             || discovery.Confidence is < 0 or > 1
             || string.IsNullOrWhiteSpace(discovery.SourceClass)

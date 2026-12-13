@@ -45,7 +45,7 @@ internal static class RadarChecks
         {
             IReadOnlyList<Discovery> listed = await restarted.ListAsync(Owner, AgentId, TopicId, CancellationToken.None);
             Check.Equal(2, listed.Count, "The durable discoveries survive a store restart.");
-            Check.Equal(new string('a', 64), listed[0].ContentHash, "The durable content hash survives a restart.");
+            Check.Equal(RadarEngine.HashContent("https://example.com/older"), listed[0].ContentHash, "The durable content hash is retained.");
             Check.Equal("public-web", listed[0].SourceClass, "The durable source class survives a restart.");
         }
     }
@@ -125,6 +125,83 @@ internal static class RadarChecks
         }
 
         Check.True(badHash, "An invalid durable content hash is rejected.");
+
+        bool badCredentials = false;
+        try
+        {
+            Discovery invalid = Discovery(Guid.NewGuid(), "https://example.com/ok", Now, 0.5)
+                with
+            { Url = "https://user:pass@example.com/credentials" };
+            await store.SaveAsync([invalid], CancellationToken.None);
+        }
+        catch (ArgumentException)
+        {
+            badCredentials = true;
+        }
+
+        Check.True(badCredentials, "A durable URL with credentials is rejected.");
+
+        bool futurePublished = false;
+        try
+        {
+            Discovery invalid = Discovery(Guid.NewGuid(), "https://example.com/future", Now, 0.5)
+                with
+            { PublishedAt = Now.AddHours(1) };
+            await store.SaveAsync([invalid], CancellationToken.None);
+        }
+        catch (ArgumentException)
+        {
+            futurePublished = true;
+        }
+
+        Check.True(futurePublished, "Future-dated durable evidence is rejected.");
+    }
+
+    public static async Task EngineRoundTripAsync(string connectionString)
+    {
+        Guid topicId = Guid.Parse("f6a1f3c0-0d1b-4a6e-9a51-000000000019");
+        var topic = new ResearchTopic(
+            topicId,
+            Owner,
+            AgentId,
+            "Durable Radar round trip",
+            ["public-web"],
+            new ExplorationBudget(2, 5, Now.AddHours(1), 0.5),
+            OptedIn: true,
+            ExpiresAt: null);
+        var policy = new RadarPolicy(["static-source"], ["public-web"], ["example.com"]);
+        var engine = new RadarEngine(policy);
+        var source = new StaticSource(
+        [
+            new DiscoveryCandidate(
+                "https://example.com/round-trip-one",
+                "Round trip one",
+                RadarEngine.HashContent("round-trip-one"),
+                Now.AddHours(-1),
+                0.8,
+                "public-web"),
+            new DiscoveryCandidate(
+                "https://example.com/round-trip-two",
+                "Round trip two",
+                RadarEngine.HashContent("round-trip-two"),
+                Now.AddHours(-2),
+                0.7,
+                "public-web"),
+        ]);
+
+        ExplorationRun first = await engine.ExploreAsync(topic, [source], [], Now, CancellationToken.None);
+        Check.Equal(ExplorationStopReason.Completed, first.StopReason, "The first durable Radar run completes.");
+        Check.Equal(2, first.Discoveries.Count, "The first durable Radar run finds two discoveries.");
+
+        await using var store = new PostgresDiscoveryStore(connectionString);
+        DiscoveryWriteResult write = await store.SaveAsync(first.Discoveries, CancellationToken.None);
+        Check.Equal(2, write.Inserted, "The engine discoveries are stored durably.");
+        IReadOnlyList<Discovery> known = await store.ListAsync(Owner, AgentId, topicId, CancellationToken.None);
+        Check.Equal(2, known.Count, "The stored discoveries are listed for the next run.");
+
+        ExplorationRun second = await engine.ExploreAsync(topic, [source], known, Now.AddMinutes(1), CancellationToken.None);
+        Check.Equal(ExplorationStopReason.NoNewEvidence, second.StopReason, "A second run treats stored discoveries as known.");
+        Check.Equal(0, second.Discoveries.Count, "A second run re-emits no stored discovery.");
     }
 
     private static Discovery Discovery(Guid id, string url, DateTimeOffset publishedAt, double confidence) =>
@@ -135,9 +212,21 @@ internal static class RadarChecks
             AgentId,
             url,
             "A durable discovery",
-            new string('a', 64),
+            RadarEngine.HashContent(url),
             publishedAt,
             Now,
             confidence,
             "public-web");
+
+    private sealed class StaticSource(DiscoveryCandidate[] candidates) : IExplorationSource
+    {
+        public string SourceId => "static-source";
+
+        public string SourceClass => "public-web";
+
+        public ValueTask<IReadOnlyList<DiscoveryCandidate>> ReadAsync(
+            ResearchTopic topic,
+            CancellationToken cancellationToken) =>
+            new(candidates);
+    }
 }

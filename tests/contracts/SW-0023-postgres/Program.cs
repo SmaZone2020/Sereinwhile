@@ -8,8 +8,8 @@ if (string.IsNullOrWhiteSpace(connectionString))
     return 1;
 }
 
-// The runner applies the file schema; applying the embedded resource again proves
-// the Host path is present and idempotent.
+// The runner applies the file schema; this also proves the embedded schema
+// resource is present and idempotent. The Host does not apply this schema yet.
 await EvolutionSchema.ApplyAsync(connectionString);
 await EvolutionSchema.ApplyAsync(connectionString);
 
@@ -19,5 +19,7 @@ await EvolutionChecks.ExperimentGatingAndLifecycleAsync(connectionString);
 Console.WriteLine("PASS Durable experiment gating and lifecycle");
 await EvolutionChecks.ScopeAndValidationAsync(connectionString);
 Console.WriteLine("PASS Durable scope and validation");
-Console.WriteLine("SW-0023 PostgreSQL evolution checks passed (3 groups).");
+await EvolutionChecks.ConcurrencyAsync(connectionString);
+Console.WriteLine("PASS Proposal lock serializes experiment start");
+Console.WriteLine("SW-0023 PostgreSQL evolution checks passed (4 groups).");
 return 0;
