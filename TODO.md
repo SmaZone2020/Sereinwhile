@@ -129,12 +129,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0011 — Motivation engine
 - Milestone: Post-MVP
 - Priority: P0
-- Status: In Progress (motivation model and deterministic selector)
+- Status: Done (deterministic in-memory engine; calibration pending)
 - Dependencies: SW-0010
-- [ ] Implementation
-- [ ] Acceptance: Virtual clock, decay/saturation, deterministic scoring and rest; calibrated parameters pending.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Virtual clock, decay/saturation, deterministic scoring and rest; calibrated parameters pending.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Motivation](src/Sereinwhile.Motivation/Sereinwhile.Motivation.csproj): seven bounded drives; virtual-clock decay toward baseline, growth, saturation, bounded event boosts and a configurable offline catch-up cap; only verified satisfaction lowers a drive; deterministic utility scoring with cost/risk/redundancy penalties; hard-denial filtering; always-eligible Rest; tie-breaks by lower cost, continuing research and ordinal proposal id. [The SW-0011 fixture](tests/contracts/SW-0011/README.md) passed five groups: time evolution/catch-up/immutability; scoring/penalties/ties; Rest/threshold/hard denial; parameter/snapshot/assessment validation; repeated determinism. Release builds passed with 0 warnings and 0 errors; format verification passed for both projects. The full `node scripts/quality.mjs` gate passed, including the new Motivation build and format checks. Defaults are illustrative, not calibrated. No model, persistence, scheduler, kernel selector wiring, external side effect or UI is claimed. Known limits: in-memory/stateless, caller-supplied semantic scores, double-precision calculations.
+- Commit: `aa6632e`
 
 ## SW-0012 — Durable scheduler and checkpoint
 - Milestone: Post-MVP
