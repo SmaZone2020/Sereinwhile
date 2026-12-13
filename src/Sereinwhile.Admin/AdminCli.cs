@@ -4,8 +4,12 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Npgsql;
 using Sereinwhile.ControlPlane;
+using Sereinwhile.Memory;
+using Sereinwhile.Memory.Postgres;
+using Sereinwhile.Memory.Worker;
 using Sereinwhile.Persistence;
 using Sereinwhile.Policy;
+using Sereinwhile.Scheduler;
 
 namespace Sereinwhile.Admin;
 
@@ -117,6 +121,7 @@ internal static class AdminCli
                 config,
                 options,
                 AgentControlOperation.Revoke).ConfigureAwait(false),
+            "dreaming" => await DreamingAsync(service, config, options).ConfigureAwait(false),
             _ => throw new AdminUsageException($"Unknown command '{command}'. Run 'help'."),
         };
     }
@@ -407,6 +412,90 @@ internal static class AdminCli
         return PrintCommandResult(result);
     }
 
+    private static async Task<int> DreamingAsync(
+        AgentControlService service,
+        AdminConfig config,
+        IReadOnlyDictionary<string, string?> options)
+    {
+        CheckOptions(options, "agent");
+        Guid agentId = RequireGuid(options, "agent");
+        AgentReadResult agent = await service.GetAgentAsync(config.OwnerUserId, agentId)
+            .ConfigureAwait(false);
+        if (!agent.Found || agent.Agent is null)
+        {
+            Console.Error.WriteLine("error: Agent not found.");
+            return 1;
+        }
+
+        if (agent.Agent.Status != AgentStatus.Available)
+        {
+            Console.Error.WriteLine("error: Agent is not available.");
+            return 1;
+        }
+
+        await MemorySchema.ApplyAsync(config.ConnectionString).ConfigureAwait(false);
+        await SchedulerSchema.ApplyAsync(config.ConnectionString).ConfigureAwait(false);
+        var scheduler = new PostgresSchedulerStore(config.ConnectionString);
+        SchedulerActionResult configured = await scheduler.ConfigureAgentAsync(
+            config.OwnerUserId,
+            agentId,
+            10_000,
+            true,
+            CancellationToken.None).ConfigureAwait(false);
+        if (configured.Error != SchedulerErrorCode.None)
+        {
+            Console.Error.WriteLine($"error: scheduler configuration failed ({configured.Error}).");
+            return 1;
+        }
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var request = new SchedulerTaskRequest(
+            config.OwnerUserId,
+            agentId,
+            Guid.NewGuid(),
+            $"dreaming:{Guid.NewGuid():N}",
+            now,
+            "admin dreaming",
+            0);
+        EnqueueResult enqueued = await scheduler.EnqueueAsync(request, now, CancellationToken.None)
+            .ConfigureAwait(false);
+        if (enqueued.Error != SchedulerErrorCode.None || enqueued.Task is null)
+        {
+            Console.Error.WriteLine($"error: scheduler enqueue failed ({enqueued.Error}).");
+            return 1;
+        }
+
+        await using var memory = new PostgresMemoryStore(config.ConnectionString);
+        DreamingWorkerResult result = await new DreamingWorker().RunOnceAsync(
+            scheduler,
+            memory,
+            new DreamingWorkerOptions(
+                config.OwnerUserId,
+                agentId,
+                "admin-dreaming",
+                TimeSpan.FromMinutes(2),
+                TimeSpan.FromSeconds(30)),
+            now,
+            CancellationToken.None).ConfigureAwait(false);
+        if (result.Error != DreamingWorkerError.None || result.Run is null)
+        {
+            Console.Error.WriteLine($"error: Dreaming failed ({result.Error}).");
+            return 1;
+        }
+
+        Console.WriteLine(JsonSerializer.Serialize(
+            new
+            {
+                taskId = result.Task?.TaskId,
+                considered = result.Run.Considered,
+                created = result.Run.Created,
+                skipped = result.Run.Skipped,
+                checkpoint = result.Checkpoint?.Payload,
+            },
+            JsonOptions));
+        return 0;
+    }
+
     private static async Task<int> ChangeStatusAsync(
         AgentControlService service,
         AdminConfig config,
@@ -576,6 +665,7 @@ internal static class AdminCli
               pause   --agent <guid> --expected-version <n> [--command-id <id>]
               resume  --agent <guid> --expected-version <n> [--command-id <id>]
               revoke  --agent <guid> --expected-version <n> [--command-id <id>]
+              dreaming --agent <guid>
 
             The secret-key-name is a host environment variable name, never a credential value.
             The CLI never prints the credential and does not call a model provider.

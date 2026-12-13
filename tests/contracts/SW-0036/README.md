@@ -19,6 +19,10 @@ service, browser or credential value is used.
 - `show` and `export`
 - `configure` model
 - `resume`, `pause`, idempotent `pause` replay and `revoke`
+- `dreaming --agent <guid>` applies the embedded memory/scheduler schemas,
+  configures the scheduler budget, enqueues one durable Dreaming task, runs the
+  one-pass worker and prints the task id, counts and checkpoint; the fixture
+  proves empty, created and idempotent repeat runs
 - `audit`
 - stale-version rejection
 

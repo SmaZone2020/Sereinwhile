@@ -15,8 +15,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Sereinwhile.ControlPlane\Sereinwhile.ControlPlane.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Memory.Postgres\Sereinwhile.Memory.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Memory.Worker\Sereinwhile.Memory.Worker.csproj" />
     <ProjectReference Include="..\Sereinwhile.Persistence\Sereinwhile.Persistence.csproj" />
     <ProjectReference Include="..\Sereinwhile.Policy\Sereinwhile.Policy.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Scheduler\Sereinwhile.Scheduler.csproj" />
   </ItemGroup>
 
 </Project>

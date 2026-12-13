@@ -470,9 +470,93 @@ async function main() {
     assert(badVersion.code === 1, "A stale expected version fails closed.");
     assert(badVersion.stderr.includes("VersionConflict"), "A stale version returns a typed conflict.");
 
+    const dreamAgentId = crypto.randomUUID();
+    const dreamCreated = parseJson(
+      await runCli(
+        [
+          "create",
+          "--agent-id",
+          dreamAgentId,
+          "--command-id",
+          "sw0036-dream-create",
+          "--name",
+          "Dream Agent",
+          "--provider",
+          "synthetic",
+          "--model",
+          "cli-model",
+          "--secret-key-name",
+          "SEREINWHILE_CLI_TEST_KEY",
+          "--budget-limit",
+          "1000",
+          "--expires-at",
+          "2030-12-31T23:59:59Z",
+        ],
+        env,
+      ),
+      "dream create",
+    );
+    assert(dreamCreated.agentId === dreamAgentId, "The Dream Agent is created.");
+    await runCli(
+      [
+        "resume",
+        "--agent",
+        dreamAgentId,
+        "--expected-version",
+        "1",
+        "--command-id",
+        "sw0036-dream-resume",
+      ],
+      env,
+    );
+
+    const emptyDream = parseJson(
+      await runCli(["dreaming", "--agent", dreamAgentId], env),
+      "dreaming empty",
+    );
+    assert(emptyDream.created === 0, "Dreaming with no facts creates nothing.");
+
+    const memoryOne = crypto.randomUUID();
+    const memoryTwo = crypto.randomUUID();
+    await psql(
+      cluster,
+      "INSERT INTO sereinwhile.memory_fact "
+        + "(owner_user_id, agent_id, memory_id, subject, predicate, value, valid_from, valid_until, "
+        + "source_id, source_kind, source_reference, source_observed_at, source_confidence, status, "
+        + "excluded_until, version, created_at, updated_at) VALUES "
+        + `('${OWNER}', '${dreamAgentId}', '${memoryOne}', 'user.timezone', 'is', 'UTC', `
+        + "now() - interval '2 hours', now() - interval '1 hour', 'sw0036', 'fixture', 'dream-1', "
+        + "now(), 0.9, 'Active', NULL, 1, now(), now()), "
+        + `('${OWNER}', '${dreamAgentId}', '${memoryTwo}', 'user.timezone', 'is', 'PST', `
+        + "now() - interval '1 hour', NULL, 'sw0036', 'fixture', 'dream-2', now(), 0.9, "
+        + "'Active', NULL, 1, now(), now())",
+    );
+
+    const dreamRun = parseJson(
+      await runCli(["dreaming", "--agent", dreamAgentId], env),
+      "dreaming",
+    );
+    assert(dreamRun.created === 1, "Dreaming consolidates one summary.");
+    assert(
+      typeof dreamRun.taskId === "string" && dreamRun.taskId.length === 36,
+      "Dreaming returns the leased task id.",
+    );
+    assert(
+      typeof dreamRun.checkpoint === "string" &&
+        dreamRun.checkpoint.includes("\"created\":1"),
+      "Dreaming completes with a checkpoint.",
+    );
+
+    const repeatDream = parseJson(
+      await runCli(["dreaming", "--agent", dreamAgentId], env),
+      "dreaming repeat",
+    );
+    assert(repeatDream.created === 0, "A repeat Dreaming run is idempotent.");
+
     console.log(
       "PASS  SW-0036 host-side Agent admin CLI list/create/show/configure/status/export/audit/recovery",
     );
+    console.log("PASS  SW-0036 durable Dreaming CLI lease, checkpoint and idempotent repeat");
   } finally {
     if (started) {
       try {

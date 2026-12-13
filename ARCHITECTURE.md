@@ -24,7 +24,7 @@ SW-0016 also adds deterministic Dreaming consolidation: non-deleted, non-exclude
 
 SW-0016 adds deterministic lexical retrieval over half-open recall: field-weighted term matches (subject/predicate/value), phrase bonus, source confidence, 30-day recency decay, subject/predicate filters, a character budget and stable ordering. It is not a vector/hybrid ranker and is not yet wired to the context engine. [Retrieval evidence](tests/contracts/SW-0016/README.md).
 
-SW-0016 adds a one-pass Dreaming worker: it leases one durable scheduler task, accepts only `dreaming`/`dreaming:*` keys, runs consolidation, completes with a bounded JSON checkpoint and releases a mismatched task. It is not a background Host loop and does not call a model. [Dreaming worker evidence](tests/contracts/SW-0016/README.md).
+SW-0016 adds a one-pass Dreaming worker: it leases one durable scheduler task, accepts only `dreaming`/`dreaming:*` keys, runs consolidation, completes with a bounded JSON checkpoint and releases a mismatched task. It is not a background Host loop and does not call a model. The host-side Admin CLI exposes `dreaming --agent`, which applies the embedded memory/scheduler schemas, configures the scheduler budget, enqueues one task and runs the worker once. [Dreaming worker evidence](tests/contracts/SW-0016/README.md) and [Admin CLI evidence](tests/contracts/SW-0036/README.md).
 
 SW-0016 is exposed by the loopback-only Host memory API: the Host applies the embedded idempotent memory schema at startup and serves owner/Agent-scoped recall (lexical), remember, exclude, delete and supersede endpoints. The API rejects unknown Agents and maps duplicate/conflict writes to 409. [Host memory evidence](tests/contracts/SW-0032/README.md).
 
