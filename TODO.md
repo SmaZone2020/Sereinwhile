@@ -215,7 +215,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Bounded task checkpoints, explicit tool grants, invalid output/revocation tests, and inline approval cards that show the exact proposed scope and let the user approve, reject or revoke before external execution.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Tasks](src/Sereinwhile.Tasks/Sereinwhile.Tasks.csproj): sequential bounded checkpoints with deadline/step/output validation, explicit owner/Agent/tool/prefix/class tool grants with expiry/version/revocation, external-call approval cards carrying the exact `ToolScope`, one-way approve/reject/revoke with expiry, scope matching and task-state denial. [The SW-0019 fixture](tests/contracts/SW-0019/README.md) passed four groups (checkpoints/lifecycle, grants, external approvals, revocation/validation). Release build and format passed; no MCP transport, real tool execution, reviewed-skill loader, persistence or approval UI is claimed.
-- Commit: pending
+- Commit: `e4fae7e`; the same commit also carries the Tasks quality gate.
 
 ## SW-0020 — World Model and Living Projects
 - Milestone: v0.5
