@@ -36,7 +36,11 @@ SW-0020 adds an in-memory temporal world model: owner/Agent/project-scoped claim
 
 SW-0021 adds an in-memory profile and plugin lifecycle: style-only persona replacement that cannot widen permissions, versioned/scoped profile facts, reviewed plugin manifests with allowlisted protocol/content hash/owner-approved capabilities, and install/enable/disable/revoke with enabled-capability authorization. No plugin code is loaded. [SW-0021 evidence](tests/contracts/SW-0021/README.md).
 
+SW-0022 adds an in-memory mind, journal and prompt studio: optimistic versioned state with rollback, scope-bound journal entries with visibility and log redaction, SHA-256 prompt drafts, explicit review/activation, supersession, line-level diff and versioned rollback. No model call or durable studio is included. [SW-0022 evidence](tests/contracts/SW-0022/README.md).
+
 SW-0021 adds an in-memory profile/plugin lifecycle: style-only persona replacement that cannot widen owner permissions, versioned profile facts, reviewed plugin manifests with an allowed protocol, content hash and owner-approved capabilities, and a one-way enable/disable/revoke lifecycle with capability isolation. Plugin code is never loaded. [SW-0021 evidence](tests/contracts/SW-0021/README.md).
+
+SW-0022 adds an in-memory mind, journal and prompt studio: optimistic versioned state with rollback, owner/Agent-scoped journal visibility with log redaction, prompt draft/review/activation with immutable versions, line diff and new-version rollback. No model is called. [SW-0022 evidence](tests/contracts/SW-0022/README.md).
 
 SW-0020 adds an in-memory temporal world model: owner/Agent/project-scoped claims with half-open validity intervals, source/observed/hash provenance, overlapping-value conflict detection, supersession, recursive derived-claim deletion and file-event ingestion. It reads no file content; durable storage, ranking, Living Project UI and Host integration are later slices. [SW-0020 evidence](tests/contracts/SW-0020/README.md).
 

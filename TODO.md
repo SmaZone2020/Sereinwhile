@@ -235,17 +235,17 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Replace persona without permissions; reviewed plugin protocol and isolation gate.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Profile](src/Sereinwhile.Profile/Sereinwhile.Profile.csproj): owner-approved style-only persona replacement with a permission-subset gate; versioned/scoped profile facts; reviewed plugin manifests with an allowed protocol, 64-hex content hash, owner-approved capabilities; install/enable/disable/revoke lifecycle with one-way revocation; capability authorization only for enabled plugins and declared capabilities. [The SW-0021 fixture](tests/contracts/SW-0021/README.md) passed four groups. Release build and format passed; no plugin loading/sandbox, signed manifest, persistence, UI or Host/API is claimed.
-- Commit: pending
+- Commit: `0810cf6`; the same commit also carries the profile/plugin quality gate.
 
 ## SW-0022 — Mind, Journal and Prompt Studio
 - Milestone: v0.7
 - Priority: P1
-- Status: Open
+- Status: Done (in-memory mind/journal/prompt core; durable studio pending)
 - Dependencies: SW-0016, SW-0017
-- [ ] Implementation
-- [ ] Acceptance: Real state, version diff, controlled editing and rollback.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Real state, version diff, controlled editing and rollback.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Mind](src/Sereinwhile.Mind/Sereinwhile.Mind.csproj): optimistic versioned mind state with history/rollback, scope-bound journal with visibility and log redaction, prompt drafts with SHA-256 hashes, explicit review/activation, supersession, line-level diff and versioned rollback. [The SW-0022 fixture](tests/contracts/SW-0022/README.md) passed five groups. Release build and format passed; no persistence, UI, model call, token counter or Host/API is claimed.
+- Commit: pending
 
 ## SW-0023 — Evolution, Skill Studio and Lab
 - Milestone: v0.8
