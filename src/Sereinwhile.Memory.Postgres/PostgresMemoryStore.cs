@@ -263,7 +263,7 @@ public sealed class PostgresMemoryStore : IMemoryStore, IAsyncDisposable
         Guid agentId,
         CancellationToken cancellationToken)
     {
-        if (!MemoryValidation.IsIdentifier(ownerUserId) || agentId == Guid.Empty)
+        if (!IsIdentifier(ownerUserId) || agentId == Guid.Empty)
         {
             return Array.Empty<MemoryFact>();
         }
