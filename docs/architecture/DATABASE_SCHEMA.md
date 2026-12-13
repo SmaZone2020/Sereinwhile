@@ -32,6 +32,7 @@ This document describes the schema the migrations actually create. If this docum
 | Budget ledger | `budget_partition`, `budget_reservation`, `budget_usage_receipt` | partition composite, reservation id, receipt = reservation id |
 | Chat | `conversation`, `chat_message`, `chat_message_source`, `chat_turn` | composite, except turn |
 | Scheduler | `scheduler_agent`, `scheduler_wake`, `scheduler_checkpoint` | composite; checkpoint and budget use owner/Agent keys |
+| Memory adapter | `memory_fact`, `memory_derived_from` | fact composite; derived composite with FK |
 
 Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`.
 
@@ -403,6 +404,59 @@ Purpose: opaque completed-work payload written in the completion transaction.
 - Primary key: `(owner_user_id, agent_id, task_id)`.
 - Foreign key to `scheduler_wake` with `ON DELETE CASCADE`.
 - The scheduler never interprets or validates the payload beyond size.
+
+### Memory adapter tables
+
+These tables are created by
+`src/Sereinwhile.Memory.Postgres/Sql/0001-memory.sql` and applied by the
+SW-0016 PostgreSQL runner. They are not created by EF Core and the Host does not
+apply the script yet.
+
+#### `sereinwhile.memory_fact`
+
+Purpose: one durable memory fact with validity, provenance and lifecycle.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | first scope key |
+| `agent_id` | uuid | no | second scope key |
+| `memory_id` | uuid | no | caller-supplied deterministic id |
+| `subject` | text | no | bounded by the adapter |
+| `predicate` | text | no | bounded by the adapter |
+| `value` | text | no | bounded by the adapter |
+| `valid_from` | timestamptz | no | |
+| `valid_until` | timestamptz | yes | must be after `valid_from` |
+| `source_id` | text | no | provenance |
+| `source_kind` | text | no | |
+| `source_reference` | text | no | short reference, not a private body |
+| `source_observed_at` | timestamptz | no | |
+| `source_confidence` | double precision | no | `0..1` |
+| `status` | text | no | `Active`, `Superseded`, `Deleted` |
+| `excluded_until` | timestamptz | yes | temporary exclusion |
+| `version` | bigint | no | optimistic version |
+| `created_at` | timestamptz | no | |
+| `updated_at` | timestamptz | no | |
+
+- Primary key: `(owner_user_id, agent_id, memory_id)`.
+- Recall index: `(owner_user_id, agent_id, status, valid_from, valid_until)`.
+- Conflict index: `(owner_user_id, agent_id, subject, predicate, status)`.
+- The adapter serializes conflict checks per owner/Agent/subject/predicate with
+  a transaction-scoped advisory lock.
+
+#### `sereinwhile.memory_derived_from`
+
+Purpose: provenance links from a derived fact to its source memory ids.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `memory_id` | uuid | no | derived fact |
+| `derived_from` | uuid | no | source memory id |
+
+- Primary key: `(owner_user_id, agent_id, memory_id, derived_from)`.
+- Foreign key to `memory_fact` with `ON DELETE CASCADE`.
+- Deletion uses a recursive CTE over this table to mark derived facts deleted.
 
 ## 3. Invariants
 
