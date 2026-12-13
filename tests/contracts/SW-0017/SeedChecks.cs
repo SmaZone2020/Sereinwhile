@@ -38,6 +38,7 @@ internal static class SeedChecks
         await HistoryRaceAsync(harness, cancellationToken).ConfigureAwait(false);
         await StoreGuardsAsync(harness, cancellationToken).ConfigureAwait(false);
         await CompletionInterleaverAsync(harness, cancellationToken).ConfigureAwait(false);
+        await FailTurnInterleaverAsync(harness, cancellationToken).ConfigureAwait(false);
         await IsolationAsync(harness, cancellationToken).ConfigureAwait(false);
         await PausedAgentAsync(harness, cancellationToken).ConfigureAwait(false);
         await MissingRouteAsync(harness, cancellationToken).ConfigureAwait(false);
@@ -813,6 +814,98 @@ internal static class SeedChecks
 
         Console.WriteLine(
             "PASS  completion loses the Pending race without storing assistant output");
+    }
+
+    private static async Task FailTurnInterleaverAsync(
+        Harness harness,
+        CancellationToken cancellationToken)
+    {
+        Guid conversationId = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, conversationId);
+        DateTimeOffset now = harness.Clock.UtcNow;
+        Guid messageId = Guid.NewGuid();
+        var turn = new ChatTurnRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            conversationId,
+            messageId,
+            "fail-interleaver-key",
+            messageId,
+            null,
+            ChatTurnStatus.Pending,
+            ChatErrorCode.None,
+            null,
+            false,
+            null,
+            null,
+            null,
+            now,
+            now);
+        var userMessage = new ChatMessageRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            conversationId,
+            messageId,
+            ChatMessageRole.User,
+            "fail interleaver",
+            [],
+            now,
+            0);
+        BeginTurnResult began = await harness.ChatStore.BeginTurnAsync(
+            turn,
+            userMessage,
+            cancellationToken);
+        Check.Equal(BeginTurnOutcome.Started, began.Outcome, "The fail-interleaver turn starts.");
+        ChatTurnRecord pending = began.Turn
+            ?? throw new CheckFailedException("The fail-interleaver turn was not returned.");
+
+        await using var blocker = new NpgsqlConnection(harness.ConnectionString);
+        await blocker.OpenAsync(cancellationToken);
+        await using var blockerTransaction = await blocker.BeginTransactionAsync(cancellationToken);
+        await using (var update = new NpgsqlCommand(
+            """
+            UPDATE sereinwhile.chat_turn
+            SET status = 'Failed', error = 'Interrupted', updated_at = now()
+            WHERE turn_id = @turn
+            """,
+            blocker,
+            blockerTransaction))
+        {
+            update.Parameters.AddWithValue("turn", pending.TurnId);
+            Check.Equal(
+                1,
+                await update.ExecuteNonQueryAsync(cancellationToken),
+                "The fail interleaver locks the pending turn.");
+        }
+
+        Task fail = harness.ChatStore.FailTurnAsync(
+            pending,
+            ChatTurnStatus.Cancelled,
+            ChatErrorCode.Cancelled,
+            null,
+            false,
+            cancellationToken);
+        await WaitForChatTurnUpdateWaiterAsync(harness.ConnectionString, cancellationToken);
+        await blockerTransaction.CommitAsync(cancellationToken);
+        await fail.ConfigureAwait(false);
+
+        await using var connection = new NpgsqlConnection(harness.ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using (var command = new NpgsqlCommand(
+            "SELECT status, error FROM sereinwhile.chat_turn WHERE turn_id = @turn",
+            connection))
+        {
+            command.Parameters.AddWithValue("turn", pending.TurnId);
+            await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
+            Check.True(await reader.ReadAsync(cancellationToken), "The fail-interleaver turn exists.");
+            Check.Equal("Failed", reader.GetString(0), "The terminal interleaver status is preserved.");
+            Check.Equal(
+                "Interrupted",
+                reader.GetString(1),
+                "The losing fail does not overwrite the terminal error.");
+        }
+
+        Console.WriteLine("PASS  fail loses the Pending race without overwriting a terminal turn");
     }
 
     private static async Task WaitForChatTurnUpdateWaiterAsync(

@@ -482,24 +482,29 @@ public sealed class ChatStore : IChatStore
         CancellationToken cancellationToken = default) =>
         RunTransactionAsync<object?>(async context =>
         {
-            ChatTurnRow? row = await context.ChatTurns
-                .SingleOrDefaultAsync(
-                    candidate => candidate.TurnId == turn.TurnId
-                        && candidate.OwnerUserId == turn.OwnerUserId
-                        && candidate.AgentId == turn.AgentId
-                        && candidate.ConversationId == turn.ConversationId,
+            string statusValue = status.ToString();
+            string errorValue = error.ToString();
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            // Match completion's guard: a concurrent terminal write wins and
+            // this fail becomes a no-op instead of overwriting it.
+            await context.ChatTurns
+                .Where(candidate => candidate.TurnId == turn.TurnId
+                    && candidate.OwnerUserId == turn.OwnerUserId
+                    && candidate.AgentId == turn.AgentId
+                    && candidate.ConversationId == turn.ConversationId
+                    && candidate.Status == ChatTurnStatus.Pending.ToString())
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(candidate => candidate.Status, statusValue)
+                        .SetProperty(candidate => candidate.Error, errorValue)
+                        .SetProperty(
+                            candidate => candidate.ReservationId,
+                            candidate => candidate.ReservationId ?? reservationId)
+                        .SetProperty(
+                            candidate => candidate.ReservationRetained,
+                            candidate => candidate.ReservationRetained || reservationRetained)
+                        .SetProperty(candidate => candidate.UpdatedAt, now),
                     cancellationToken);
-            if (row is null || row.Status != ChatTurnStatus.Pending.ToString())
-            {
-                return null;
-            }
-
-            row.Status = status.ToString();
-            row.Error = error.ToString();
-            row.ReservationId ??= reservationId;
-            row.ReservationRetained = row.ReservationRetained || reservationRetained;
-            row.UpdatedAt = DateTimeOffset.UtcNow;
-            await context.SaveChangesAsync(cancellationToken);
             return null;
         }, cancellationToken);
 
