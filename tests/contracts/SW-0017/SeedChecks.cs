@@ -49,6 +49,7 @@ internal static class SeedChecks
         await ReservationLinkFailureAsync(harness, cancellationToken).ConfigureAwait(false);
         await SecretScanAsync(harness, cancellationToken).ConfigureAwait(false);
         await ContextInjectionAsync(connectionString, cancellationToken).ConfigureAwait(false);
+        await ContextBoundsAsync(connectionString, cancellationToken).ConfigureAwait(false);
         await SeedRestartAsync(harness, cancellationToken).ConfigureAwait(false);
 
         Console.WriteLine("PASS  SW-0017 seed checks completed");
@@ -1364,6 +1365,41 @@ internal static class SeedChecks
             body.Contains("Asia/Shanghai", StringComparison.Ordinal),
             "The model request contains the retrieved memory fact.");
         Console.WriteLine("PASS  context source injects bounded memory into the model request");
+    }
+
+    private static async Task ContextBoundsAsync(
+        string connectionString,
+        CancellationToken cancellationToken)
+    {
+        string[] facts = Enumerable.Range(0, 10)
+            .Select(index => $"fact-{index} " + new string((char)('a' + index), 1_500))
+            .ToArray();
+        var context = new StaticContextSource(facts);
+        var harness = Harness.Create(
+            connectionString,
+            ids: new TestIdGenerator("bounds"),
+            context: context);
+        Guid agentId = Guid.Parse("9a000000-0000-4000-8000-000000000003");
+        Guid conversationId = Guid.Parse("9a000000-0000-4000-8000-000000000004");
+        await harness.CreateAvailableAsync(agentId, "Context bounds agent");
+        await harness.CreateConversationAsync(agentId, conversationId);
+        ChatRun run = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "Bounded context",
+                    "context-bounds-1")),
+            cancellationToken);
+        Check.True(run.Completed is not null, "The bounded context turn completes.");
+        using JsonDocument body = JsonDocument.Parse(harness.Handler.Bodies[0]);
+        JsonElement messages = body.RootElement.GetProperty("messages");
+        string system = messages[0].GetProperty("content").GetString() ?? "";
+        Check.True(system.Length <= 6_200, "The injected context block respects the total character cap.");
+        Check.True(
+            system.Split('\n').Length <= 9,
+            "The injected context block respects the item cap.");
+        Console.WriteLine("PASS  context source bounds items and characters");
     }
 
     private static async Task SeedRestartAsync(
