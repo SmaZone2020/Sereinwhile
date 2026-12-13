@@ -1,6 +1,6 @@
 # Database Schema
 
-Status: current on `feature/SW-0034-integration`, HEAD `5c6af03`.
+Status: current on `feature/SW-0034-integration`, HEAD `eda26e0`.
 
 Owner: `Sereinwhile.Persistence`, through `AgentControlDbContext`. Source of truth:
 
@@ -17,7 +17,7 @@ This document describes the schema the migrations actually create. If this docum
 - All application tables live in schema `sereinwhile`. EF Core migrations create the schema (`InitialAgentControlPlane` calls `EnsureSchema`).
 - EF migration history is pinned to `public."__EFMigrationsHistory"` by `MigrationsHistoryTable("__EFMigrationsHistory", "public")` in `AgentControlStore` and `AgentControlDbContextFactory`. It is the only object the context expects outside `sereinwhile`.
 - `AgentControlDbContext` is the only relational writer (ADR-0006). No other adapter writes these tables.
-- Twelve tables exist. No outbox table, outbox consumer, projection or event table is part of this model yet. `src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql` is the SW-0008 test spike and is not applied by EF Core; do not treat it as part of this schema.
+- Twelve EF-managed tables exist. SW-0012 adds three scheduler tables managed by [the scheduler SQL](../../src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql), not by `AgentControlDbContext`; the Host does not apply that script yet. No outbox table, outbox consumer, projection or event table is part of this model. `src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql` is the SW-0008 test spike and is not applied by EF Core; do not treat it as part of this schema.
 - The ownership/tenant key is `owner_user_id` (text) on every table except `budget_usage_receipt`, which is scoped only through its `reservation_id`. There is no separate `tenant` table. Agent scope is the pair `(owner_user_id, agent_id)`; conversation scope is `(owner_user_id, agent_id, conversation_id)`.
 - Enum-like values are stored as text and constrained by `CHECK` constraints. Timestamps are `timestamp with time zone` (`timestamptz`) and are written as UTC.
 - Column type shorthand below: `text`, `uuid`, `bigint`, `integer`, `boolean`, `timestamptz`, `varchar(n)`.
@@ -31,6 +31,7 @@ This document describes the schema the migrations actually create. If this docum
 | Control plane | `agent_instance`, `agent_grant`, `agent_budget_allocation`, `agent_command_receipt`, `agent_audit_event` | composite keys, except audit |
 | Budget ledger | `budget_partition`, `budget_reservation`, `budget_usage_receipt` | partition composite, reservation id, receipt = reservation id |
 | Chat | `conversation`, `chat_message`, `chat_message_source`, `chat_turn` | composite, except turn |
+| Scheduler | `scheduler_agent`, `scheduler_wake`, `scheduler_checkpoint` | composite; checkpoint and budget use owner/Agent keys |
 
 Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`.
 
@@ -333,6 +334,75 @@ Purpose: one send attempt, its idempotency key, terminal status, durable budget 
   - `(owner_user_id, agent_id, conversation_id)` for the FK and Agent-scoped lookups.
   - `(owner_user_id, conversation_id, created_at)` for history and stale sweeps.
   - Partial unique `chat_turn_one_pending_uidx` on `(owner_user_id, conversation_id)` with `WHERE status = 'Pending'`: at most one Pending turn per owner and conversation. This is the durable serialization guard.
+
+### 2.4 Scheduler (SW-0012, SQL-managed)
+
+These three tables are created by `src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql`.
+They are not in the EF model or its migration history yet.
+
+#### `sereinwhile.scheduler_agent`
+
+Purpose: scheduler-local pause flag and hard budget for one owner/Agent.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | ownership key |
+| `agent_id` | uuid | no | |
+| `available` | boolean | no | false blocks new leases |
+| `budget_limit` | bigint | no | must be non-negative |
+| `reserved_units` | bigint | no | held by active leases |
+| `used_units` | bigint | no | settled scheduled work |
+| `version` | bigint | no | optimistic guard |
+| `updated_at` | timestamptz | no | |
+
+- Primary key: `(owner_user_id, agent_id)`.
+- Check: `reserved_units + used_units <= budget_limit`.
+- This row is scheduler-local. A later adapter must synchronize pause and budget from SW-0013/SW-0031.
+
+#### `sereinwhile.scheduler_wake`
+
+Purpose: one due wake with an idempotent key, lease and reserved budget.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `task_id` | uuid | no | stable task/wake id |
+| `task_key` | text | no | unique per owner/Agent |
+| `due_at` | timestamptz | no | |
+| `reason` | text | no | short reference |
+| `state` | text | no | `Pending`, `Leased`, `Completed`, `Failed` |
+| `lease_owner` | text | yes | required only while `Leased` |
+| `lease_until` | timestamptz | yes | required only while `Leased` |
+| `attempt` | integer | no | increments on each lease |
+| `cost_units` | bigint | no | non-negative |
+| `reserved_units` | bigint | no | at most `cost_units` |
+| `version` | bigint | no | optimistic guard |
+| `created_at` | timestamptz | no | |
+| `updated_at` | timestamptz | no | |
+
+- Primary key: `(owner_user_id, agent_id, task_id)`.
+- Unique: `(owner_user_id, agent_id, task_key)`.
+- Foreign key: `(owner_user_id, agent_id)` -> `scheduler_agent`.
+- Checks: state enum; lease owner/until exactly present while `Leased`; `attempt >= 0`; `0 <= reserved_units <= cost_units`.
+- Partial due index: `(owner_user_id, agent_id, due_at, task_id)` for `Pending`/`Leased`.
+
+#### `sereinwhile.scheduler_checkpoint`
+
+Purpose: opaque completed-work payload written in the completion transaction.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `task_id` | uuid | no | |
+| `payload` | text | no | caller-owned; must not contain credentials |
+| `version` | bigint | no | completion version |
+| `updated_at` | timestamptz | no | |
+
+- Primary key: `(owner_user_id, agent_id, task_id)`.
+- Foreign key to `scheduler_wake` with `ON DELETE CASCADE`.
+- The scheduler never interprets or validates the payload beyond size.
 
 ## 3. Invariants
 

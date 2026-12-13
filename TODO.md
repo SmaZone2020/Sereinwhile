@@ -139,12 +139,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0012 — Durable scheduler and checkpoint
 - Milestone: Post-MVP
 - Priority: P0
-- Status: In Progress (durable lease/checkpoint engine)
+- Status: Done (durable PostgreSQL lease/checkpoint engine; control-plane sync pending)
 - Dependencies: SW-0008, SW-0011
-- [ ] Implementation
-- [ ] Acceptance: Lease, duplicate wake, restart, pause, budget concurrency tests.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Lease, duplicate wake, restart, pause, budget concurrency tests.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0, PostgreSQL 18.6, Npgsql 10.0.4. Added [Sereinwhile.Scheduler](src/Sereinwhile.Scheduler/Sereinwhile.Scheduler.csproj) and [Sql/0001-scheduler.sql](src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql): scheduler-local agent budget/pause, idempotent wake keys, `FOR UPDATE SKIP LOCKED` leases with owner/until/version/attempt, expired-lease takeover, completion/release budget settlement and opaque checkpoints. [The SW-0012 fixture](tests/contracts/SW-0012/README.md) and runner passed a seed phase and a real PostgreSQL restart phase: duplicate wake replay and changed-payload conflict, one lease/duplicate-worker `NoWork`, pause/resume, hard-budget denial, concurrent second-task lease, completion checkpoint, completed-task/checkpoint persistence, expired-lease takeover and reservation reuse, and final completion. The full `node scripts/quality.mjs` gate passed, including the new Scheduler build and format checks. Known limits: the scheduler-local agent status/budget is not synchronized from SW-0013/SW-0031; no max-attempt terminal policy, outbox, multi-node wake, model/tool execution, HTTP or UI is claimed; checkpoint payloads are opaque and must not contain credentials.
+- Commit: `eda26e0`
 
 ## SW-0013 — Agent instance and control plane
 - Milestone: MVP
