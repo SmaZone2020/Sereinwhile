@@ -119,7 +119,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0010 — Cognitive kernel vertical slice
 - Milestone: Post-MVP
 - Priority: P0
-- Status: Open
+- Status: In Progress (four worker boundaries and deterministic core)
 - Dependencies: SW-0007, SW-0009
 - [ ] Implementation
 - [ ] Acceptance: Synthetic event -> proposal -> commit/rest; no fake activity, four worker boundaries.
