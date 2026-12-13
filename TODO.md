@@ -367,6 +367,16 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - Evidence: 2026-12-13. Added `src/Sereinwhile.Admin` and the `AgentControlService.ListAgentsAsync` read boundary. `dotnet build src/Sereinwhile.Admin/Sereinwhile.Admin.csproj -c Release` passed with 0 warnings/0 errors. `node tests/contracts/SW-0036/runner.mjs` passed with a disposable PostgreSQL 18 cluster: empty roster, empty recovery report, unmigrated database fails closed with `StoreUnavailable` before migration, create (Paused v1), list, show, resume (v2), configure (v3), pause (v4), idempotent pause replay, resume (v5), revoke (v6), export without credential value, audit, stale-version rejection, and a populated recovery fixture (active reservation, pending turn bound to it, settled orphan, completed control with a stored assistant message, a completed turn whose assistant message is missing that must still be reported, and a second owner whose reservation and turn must not leak). The recovery report is read-only and reports the three diagnostic groups; it is not an automatic settlement or repair path. No provider/network call; no credential value printed. Not Run: HTTP admin API, browser UI, live provider.
 - Commit: `b36f2ee`; recovery report `613d385`, populated fixture `95e3c76`/`0d3928d`, scoped isolation `2c3afd9`
 
+## SW-0037 — Durable completion draft and startup recovery
+- Milestone: MVP
+- Priority: P0
+- Status: Review (implemented on `feature/SW-0037-p0-atomicity`; not merged)
+- Dependencies: SW-0035
+- [x] Implementation
+- [x] Acceptance: A settled assistant completion is durably staged before the chat turn write; a finalize failure leaves the turn Pending with the draft intact; Host startup recovers Pending drafts exactly once, removes drafts for matching Completed turns, and never overwrites terminal or mismatched turns; the Admin report lists owner-scoped pending drafts; the residual settlement-to-draft window is documented.
+- Evidence: 2026-12-13. Added `chat_completion_draft` (migration `AddCompletionDrafts`), draft save/delete/recovery store methods, ChatService staging and failure handling, Host startup recovery before the stale sweep, and the Admin draft group. `node tests/contracts/SW-0017/runner.mjs` passed with injected finalize failure, exactly-once recovery, completed-turn draft removal, terminal conflict, Settled ledger, and secret-scan assertions. `node tests/contracts/SW-0036/runner.mjs` passed with the draft group and owner isolation. `node tests/contracts/SW-0032/runner.mjs` passed with a Host-container startup draft-recovery phase plus the existing smoke. `node scripts/quality.mjs` passed on the branch after dependency setup. Not Run: a real process kill between settlement commit and draft write; the residual window is documented.
+- Commit: `227db5a`
+
 ## Backlog
 - Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host. SW-0017 is loopback-only and rejects non-loopback binding; broader exposure also needs TLS, origin/CSRF protection, per-route authorization, rate limiting and a multi-user data review.
 - Emit control-plane state changes to the durable outbox/event path once a consumer is authorized; SW-0013 commits state, receipts and audit only.

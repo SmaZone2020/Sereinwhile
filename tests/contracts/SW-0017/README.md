@@ -105,6 +105,26 @@ The additive `20261212131119_AddChatConversations` migration creates:
 owns its own PostgreSQL ledger transactions in SW-0031. The chat tables never
 store a credential, endpoint or price snapshot.
 
+## Completion draft recovery (SW-0037 branch)
+
+This branch adds an experimental, unmerged close for the settlement/chat
+completion window. `chat_completion_draft` stores the settled assistant text,
+sources JSON, message id, usage and actual units. `ChatService` writes the draft
+with `CancellationToken.None` after `ModelExecutionCompleted` and before
+`CompleteTurnAsync`. A finalize failure leaves the turn `Pending` and the draft
+in place; the client receives a typed store failure. On startup the Host calls
+`RecoverCompletionDraftsAsync` before the stale-turn sweep:
+
+- Pending turn: complete it from the draft, then remove the draft.
+- Matching Completed turn: remove only the draft.
+- Failed/Cancelled or mismatched turn: leave the draft, mark `recovered_at`, and
+  report a conflict; never overwrite terminal state.
+
+The Admin `recovery` report lists owner-scoped pending drafts. The residual
+window is the settlement commit before the draft write; a crash there still
+leaves a settled orphan with no draft, which the existing settled-orphan report
+detects but does not repair. Do not treat this branch as fully atomic.
+
 ## Key types
 
 - `Sereinwhile.Chat.ChatService` — owner-scoped roster, conversation, budget and
