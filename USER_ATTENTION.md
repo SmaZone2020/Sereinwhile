@@ -36,7 +36,7 @@ as released or production-ready.
 The five-hour shift extension was used to implement P0 Option A on the separate
 local branch `feature/SW-0037-p0-atomicity` (worktree
 `C:\Users\SmaZo\.codex\worktrees\sw-0037-p0-atomicity\Sereinwhile`, HEAD
-`b730723`). It adds a durable completion draft, startup recovery before the
+`cd6e967`). It adds a durable completion draft, startup recovery before the
 stale-turn sweep, and an Admin draft report. A review then hardened the stale
 sweep, transient retry, owner/Pending scoping, previous-schema Admin behavior
 and reservation/source validation. The branch passed quality, SW-0017 (runner
