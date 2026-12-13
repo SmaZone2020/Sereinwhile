@@ -113,12 +113,16 @@ as released or production-ready.
 
 These are the highest-priority correctness issues, not UI polish:
 
-1. **P0 reduced on this branch, residual window open.** This branch adds a
+1. **P0 reduced on this branch, residual windows open.** This branch adds a
    durable completion draft and startup recovery, so a finalize failure after
-   settlement can be completed on the next start. A crash between the settlement
-   commit and the draft write still leaves a settled orphan with no draft; the
-   Admin settled-orphan report detects it but does not repair it. Review this
-   branch before merging; the integration branch remains on decision B.
+   settlement can be completed on the next start. The stale sweep preserves
+   drafted turns, draft save is Pending/owner-scoped, recovery validates the
+   recorded reservation and sources, and terminal conflicts are never
+   overwritten. Residual windows remain: a crash between the settlement commit
+   and the draft write leaves a settled orphan with no draft; a draft-save
+   failure is silent; and recovery only runs at startup, so a long-running Host
+   cannot self-heal until restarted. Review this branch before merging; the
+   integration branch remains on decision B.
 2. **Resolved in `64d42d7`: stale-turn retention is now ledger-backed.** Host
    startup reads the durable reservation state instead of inferring retention
    from a non-null id.

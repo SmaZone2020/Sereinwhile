@@ -1,6 +1,8 @@
 # HTTP and Streaming Contract
 
-Status: current on `feature/SW-0034-integration`, HEAD `5c6af03`.
+Status: current on `feature/SW-0037-p0-atomicity`, HEAD `923139f`. The HTTP/SSE
+contract is unchanged from the integration branch; the completion-draft work is
+internal and adds no wire field.
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`) and
 `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is the
