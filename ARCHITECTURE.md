@@ -16,9 +16,9 @@ SW-0011 adds a deterministic motivation library: seven bounded drives, virtual-c
 
 SW-0012 adds a PostgreSQL scheduler/checkpoint store: idempotent wake keys, `FOR UPDATE SKIP LOCKED` leases with owner/until/version/attempt, expired-lease takeover, a scheduler-local pause and hard budget, and a checkpoint written in the completion transaction. Its status/budget rows are not yet synchronized from SW-0013 or SW-0031, and it executes no model or tool. [SW-0012 evidence](tests/contracts/SW-0012/README.md).
 
-SW-0038 adds a transactional outbox consumer over the SW-0008 schema: `SKIP LOCKED` claims, per-consumer receipts, idempotent projection effects and receipt/effect/ack atomicity, with handler rollback/retry. The schema is not yet an EF migration and no producer/outbox writer is wired. [SW-0038 evidence](tests/contracts/SW-0038/README.md).
-
 SW-0038 adds a durable outbox consumer over the SW-0008 schema: `SKIP LOCKED` claims, per-consumer receipts, idempotent projection effects and receipt/effect/ack transactions. A handler failure rolls back the batch for retry; external handlers must carry their own idempotency. The schema is not an EF migration and no producer is wired. [SW-0038 evidence](tests/contracts/SW-0038/README.md).
+
+SW-0016 adds a deterministic in-memory memory library: provenance (source id/kind/reference, observation time, confidence), validity intervals, conflict detection, supersession, temporary exclusion and recursive deletion of facts linked through `DerivedFrom`. State is per `(owner_user_id, agent_id)`, not durable, and not yet wired to the Host, context engine or a Dreaming worker. [SW-0016 evidence](tests/contracts/SW-0016/README.md).
 
 The current executable contract is documented separately from the long-term design archive: [HTTP/SSE contract](docs/architecture/API_CONTRACT.md), [database schema](docs/architecture/DATABASE_SCHEMA.md), and [Web client/UI baseline](docs/architecture/WEB_CLIENT.md). The first two describe the integration branch; the database document marks the unmerged SW-0037 completion-draft extension explicitly.
 

@@ -179,12 +179,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0016 — Memory and Dreaming
 - Milestone: v0.3
 - Priority: P0
-- Status: Open
+- Status: Done (deterministic memory core; Dreaming worker and durable adapter pending)
 - Dependencies: SW-0013
-- [ ] Implementation
-- [ ] Acceptance: Source/time/conflict, temporary exclusion, deletion propagation.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Source/time/conflict, temporary exclusion, deletion propagation.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Memory](src/Sereinwhile.Memory/Sereinwhile.Memory.csproj): bounded source provenance (source id/kind/reference, observed time, confidence), half-open validity intervals, overlapping-value conflict detection, supersession, temporary exclusion with expiry, owner/Agent isolation, recursive deletion through `DerivedFrom`, and deterministic ordering. [The SW-0016 fixture](tests/contracts/SW-0016/README.md) passed five check groups (source/validity/isolation, conflict/history/supersede, exclusion/expiry/delete, deletion propagation, bounded validation). Release builds and `dotnet format --verify-no-changes` passed for the library and fixture; `node scripts/quality.mjs` includes the Memory build/format gate. Known limits: in-memory, single-process, no PostgreSQL schema, retrieval ranker, Dreaming worker, Host/API/UI or model call; conflict returns a typed result instead of automatic merge/approval. No network or tool execution.
+- Commit: pending
 
 ## SW-0017 — Chat and context
 - Milestone: MVP
