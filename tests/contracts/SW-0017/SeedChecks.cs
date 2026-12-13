@@ -37,6 +37,7 @@ internal static class SeedChecks
         await SameKeyRaceAsync(harness, cancellationToken).ConfigureAwait(false);
         await HistoryRaceAsync(harness, cancellationToken).ConfigureAwait(false);
         await StoreGuardsAsync(harness, cancellationToken).ConfigureAwait(false);
+        await CompletionInterleaverAsync(harness, cancellationToken).ConfigureAwait(false);
         await IsolationAsync(harness, cancellationToken).ConfigureAwait(false);
         await PausedAgentAsync(harness, cancellationToken).ConfigureAwait(false);
         await MissingRouteAsync(harness, cancellationToken).ConfigureAwait(false);
@@ -693,6 +694,155 @@ internal static class SeedChecks
         object? value = await command.ExecuteScalarAsync(cancellationToken);
         return value as string
             ?? throw new CheckFailedException("The budget reservation was not found.");
+    }
+
+    private static async Task CompletionInterleaverAsync(
+        Harness harness,
+        CancellationToken cancellationToken)
+    {
+        Guid conversationId = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, conversationId);
+        DateTimeOffset now = harness.Clock.UtcNow;
+        Guid messageId = Guid.NewGuid();
+        var turn = new ChatTurnRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            conversationId,
+            messageId,
+            "completion-interleaver-key",
+            messageId,
+            null,
+            ChatTurnStatus.Pending,
+            ChatErrorCode.None,
+            null,
+            false,
+            null,
+            null,
+            null,
+            now,
+            now);
+        var userMessage = new ChatMessageRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            conversationId,
+            messageId,
+            ChatMessageRole.User,
+            "completion interleaver",
+            [],
+            now,
+            0);
+        BeginTurnResult began = await harness.ChatStore.BeginTurnAsync(
+            turn,
+            userMessage,
+            cancellationToken);
+        Check.Equal(BeginTurnOutcome.Started, began.Outcome, "The interleaver turn starts.");
+        ChatTurnRecord pending = began.Turn
+            ?? throw new CheckFailedException("The interleaver turn was not returned.");
+
+        await using var blocker = new NpgsqlConnection(harness.ConnectionString);
+        await blocker.OpenAsync(cancellationToken);
+        await using var blockerTransaction = await blocker.BeginTransactionAsync(cancellationToken);
+        await using (var update = new NpgsqlCommand(
+            """
+            UPDATE sereinwhile.chat_turn
+            SET status = 'Failed', error = 'Interrupted', updated_at = now()
+            WHERE turn_id = @turn
+            """,
+            blocker,
+            blockerTransaction))
+        {
+            update.Parameters.AddWithValue("turn", pending.TurnId);
+            Check.Equal(
+                1,
+                await update.ExecuteNonQueryAsync(cancellationToken),
+                "The interleaver locks the pending turn.");
+        }
+
+        Guid assistantMessageId = Guid.NewGuid();
+        var assistantMessage = new ChatMessageRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            conversationId,
+            assistantMessageId,
+            ChatMessageRole.Assistant,
+            "must not be stored",
+            [],
+            now,
+            0);
+        Task<ChatMessageRecord> completion = harness.ChatStore.CompleteTurnAsync(
+            pending,
+            assistantMessage,
+            new ChatUsage(1, 1),
+            1,
+            cancellationToken);
+        await WaitForChatTurnUpdateWaiterAsync(harness.ConnectionString, cancellationToken);
+        await blockerTransaction.CommitAsync(cancellationToken);
+
+        bool failed = false;
+        try
+        {
+            await completion.ConfigureAwait(false);
+        }
+        catch (ChatStoreException)
+        {
+            failed = true;
+        }
+
+        Check.True(failed, "Completion loses the race with the terminal interleaver.");
+
+        await using var connection = new NpgsqlConnection(harness.ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using (var command = new NpgsqlCommand(
+            "SELECT count(*) FROM sereinwhile.chat_message WHERE message_id = @message",
+            connection))
+        {
+            command.Parameters.AddWithValue("message", assistantMessageId);
+            long messages = (long)(await command.ExecuteScalarAsync(cancellationToken) ?? 0L);
+            Check.Equal(0L, messages, "The losing completion stores no assistant message.");
+        }
+
+        await using (var command = new NpgsqlCommand(
+            "SELECT status FROM sereinwhile.chat_turn WHERE turn_id = @turn",
+            connection))
+        {
+            command.Parameters.AddWithValue("turn", pending.TurnId);
+            string status = (string)(await command.ExecuteScalarAsync(cancellationToken)
+                ?? throw new CheckFailedException("The interleaver turn was not found."));
+            Check.Equal("Failed", status, "The terminal interleaver status is preserved.");
+        }
+
+        Console.WriteLine(
+            "PASS  completion loses the Pending race without storing assistant output");
+    }
+
+    private static async Task WaitForChatTurnUpdateWaiterAsync(
+        string connectionString,
+        CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken);
+            await using var command = new NpgsqlCommand(
+                """
+                SELECT count(*)
+                FROM pg_stat_activity
+                WHERE datname = current_database()
+                  AND wait_event_type = 'Lock'
+                  AND query LIKE '%UPDATE sereinwhile.chat_turn%'
+                """,
+                connection);
+            long waiting = (long)(await command.ExecuteScalarAsync(cancellationToken) ?? 0L);
+            if (waiting > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(50, cancellationToken);
+        }
+
+        throw new CheckFailedException(
+            "The completion did not block on the chat turn row lock.");
     }
 
     private static async Task<bool> ThrowsStoreFailureAsync(Func<Task> action)
