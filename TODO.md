@@ -264,7 +264,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - Dependencies: SW-0018, SW-0023
 - [ ] Implementation
 - [ ] Acceptance: Native matrix, recovery, long-run tests, privacy and license review.
-- Evidence: 2026-12-13. The existing SW-0032 Docker/Compose composition and the repository quality matrix pass for the local Host/web/synthetic provider path; SW-0005 and SW-0006 remain local probes. Not Run: real Windows/Android native matrix, multi-hour soak, crash/restart under load, privacy review and license review. This is an operational/platform task, not a new backend slice; no completion is claimed.
+- Evidence: 2026-12-13. `node tests/contracts/SW-0032/runner.mjs` passed twice on Docker Engine 29.7.2 / Compose v5.5.0: fail-closed bind policy, isolated Compose networking/volumes, clean startup health, real Web page, roster boundary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, browser request-field rejection, demo status repair and isolated cleanup. Not Run: real Windows/Android native matrix, multi-hour soak, crash/restart under load, privacy review and license review. This is an operational/platform task, not a new backend slice; no completion is claimed.
 - Commit: None for SW-0024; Docker evidence remains in the SW-0032 slice.
 
 ## SW-0025 — Release readiness
@@ -280,11 +280,11 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0026 — Commons and optional cloud
 - Milestone: v2.0
 - Priority: P2
-- Status: Open
+- Status: Blocked (separate product/privacy approval; not part of the local backend MVP)
 - Dependencies: SW-0025
 - [ ] Implementation
 - [ ] Acceptance: Explicit sharing, public-only assets and privacy review; separate product approval.
-- Evidence: Not Run
+- Evidence: No Commons/cloud surface is implemented. This is a later optional product requiring explicit sharing/privacy design, public-asset policy and separate user approval; it is not an implicit part of the local single-owner backend and no data-sharing behavior is claimed.
 - Commit: None
 
 ## SW-0027 — Specify client-to-client application control
