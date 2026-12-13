@@ -162,7 +162,18 @@ const steps = [
       "--nologo",
     ],
   },
-  ...["Policy", "Cognition", "Motivation", "Scheduler", "Outbox", "Memory", "Exploration", "Communication", "Workspace", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
+  {
+    label: "tasks release build",
+    command: "dotnet",
+    args: [
+      "build",
+      join(root, "src", "Sereinwhile.Tasks", "Sereinwhile.Tasks.csproj"),
+      "-c",
+      "Release",
+      "--nologo",
+    ],
+  },
+  ...["Policy", "Cognition", "Motivation", "Scheduler", "Outbox", "Memory", "Exploration", "Communication", "Workspace", "Tasks", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
     (project) => ({
       label: `${project} format verification`,
       command: "dotnet",

@@ -26,7 +26,11 @@ SW-0015 adds an in-memory proactive Inbox: the documented value formula, proacti
 
 SW-0018 adds a deterministic workspace authorization core: owner/Agent/workspace-scoped grants, local ACL prefixes and operations, expiry, idempotent revocation, lock/offline state and lexical directory containment with typed denials. It performs no file I/O and does not resolve symlinks; a later Device Runtime adapter must re-check the resolved path. [SW-0018 evidence](tests/contracts/SW-0018/README.md).
 
+SW-0019 adds an in-memory bounded-task runtime: sequential checkpoints with deadline/step/output bounds, explicit tool grants, and external approval cards that show the exact tool/resource/class scope and support one-way approve/reject/revoke. It records decisions only; no MCP transport, tool execution, persisted task store or approval UI is included. [SW-0019 evidence](tests/contracts/SW-0019/README.md).
+
 SW-0018 adds deterministic workspace authorization: owner/Agent/workspace scope, a local ACL of relative prefixes and operations, expiring and revocable grants, typed lock/offline denial and lexical path containment. It performs no file I/O; a Device Runtime adapter must resolve symlinks/reparse points and re-check the resolved path. [SW-0018 evidence](tests/contracts/SW-0018/README.md).
+
+SW-0019 adds an in-memory bounded-task and tool-approval core: sequential checkpoints with step/output/deadline/cap enforcement, explicit tool grants, exact-scope external approval cards with approve/reject/revoke and owner/Agent matching. It executes no tool; MCP transport, skill loading, approval UI and persistence are later slices. [SW-0019 evidence](tests/contracts/SW-0019/README.md).
 
 The current executable contract is documented separately from the long-term design archive: [HTTP/SSE contract](docs/architecture/API_CONTRACT.md), [database schema](docs/architecture/DATABASE_SCHEMA.md), and [Web client/UI baseline](docs/architecture/WEB_CLIENT.md). The first two describe the integration branch; the database document marks the unmerged SW-0037 completion-draft extension explicitly.
 
