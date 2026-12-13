@@ -22,6 +22,11 @@ contract fixture. It does not publish an HTTP endpoint or execute a model/tool.
 - **Typed outcomes.** `None`, `InvalidRequest`, `HandlerFailed` and
   `StoreFailure` are distinct. The handler receives the opaque JSON payload text
   and no secrets are logged.
+- **Idempotent producer.** `PostgresOutboxWriter` validates the tenant/event ids,
+  event type and bounded JSON payload, inserts with `ON CONFLICT (event_id) DO
+  NOTHING`, returns the existing envelope for a repeated id and never marks an
+  event processed. The embedded schema is the same forward-only script used by
+  the runner.
 - **At-least-once boundary.** A handler can run again after a crash before
   commit; the receipt/effect tables keep local effects idempotent. Handlers that
   call an external system must carry their own idempotency key.
@@ -42,8 +47,8 @@ git diff --check
 
 The runner creates a disposable cluster, applies
 `src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql`, runs the fixture and
-removes its own cluster. The fixture prints one `PASS` line and
-`SW-0038 outbox consumer checks passed.`
+removes its own cluster. The fixture prints two `PASS` lines and
+`SW-0038 outbox checks passed (2 groups).`
 
 ## Check groups
 
@@ -54,12 +59,16 @@ removes its own cluster. The fixture prints one `PASS` line and
 4. Two consumers with the same consumer id process one concurrent event exactly
    once.
 5. An invalid effect key fails the batch and leaves the event pending.
+6. The producer writes a pending event, returns the existing envelope for a
+   repeated id, rejects invalid JSON/empty ids and does not mark the event
+   processed.
 
 ## Known limits
 
 - The schema is the SW-0008 test SQL, not an EF Core migration. The Host does
-  not apply it at startup yet; a production migration and a producer/outbox
-  writer are still required.
+  not apply it at startup yet; a production migration and a same-transaction
+  state/outbox writer are still required. The producer currently commits the
+  outbox insert in its own transaction.
 - The handler runs inside the outbox transaction. This is appropriate for local
   projection effects, not for slow external calls; an external handler must use
   its own idempotency and timeouts.

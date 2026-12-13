@@ -17,7 +17,7 @@ This document describes the schema the migrations actually create. If this docum
 - All application tables live in schema `sereinwhile`. EF Core migrations create the schema (`InitialAgentControlPlane` calls `EnsureSchema`).
 - EF migration history is pinned to `public."__EFMigrationsHistory"` by `MigrationsHistoryTable("__EFMigrationsHistory", "public")` in `AgentControlStore` and `AgentControlDbContextFactory`. It is the only object the context expects outside `sereinwhile`.
 - `AgentControlDbContext` is the only relational writer (ADR-0006). No other adapter writes these tables.
-- Twelve EF-managed tables exist. SW-0012 adds three scheduler tables managed by [the scheduler SQL](../../src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql), not by `AgentControlDbContext`; the Host does not apply that script yet. No outbox table, outbox consumer, projection or event table is part of this model. `src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql` is the SW-0008 test spike and is not applied by EF Core; do not treat it as part of this schema.
+- Twelve EF-managed tables exist. SW-0012 adds three scheduler tables managed by [the scheduler SQL](../../src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql), not by `AgentControlDbContext`; the Host does not apply that script yet. No outbox table, projection or event table is part of the EF model; the SW-0038 producer/consumer use `src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql` (the SW-0008 test spike) and embed it in `Sereinwhile.Outbox`, but it is not applied by EF Core or the Host. Do not treat it as part of this model.
 - The ownership/tenant key is `owner_user_id` (text) on every table except `budget_usage_receipt`, which is scoped only through its `reservation_id`. There is no separate `tenant` table. Agent scope is the pair `(owner_user_id, agent_id)`; conversation scope is `(owner_user_id, agent_id, conversation_id)`.
 - Enum-like values are stored as text and constrained by `CHECK` constraints. Timestamps are `timestamp with time zone` (`timestamptz`) and are written as UTC.
 - Column type shorthand below: `text`, `uuid`, `bigint`, `integer`, `boolean`, `timestamptz`, `varchar(n)`.
@@ -505,7 +505,7 @@ Migrations are additive and append-only in schema terms. Each migration has a `D
 
 ## 6. Operational notes
 
-- Backup/restore is not a substitute for an outbox. No outbox or consumer exists in this model, so restoring a backup can lose commits made after the backup and cannot replay them. Do not describe restore as event delivery.
+- Backup/restore is not a substitute for an outbox. No outbox or consumer is part of the EF model, so restoring a backup can lose commits made after the backup and cannot replay them. Do not describe restore as event delivery. The SW-0038 library provides an outbox producer/consumer over separate test SQL, not over these EF tables.
 - Schema changes are additive. Apply them by starting the Host or by calling `AgentControlStore.MigrateAsync`; do not hand-edit `public."__EFMigrationsHistory"`. Downgrades are not automated, and the `AddPendingTurnUniqueness` row repair is one-way.
 - The ledger tables hold identifiers, scope descriptors, counters, prices and usage only. They must not receive prompts, completions, credentials, connection strings or provider responses.
 - `agent_instance.secret_key_name` is a name/reference, not the secret value. The schema has no secret column.

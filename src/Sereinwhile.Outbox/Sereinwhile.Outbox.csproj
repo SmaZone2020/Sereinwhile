@@ -13,6 +13,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource
+      Include="..\Sereinwhile.Persistence\Sql\0001-state-and-outbox.sql"
+      Link="Sql\0001-outbox.sql"
+      LogicalName="Sereinwhile.Outbox.Sql.0001-outbox.sql" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Npgsql" Version="10.0.4" />
   </ItemGroup>
 

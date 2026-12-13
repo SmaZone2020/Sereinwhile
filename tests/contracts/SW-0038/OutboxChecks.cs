@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Npgsql;
 using Sereinwhile.Outbox;
 
@@ -12,12 +13,14 @@ internal static class OutboxChecks
     private static readonly Guid EventTwo = Guid.Parse("22222222-2222-4222-8222-222222222222");
     private static readonly Guid EventThree = Guid.Parse("33333333-3333-4333-8333-333333333333");
     private static readonly Guid EventFour = Guid.Parse("44444444-4444-4444-8444-444444444444");
+    private static readonly Guid EventFive = Guid.Parse("55555555-5555-4555-8555-555555555555");
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse(
         "2026-12-13T05:00:00Z",
         System.Globalization.CultureInfo.InvariantCulture);
 
     public static async Task RunAsync(string connectionString)
     {
+        await OutboxSchema.ApplyAsync(connectionString).ConfigureAwait(false);
         await SeedAsync(connectionString, EventOne, """{"value":1}""").ConfigureAwait(false);
         var consumer = new PostgresOutboxConsumer(connectionString, ConsumerId);
         var calls = 0;
@@ -103,6 +106,41 @@ internal static class OutboxChecks
         OutboxStats finalStats = await consumer.GetStatsAsync(CancellationToken.None).ConfigureAwait(false);
         Check.Equal(1, finalStats.Pending, "The invalid event remains pending.");
         Check.Equal(3, finalStats.Effects, "Only three valid effects were written.");
+
+        var writer = new PostgresOutboxWriter(connectionString);
+        var produced = new OutboxEnvelope(
+            TenantId,
+            EventFive,
+            "test.producer",
+            """{"value":5}""",
+            Now.AddMinutes(6));
+        OutboxWriteResult written = await writer.WriteAsync(produced, CancellationToken.None)
+            .ConfigureAwait(false);
+        Check.Equal(OutboxWriteError.None, written.Error, "The producer writes an event.");
+        Check.Equal(EventFive, written.Event?.EventId, "The produced event id round-trips.");
+        using (JsonDocument payload = JsonDocument.Parse(written.Event?.Payload ?? "null"))
+        {
+            Check.Equal(5, payload.RootElement.GetProperty("value").GetInt32(), "The produced payload round-trips.");
+        }
+
+        OutboxWriteResult duplicate = await writer.WriteAsync(produced, CancellationToken.None)
+            .ConfigureAwait(false);
+        Check.Equal(OutboxWriteError.Duplicate, duplicate.Error, "A repeated event id is a duplicate.");
+        Check.Equal(EventFive, duplicate.Event?.EventId, "The existing event is returned.");
+
+        OutboxWriteResult invalidPayload = await writer.WriteAsync(
+            produced with { Payload = "not-json" },
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(OutboxWriteError.InvalidRequest, invalidPayload.Error, "Invalid JSON is rejected.");
+
+        OutboxWriteResult invalidId = await writer.WriteAsync(
+            produced with { EventId = Guid.Empty },
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(OutboxWriteError.InvalidRequest, invalidId.Error, "An empty event id is rejected.");
+
+        OutboxStats afterProducer = await consumer.GetStatsAsync(CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(2, afterProducer.Pending, "The produced event is pending until a consumer applies it.");
+        Check.Equal(3, afterProducer.Processed, "The producer does not mark its event processed.");
     }
 
     private static async Task SeedAsync(

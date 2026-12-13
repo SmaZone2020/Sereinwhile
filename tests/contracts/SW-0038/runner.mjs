@@ -113,7 +113,7 @@ async function main() {
     }
   }
 
-  console.log("SW-0038 outbox consumer checks passed.");
+  console.log("SW-0038 outbox checks passed.");
 }
 
 main().catch((error) => {
