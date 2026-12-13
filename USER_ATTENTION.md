@@ -28,6 +28,17 @@ as released or production-ready.
 - Canonical local run path is the SW-0032 Compose stack at
   `http://127.0.0.1:5217/`, not the old `8080` preview.
 
+## Experimental P0 branch (not merged)
+
+The five-hour shift extension was used to implement P0 Option A on the separate
+local branch `feature/SW-0037-p0-atomicity` (worktree
+`C:\Users\SmaZo\.codex\worktrees\sw-0037-p0-atomicity\Sereinwhile`, HEAD
+`29b3c1a`). It adds a durable completion draft, startup recovery before the
+stale-turn sweep, and an Admin draft report. The branch passed the full quality,
+SW-0017, browser, SW-0032 Docker and SW-0036 gates. The residual
+settlement-to-draft window is still open. The integration branch remains on
+decision B; merging the experimental branch is a separate review decision.
+
 ## Verification passed on the integration branch
 
 - SW-0032 full isolated Docker runtime smoke: startup, real Web page, roster,
