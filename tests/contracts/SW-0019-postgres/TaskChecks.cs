@@ -1,3 +1,4 @@
+using Npgsql;
 using Sereinwhile.Tasks;
 using Sereinwhile.Tasks.Postgres;
 
@@ -26,6 +27,21 @@ internal static class TaskChecks
                 (await service.CreateAsync(Plan(TaskId, 3), Now, CancellationToken.None)).Error,
                 "A durable plan is created.");
             Check.Equal(
+                TaskError.InvalidRequest,
+                (await service.CreateAsync(Plan(TaskId, 3), Now, CancellationToken.None)).Error,
+                "A duplicate durable task id is rejected.");
+        }
+
+        // A create-only restart must not lose the initial timestamp.
+        await using (var afterCreate = new PostgresTaskStore(connectionString))
+        {
+            var service = new DurableTaskService(afterCreate);
+            TaskResult created = await service.GetAsync(TaskId, Now.AddMinutes(1), CancellationToken.None);
+            Check.Equal(TaskState.Created, created.Snapshot?.State, "The created state survives a restart.");
+            Check.True(
+                created.Snapshot!.UpdatedAt > Now.AddMinutes(-1),
+                "The created timestamp is not the default value.");
+            Check.Equal(
                 TaskError.None,
                 (await service.StartAsync(TaskId, Now, CancellationToken.None)).Error,
                 "The durable task starts.");
@@ -33,10 +49,6 @@ internal static class TaskChecks
                 TaskError.None,
                 (await service.CheckpointAsync(TaskId, "step-1", "first output", Now.AddMinutes(1), CancellationToken.None)).Error,
                 "The first durable checkpoint is written.");
-            Check.Equal(
-                TaskError.InvalidRequest,
-                (await service.CreateAsync(Plan(TaskId, 3), Now, CancellationToken.None)).Error,
-                "A duplicate durable task id is rejected.");
         }
 
         // A new data source and service must read the committed aggregate.
@@ -98,10 +110,20 @@ internal static class TaskChecks
         await using (var store = new PostgresTaskStore(connectionString))
         {
             var service = new DurableTaskService(store);
+            Check.Equal(
+                TaskError.GrantDenied,
+                (await service.DecideAsync(
+                    approvalId,
+                    ApprovalState.Approved,
+                    "other-owner",
+                    Now.AddMinutes(2),
+                    CancellationToken.None)).Error,
+                "A non-owner actor cannot decide a durable card.");
+
             TaskResult decided = await service.DecideAsync(
                 approvalId,
                 ApprovalState.Approved,
-                "owner",
+                Owner,
                 Now.AddMinutes(2),
                 CancellationToken.None);
             Check.Equal(TaskError.None, decided.Error, "The pending card is decided after a restart.");
@@ -131,12 +153,13 @@ internal static class TaskChecks
                 Now.AddMinutes(4),
                 null,
                 CancellationToken.None);
-            await service.DecideAsync(
+            TaskResult rejected = await service.DecideAsync(
                 second.Approval!.ApprovalId,
                 ApprovalState.Rejected,
-                "owner",
+                Owner,
                 Now.AddMinutes(5),
                 CancellationToken.None);
+            Check.Equal(ApprovalState.Rejected, rejected.Approval?.State, "The second card is rejected durably.");
             Check.Equal(
                 TaskError.ApprovalRequired,
                 (await service.AuthorizeToolAsync(
@@ -147,6 +170,33 @@ internal static class TaskChecks
                     Now.AddMinutes(6),
                     CancellationToken.None)).Error,
                 "A rejected durable card cannot authorize execution.");
+
+            TaskResult expiring = await service.RequestApprovalAsync(
+                ApprovalTaskId,
+                new ToolScope("send", "mail/expired", ToolClass.External),
+                "A card that expires.",
+                Now.AddMinutes(7),
+                TimeSpan.FromSeconds(30),
+                CancellationToken.None);
+            Check.Equal(
+                TaskError.ApprovalExpired,
+                (await service.DecideAsync(
+                    expiring.Approval!.ApprovalId,
+                    ApprovalState.Approved,
+                    Owner,
+                    Now.AddMinutes(8),
+                    CancellationToken.None)).Error,
+                "An expired durable card cannot be approved after a restart.");
+            Check.Equal(
+                TaskError.ApprovalRequired,
+                (await service.AuthorizeToolAsync(
+                    ApprovalTaskId,
+                    new ToolScope("send", "mail/expired", ToolClass.External),
+                    grant,
+                    expiring.Approval.ApprovalId,
+                    Now.AddMinutes(8),
+                    CancellationToken.None)).Error,
+                "An expired durable card cannot authorize execution.");
         }
     }
 
@@ -178,10 +228,8 @@ internal static class TaskChecks
         Check.Equal(1, read.Snapshot?.Checkpoints.Count, "Only one concurrent checkpoint is persisted.");
     }
 
-    public static async Task GuardsAndSchemaAsync(string connectionString, bool schemaWasReapplied)
+    public static async Task GuardsAndSchemaAsync(string connectionString)
     {
-        Check.True(schemaWasReapplied, "Reapplying the task schema is idempotent.");
-
         await using var store = new PostgresTaskStore(connectionString);
         var service = new DurableTaskService(store);
         Check.Equal(
@@ -194,7 +242,7 @@ internal static class TaskChecks
             "An unknown durable task cannot start.");
         Check.Equal(
             TaskError.NotFound,
-            (await service.DecideAsync(Guid.NewGuid(), ApprovalState.Approved, "owner", Now, CancellationToken.None)).Error,
+            (await service.DecideAsync(Guid.NewGuid(), ApprovalState.Approved, Owner, Now, CancellationToken.None)).Error,
             "An unknown durable approval is not found.");
 
         Check.Equal(
@@ -231,6 +279,39 @@ internal static class TaskChecks
             TaskError.InvalidState,
             (await service.CheckpointAsync(GuardTaskId, "step-1", "late", Now.AddMinutes(3), CancellationToken.None)).Error,
             "A cancelled durable task rejects checkpoints.");
+    }
+
+    public static async Task RestoreValidationAsync(string connectionString)
+    {
+        await using var store = new PostgresTaskStore(connectionString);
+        var service = new DurableTaskService(store);
+        Guid inconsistentId = Guid.Parse("c3f3f3c0-0d1b-4a6e-9a51-000000000026");
+        Check.Equal(
+            TaskError.None,
+            (await service.CreateAsync(Plan(inconsistentId, 2), Now, CancellationToken.None)).Error,
+            "The validation task is created.");
+
+        await using (var connection = new NpgsqlConnection(connectionString))
+        {
+            await connection.OpenAsync(CancellationToken.None);
+            await using var command = new NpgsqlCommand(
+                "UPDATE sereinwhile.task SET next_step_index = 2 WHERE task_id = @task",
+                connection);
+            command.Parameters.AddWithValue("task", inconsistentId);
+            Check.Equal(1, await command.ExecuteNonQueryAsync(CancellationToken.None), "The stored aggregate is made inconsistent.");
+        }
+
+        bool rejected = false;
+        try
+        {
+            await service.GetAsync(inconsistentId, Now, CancellationToken.None);
+        }
+        catch (InvalidOperationException)
+        {
+            rejected = true;
+        }
+
+        Check.True(rejected, "An inconsistent stored aggregate fails closed.");
     }
 
     private static TaskPlan Plan(Guid id, int steps) =>

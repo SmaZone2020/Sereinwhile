@@ -15,9 +15,12 @@ database.
   ordered: exactly one wins and the other is rejected by the runtime step guard.
 - **Restart recovery.** A new data source reads the committed state, continues
   the plan and completes it; checkpoints and outputs survive.
-- **Approval durability.** A pending card survives a restart, is decided once,
-  and authorizes only the exact tool/resource/class scope. A rejected card
-  cannot authorize execution.
+- **Aggregate validation.** A stored aggregate with an impossible step index,
+  checkpoint sequence or approval binding is rejected on load instead of being
+  treated as progress.
+- **Approval durability.** A pending card survives a restart, is decided once by
+  the task owner, and authorizes only the exact tool/resource/class scope. A
+  rejected or expired card cannot authorize execution.
 - **Schema resource.** The embedded forward-only `0001-tasks.sql` is idempotent
   and independent of EF-managed tables.
 
@@ -29,14 +32,16 @@ dotnet format src/Sereinwhile.Tasks.Postgres/Sereinwhile.Tasks.Postgres.csproj -
 node tests/contracts/SW-0019-postgres/runner.mjs
 ```
 
-The runner prints four `PASS` groups and
-`SW-0019 PostgreSQL task checks passed (4 groups).` The cluster is removed even
+The runner prints five `PASS` groups and
+`SW-0019 PostgreSQL task checks passed (5 groups).` The cluster is removed even
 when a check fails.
 
 ## Known limits
 
 - The store serializes within PostgreSQL, but it has no retry loop for a
   deceased client. A connection loss rolls the whole transaction back.
+- The caller supplies the clock and the tool grant. The Host must be the
+  trusted clock and grant issuer; this library does not persist or issue grants.
 - There is no task listing/search index, retention policy, or archiving of
   terminal tasks. Approval cards are kept as audit records.
 - No Host HTTP surface, scheduler/worker execution, tool invocation or approval

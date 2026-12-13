@@ -73,5 +73,61 @@ internal static class PersistenceChecks
             TaskError.NotFound,
             (await restarted.DecideAsync(Guid.NewGuid(), ApprovalState.Approved, "owner", Now, CancellationToken.None)).Error,
             "An unknown durable approval is not found.");
+
+        Guid approvalTaskId = Guid.Parse("b2f2f3c0-0d1b-4a6e-9a51-000000000022");
+        Check.Equal(
+            TaskError.None,
+            (await restarted.CreateAsync(Plan(approvalTaskId, "durable approval"), Now, CancellationToken.None)).Error,
+            "The durable approval task is created.");
+        Check.Equal(
+            TaskError.None,
+            (await restarted.StartAsync(approvalTaskId, Now, CancellationToken.None)).Error,
+            "The durable approval task starts.");
+        TaskResult requested = await restarted.RequestApprovalAsync(
+            approvalTaskId,
+            scope,
+            "Send the report.",
+            Now.AddMinutes(1),
+            null,
+            CancellationToken.None);
+        Check.Equal(ApprovalState.Pending, requested.Approval?.State, "The durable approval card is pending.");
+        Check.Equal(
+            TaskError.GrantDenied,
+            (await restarted.DecideAsync(
+                requested.Approval!.ApprovalId,
+                ApprovalState.Approved,
+                "other-owner",
+                Now.AddMinutes(2),
+                CancellationToken.None)).Error,
+            "A non-owner actor cannot decide the durable card.");
+        Check.Equal(
+            TaskError.None,
+            (await restarted.DecideAsync(
+                requested.Approval.ApprovalId,
+                ApprovalState.Approved,
+                Owner,
+                Now.AddMinutes(2),
+                CancellationToken.None)).Error,
+            "The owner can decide the durable card.");
+        Check.Equal(
+            TaskError.None,
+            (await restarted.AuthorizeToolAsync(
+                approvalTaskId,
+                scope,
+                grant,
+                requested.Approval.ApprovalId,
+                Now.AddMinutes(3),
+                CancellationToken.None)).Error,
+            "The approved durable card authorizes the exact scope.");
     }
+
+    private static TaskPlan Plan(Guid id, string title) =>
+        new(
+            id,
+            Owner,
+            AgentId,
+            title,
+            [new TaskStep("step-1", "First"), new TaskStep("step-2", "Second")],
+            Now.AddHours(1),
+            4);
 }

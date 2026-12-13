@@ -117,7 +117,10 @@ public sealed class DurableTaskService(ITaskStore store)
 
         return await ExecuteAsync(
                 taskId.Value,
-                (_, runtime) => runtime.Decide(approvalId, decision, actor, now),
+                (record, runtime) => record is not null
+                    && !string.Equals(record.Plan.OwnerUserId, actor, StringComparison.Ordinal)
+                    ? new TaskResult(TaskError.GrantDenied, record.Snapshot(), null, "actor is not the task owner")
+                    : runtime.Decide(approvalId, decision, actor, now),
                 cancellationToken)
             .ConfigureAwait(false);
     }
@@ -153,7 +156,7 @@ public sealed class DurableTaskService(ITaskStore store)
         TaskStateRecord? record = await transaction.LoadAsync(cancellationToken).ConfigureAwait(false);
         return record is null
             ? new TaskResult(TaskError.NotFound, null, null, "task not found")
-            : new TaskResult(TaskError.None, record.Snapshot());
+            : TaskRuntime.Restore(record).Get(taskId, now);
     }
 
     private async Task<TaskResult> ExecuteAsync(

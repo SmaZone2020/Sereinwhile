@@ -345,12 +345,20 @@ public sealed class PostgresTaskStore : ITaskStore, IAsyncDisposable
         : ITaskStoreTransaction
     {
         private bool _committed;
+        private bool _disposed;
 
         public Task<TaskStateRecord?> LoadAsync(CancellationToken cancellationToken) =>
             ReadAsync(connection, transaction, taskId, cancellationToken);
 
-        public Task SaveAsync(TaskStateRecord record, CancellationToken cancellationToken) =>
-            WriteAsync(connection, transaction, record, cancellationToken);
+        public Task SaveAsync(TaskStateRecord record, CancellationToken cancellationToken)
+        {
+            if (record.Plan.TaskId != taskId)
+            {
+                throw new InvalidOperationException("A transaction can only save its own task aggregate.");
+            }
+
+            return WriteAsync(connection, transaction, record, cancellationToken);
+        }
 
         public async Task CommitAsync(CancellationToken cancellationToken)
         {
@@ -360,11 +368,24 @@ public sealed class PostgresTaskStore : ITaskStore, IAsyncDisposable
 
         public async ValueTask DisposeAsync()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
             try
             {
                 if (!_committed)
                 {
-                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    try
+                    {
+                        await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // Preserve the original save/commit failure; rollback failure is secondary.
+                    }
                 }
             }
             finally

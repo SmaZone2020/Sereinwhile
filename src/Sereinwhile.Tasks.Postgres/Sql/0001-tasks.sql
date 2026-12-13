@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS sereinwhile.task_step (
         FOREIGN KEY (task_id) REFERENCES sereinwhile.task (task_id) ON DELETE CASCADE
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS task_step_id_uidx
+    ON sereinwhile.task_step (task_id, step_id);
+
 CREATE TABLE IF NOT EXISTS sereinwhile.task_checkpoint (
     task_id  uuid        NOT NULL,
     ordinal  integer     NOT NULL,

@@ -26,6 +26,7 @@ public sealed class TaskRuntime
             }
 
             var state = new TaskEntry(plan);
+            state.UpdatedAt = now;
             _tasks.Add(plan.TaskId, state);
             return Snapshot(state, now);
         }
@@ -357,6 +358,11 @@ public sealed class TaskRuntime
     public static TaskRuntime Restore(TaskStateRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
+        if (!IsConsistent(record))
+        {
+            throw new InvalidOperationException("The stored task aggregate is inconsistent.");
+        }
+
         var runtime = new TaskRuntime();
         var entry = new TaskEntry(record.Plan)
         {
@@ -372,6 +378,39 @@ public sealed class TaskRuntime
         }
 
         return runtime;
+    }
+
+    private static bool IsConsistent(TaskStateRecord record)
+    {
+        TaskPlan plan = record.Plan;
+        if (plan is null
+            || plan.TaskId == Guid.Empty
+            || plan.Steps is null
+            || plan.Steps.Count is 0 or > 16
+            || record.NextStepIndex < 0
+            || record.NextStepIndex > plan.Steps.Count
+            || record.Checkpoints is null
+            || record.NextStepIndex != record.Checkpoints.Count
+            || record.Checkpoints.Count > plan.MaxCheckpoints
+            || record.Version < 1
+            || record.State == TaskState.Completed && record.NextStepIndex != plan.Steps.Count
+            || record.State != TaskState.Completed && record.NextStepIndex == plan.Steps.Count)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < record.Checkpoints.Count; index++)
+        {
+            TaskCheckpoint checkpoint = record.Checkpoints[index];
+            if (index >= plan.Steps.Count
+                || !string.Equals(checkpoint.StepId, plan.Steps[index].StepId, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return record.Approvals is not null
+            && record.Approvals.All(approval => approval.TaskId == plan.TaskId);
     }
 
     /// <summary>
