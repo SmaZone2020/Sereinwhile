@@ -20,6 +20,10 @@ SW-0038 adds a durable outbox consumer over the SW-0008 schema: `SKIP LOCKED` cl
 
 SW-0016 adds a deterministic in-memory memory library: provenance (source id/kind/reference, observation time, confidence), validity intervals, conflict detection, supersession, temporary exclusion and recursive deletion of facts linked through `DerivedFrom`. State is per `(owner_user_id, agent_id)`, not durable, and not yet wired to the Host, context engine or a Dreaming worker. [SW-0016 evidence](tests/contracts/SW-0016/README.md).
 
+SW-0016 also adds a PostgreSQL memory adapter: durable `memory_fact`/`memory_derived_from` storage with transactional writes, a per-scope advisory lock, half-open recall, exclusion/supersession, recursive derived deletion and restart persistence. The schema is applied by the runner, not EF or the Host. [PostgreSQL memory evidence](tests/contracts/SW-0016-postgres/README.md).
+
+SW-0016 also adds a PostgreSQL memory adapter: durable `memory_fact`/`memory_derived_from` storage with transactional writes, a per-scope advisory lock, half-open recall, exclusion/supersession, recursive derived deletion and restart persistence. The schema is applied by the disposable-cluster runner, not EF or the Host. [PostgreSQL memory evidence](tests/contracts/SW-0016-postgres/README.md).
+
 SW-0014 adds a deterministic Radar library: explicit topic opt-in, source id/class/host allowlists, HTTPS-only evidence without credentials, SHA-256 content hashes, source/discovery/deadline budgets, content-hash/URL dedupe, confidence filtering, expiry, cancellation and typed source failures. Sources are injected; no HTTP/search/RSS adapter, durable store, scheduler or UI is included. [SW-0014 evidence](tests/contracts/SW-0014/README.md).
 
 SW-0015 adds an in-memory proactive Inbox: the documented value formula, proactive opt-in, time-zone quiet hours, daily limit, minimum interval, topic mute, dedupe, authorized-channel delivery with bounded retry, delivery receipts and an explicit read lifecycle. It has no focus/open operation; no external channel, durable receipt table, scheduler or UI is included. [SW-0015 evidence](tests/contracts/SW-0015/README.md).
