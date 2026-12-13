@@ -158,7 +158,7 @@ internal static class AdminCli
         var held = new List<HeldReservation>();
         var unfinalized = new List<UnfinalizedTurn>();
         var settledWithoutChat = new List<SettledWithoutChat>();
-        var drafts = new List<PendingCompletionDraft>();
+        var drafts = new List<CompletionDraft>();
 
         await using var connection = new NpgsqlConnection(config.ConnectionString);
         await connection.OpenAsync().ConfigureAwait(false);
@@ -283,7 +283,7 @@ internal static class AdminCli
             await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
             while (await reader.ReadAsync().ConfigureAwait(false))
             {
-                drafts.Add(new PendingCompletionDraft(
+                drafts.Add(new CompletionDraft(
                     reader.GetString(0),
                     reader.GetFieldValue<Guid>(1),
                     reader.GetFieldValue<Guid>(2),
@@ -621,7 +621,7 @@ internal static class AdminCli
 
             recovery lists active budget reservations, non-completed chat turns with
             a reservation id, settled reservations without a completed chat turn,
-            and pending completion drafts.
+            and completion drafts (including conflict-marked rows).
             """);
     }
 
@@ -629,9 +629,9 @@ internal static class AdminCli
         IReadOnlyList<HeldReservation> HeldReservations,
         IReadOnlyList<UnfinalizedTurn> UnfinalizedTurns,
         IReadOnlyList<SettledWithoutChat> SettledWithoutCompletedChatTurn,
-        IReadOnlyList<PendingCompletionDraft> PendingCompletionDrafts);
+        IReadOnlyList<CompletionDraft> CompletionDrafts);
 
-    private sealed record PendingCompletionDraft(
+    private sealed record CompletionDraft(
         string OwnerUserId,
         Guid AgentId,
         Guid ConversationId,

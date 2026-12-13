@@ -146,14 +146,14 @@ async function main() {
       Array.isArray(recovery.heldReservations)
         && Array.isArray(recovery.unfinalizedTurns)
         && Array.isArray(recovery.settledWithoutCompletedChatTurn)
-        && Array.isArray(recovery.pendingCompletionDrafts),
+        && Array.isArray(recovery.completionDrafts),
       "The recovery report exposes the four diagnostic groups.",
     );
     assert(
       recovery.heldReservations.length === 0
         && recovery.unfinalizedTurns.length === 0
         && recovery.settledWithoutCompletedChatTurn.length === 0
-        && recovery.pendingCompletionDrafts.length === 0,
+        && recovery.completionDrafts.length === 0,
       "The empty database has no recovery findings.",
     );
 
@@ -203,7 +203,7 @@ async function main() {
       previous.heldReservations.length === 0
         && previous.unfinalizedTurns.length === 0
         && previous.settledWithoutCompletedChatTurn.length === 0
-        && previous.pendingCompletionDrafts.length === 0,
+        && previous.completionDrafts.length === 0,
       "Recovery tolerates a database without the completion-draft table.",
     );
 
@@ -398,7 +398,7 @@ async function main() {
         && !settled.some((row) => row.ownerUserId === otherOwner),
       "The recovery report lists settled orphans, flags a completed turn without a stored message, and excludes the completed control and other owner.",
     );
-    const drafts = populated.pendingCompletionDrafts;
+    const drafts = populated.completionDrafts;
     assert(
       drafts.length === 1
         && drafts[0].turnId === pendingTurnId
