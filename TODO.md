@@ -260,11 +260,11 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0024 — Platform packaging and soak
 - Milestone: v0.9
 - Priority: P0
-- Status: Review (Docker/quality evidence exists; native matrix and long-run soak not run)
+- Status: Review (Docker/quality evidence and 300s/1800s soaks exist; native matrix, multi-hour soak and privacy/license review not run)
 - Dependencies: SW-0018, SW-0023
 - [ ] Implementation
 - [ ] Acceptance: Native matrix, recovery, long-run tests, privacy and license review.
-- Evidence: 2026-12-13. `node tests/contracts/SW-0032/runner.mjs` passed twice on Docker Engine 29.7.2 / Compose v5.5.0: fail-closed bind policy, isolated Compose networking/volumes, clean startup health, real Web page, roster boundary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, browser request-field rejection, demo status repair and isolated cleanup. Not Run: real Windows/Android native matrix, multi-hour soak, crash/restart under load, privacy review and license review. This is an operational/platform task, not a new backend slice; no completion is claimed.
+- Evidence: 2026-12-13. `node tests/contracts/SW-0032/runner.mjs` passed twice on Docker Engine 29.7.2 / Compose v5.5.0: fail-closed bind policy, isolated Compose networking/volumes, clean startup health, real Web page, roster boundary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, browser request-field rejection, demo status repair and isolated cleanup. The opt-in soak then passed for 300 seconds and for 1,800 seconds with the 2-second Dreaming loop enabled; each run removed only its isolated project resources. An earlier soak attempt hit a transient Docker build failure; a direct `docker build` and `docker compose build` both passed before the successful runs. Not Run: real Windows/Android native matrix, multi-hour soak, crash/restart under sustained load, privacy review and license review. This is an operational/platform task, not a new backend slice; no completion is claimed.
 - Commit: None for SW-0024; Docker evidence remains in the SW-0032 slice.
 
 ## SW-0025 — Release readiness
