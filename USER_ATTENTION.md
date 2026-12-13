@@ -27,16 +27,22 @@ as released or production-ready.
   - `main` (local `main` is still `cc838e9`; nothing is pushed)
 - Canonical local run path is the SW-0032 Compose stack at
   `http://127.0.0.1:5217/`, not the old `8080` preview.
+- Executable contracts: [HTTP/SSE](docs/architecture/API_CONTRACT.md),
+  [database schema](docs/architecture/DATABASE_SCHEMA.md), and
+  [Web client/UI baseline](docs/architecture/WEB_CLIENT.md).
 
 ## Experimental P0 branch (not merged)
 
 The five-hour shift extension was used to implement P0 Option A on the separate
 local branch `feature/SW-0037-p0-atomicity` (worktree
 `C:\Users\SmaZo\.codex\worktrees\sw-0037-p0-atomicity\Sereinwhile`, HEAD
-`29b3c1a`). It adds a durable completion draft, startup recovery before the
-stale-turn sweep, and an Admin draft report. The branch passed the full quality,
-SW-0017, browser, SW-0032 Docker and SW-0036 gates. The residual
-settlement-to-draft window is still open. The integration branch remains on
+`1e4c274`). It adds a durable completion draft, startup recovery before the
+stale-turn sweep, and an Admin draft report. A review then hardened the stale
+sweep, transient retry, owner/Pending scoping, previous-schema Admin behavior
+and reservation/source validation. The branch passed quality, SW-0017 (runner
+and browser), SW-0013, SW-0031, SW-0032 Docker and SW-0036. Residual windows
+(the settlement-to-draft write, silent draft-save failure, startup-only recovery
+and conflict-draft retention) are documented. The integration branch remains on
 decision B; merging the experimental branch is a separate review decision.
 
 ## Verification passed on the integration branch
