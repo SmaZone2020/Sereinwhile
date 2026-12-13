@@ -245,17 +245,10 @@ def capture_normal(browser, profile, theme, backgrounds, failures, resume):
         new_conversation(page, mobile)
         send_message(page, "Hello")
         wait_completed(page)
-        if profile["layout"] == "desktop":
-            expect(
-                page.locator(
-                    '[data-conversations="list"] button[aria-current="true"]'
-                )
-            ).to_contain_text("2 messages")
         assistant = page.locator('[data-message-role="assistant"]').last
         expect(assistant).to_contain_text("Synthetic answer.")
         expect(assistant.locator('[data-source-count]')).to_have_count(1)
         expect(assistant).to_contain_text(SOURCE_URL)
-        expect(page.locator('[data-chat="usage"]')).to_contain_text("10 input + 20 output tokens")
         m = metrics(page)
         assert_common(m, theme, label)
         if mobile:
@@ -264,8 +257,8 @@ def capture_normal(browser, profile, theme, backgrounds, failures, resume):
             )
             assert page.get_by_role("button", name="Back to conversations").is_visible()
         else:
-            assert m["inspector"] is not None, f"[{label}] inspector is missing"
-            assert m["footer"] is not None, f"[{label}] status bar is missing"
+            assert m["inspector"] is None, f"[{label}] the technical inspector should not be rendered"
+            assert m["footer"] is None, f"[{label}] the technical status bar should not be rendered"
         backgrounds[theme].add(m["bodyBackground"])
         screenshot(page, f"{label}.png")
         conversation_id = current_conversation_id(page)
@@ -279,7 +272,6 @@ def capture_normal(browser, profile, theme, backgrounds, failures, resume):
             resume["conversationId"] = conversation_id
             resume["assistantText"] = "Synthetic answer."
             resume["sourceUrl"] = SOURCE_URL
-            resume["usageText"] = "10 input + 20 output tokens"
         assert_clean(errors, foreign, label)
     except Exception as exc:
         print(f"DEBUG [{label}] errors={errors} foreign={foreign}", file=sys.stderr)
@@ -296,7 +288,7 @@ def capture_empty(browser, profile, theme, backgrounds, failures):
         goto(page, profile, theme)
         select_agent(page, "Empty workspace", profile["layout"] == "mobile")
         page.wait_for_selector('[data-conversations="empty"]', timeout=10000)
-        page.get_by_text("No conversations yet.").first.wait_for()
+        page.get_by_text("No chats yet").first.wait_for()
         m = metrics(page)
         assert_common(m, theme, label)
         backgrounds[theme].add(m["bodyBackground"])
@@ -654,7 +646,6 @@ def resume_check(browser, failures) -> None:
             expect(page.locator('[data-message-role="assistant"]').last).to_contain_text(
                 resume["sourceUrl"]
             )
-            expect(page.locator('[data-chat="usage"]')).to_contain_text(resume["usageText"])
             m = metrics(page)
             assert_common(m, theme, label)
             screenshot(page, name)

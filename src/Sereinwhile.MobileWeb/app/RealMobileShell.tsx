@@ -1,4 +1,4 @@
-import { ArrowLeft, Comment, Ellipsis } from "@gravity-ui/icons";
+import { ArrowLeft } from "@gravity-ui/icons";
 import { Button } from "@/components/motion/button";
 import { ChatView } from "./ChatView";
 import { AgentRoster, ConversationList } from "./WorkspaceLists";
@@ -7,55 +7,12 @@ import locale from "../locale.en.json";
 
 type Workspace = ReturnType<typeof useChatWorkspace>;
 
-export type MobileView = "roster" | "conversations" | "chat" | "host";
+export type MobileView = "roster" | "conversations" | "chat";
 
 interface RealMobileShellProps {
   workspace: Workspace;
   view: MobileView;
   onViewChange: (view: MobileView) => void;
-}
-
-function HostView({ workspace }: { workspace: Workspace }) {
-  return (
-    <div className="scroll-region flex-1 px-4 py-4" data-host="panel">
-      <dl className="border-t border-border">
-        <div className="border-b border-border py-3">
-          <dt className="text-xs text-muted-foreground">{locale.real.hostMode}</dt>
-          <dd className="mt-1 text-sm font-medium">{locale.real.localHost}</dd>
-        </div>
-        <div className="border-b border-border py-3">
-          <dt className="text-xs text-muted-foreground">
-            {locale.real.authentication}
-          </dt>
-          <dd className="mt-1 text-sm text-muted-foreground">
-            {locale.real.authenticationValue}
-          </dd>
-        </div>
-        <div className="border-b border-border py-3">
-          <dt className="text-xs text-muted-foreground">{locale.real.agents}</dt>
-          <dd className="mt-1 text-sm font-medium">
-            {locale.real.agentCount.replace(
-              "{count}",
-              String(workspace.agents.length),
-            )}
-          </dd>
-        </div>
-        <div className="py-3">
-          <dt className="text-xs text-muted-foreground">{locale.real.budget}</dt>
-          <dd className="mt-1 text-sm font-medium">
-            {workspace.budget === null
-              ? locale.real.notAvailable
-              : locale.real.budgetLine
-                  .replace(
-                    "{available}",
-                    String(workspace.budget.availableUnits),
-                  )
-                  .replace("{limit}", String(workspace.budget.limitUnits))}
-          </dd>
-        </div>
-      </dl>
-    </div>
-  );
 }
 
 export function RealMobileShell({
@@ -65,14 +22,13 @@ export function RealMobileShell({
 }: RealMobileShellProps) {
   const activeAgent = workspace.activeAgent;
   const conversation = workspace.conversation;
+  const agentName = activeAgent?.name ?? locale.appName;
   const title =
     view === "roster"
       ? locale.real.agents
       : view === "conversations"
         ? activeAgent?.name ?? locale.real.conversations
-        : view === "chat"
-          ? conversation?.title ?? locale.real.chat
-          : locale.real.host;
+        : conversation?.title ?? locale.real.chat;
 
   const backTarget: MobileView | null =
     view === "chat"
@@ -88,36 +44,33 @@ export function RealMobileShell({
       data-mode="chat"
       data-mobile-view={view}
     >
-      <header className="shrink-0 border-b border-border px-4 pb-3 pt-[max(0.75rem,var(--safe-top))]">
-        <div className="flex min-w-0 items-center gap-2">
-          {backTarget !== null ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="lg"
-              aria-label={
-                backTarget === "roster"
-                  ? locale.real.backToAgents
-                  : locale.real.backToConversations
-              }
-              className="size-11 shrink-0 px-0"
-              onClick={() => onViewChange(backTarget)}
-            >
-              <ArrowLeft aria-hidden="true" className="size-5" />
-            </Button>
-          ) : null}
-          <h1 className="min-w-0 flex-1 truncate font-heading text-[22px] leading-7">
-            {title}
-          </h1>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {locale.real.localShort}
-          </span>
-        </div>
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 pt-[var(--safe-top)]">
+        {backTarget !== null ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            aria-label={
+              backTarget === "roster"
+                ? locale.real.backToAgents
+                : locale.real.backToConversations
+            }
+            className="size-9 shrink-0 rounded-lg px-0"
+            onClick={() => onViewChange(backTarget)}
+          >
+            <ArrowLeft aria-hidden="true" className="size-5" />
+          </Button>
+        ) : (
+          <span className="w-1 shrink-0" />
+        )}
+        <h1 className="min-w-0 flex-1 truncate font-heading text-lg">
+          {title}
+        </h1>
       </header>
 
       <main className="flex min-h-0 flex-1 flex-col">
         {view === "roster" ? (
-          <div className="scroll-region flex-1 px-2 py-2">
+          <div className="scroll-region flex-1 px-2 py-3">
             <AgentRoster
               agents={workspace.agents}
               state={workspace.agentsState}
@@ -132,12 +85,7 @@ export function RealMobileShell({
         ) : null}
 
         {view === "conversations" ? (
-          <div className="flex min-h-0 flex-1 flex-col">
-            {activeAgent !== null ? (
-              <p className="shrink-0 px-4 pt-3 text-xs text-muted-foreground">
-                {activeAgent.status} · {activeAgent.provider} · {activeAgent.model}
-              </p>
-            ) : null}
+          <div className="flex min-h-0 flex-1 flex-col px-2 py-3">
             <ConversationList
               conversations={workspace.conversations}
               state={workspace.conversationsState}
@@ -167,6 +115,7 @@ export function RealMobileShell({
           ) : (
             <ChatView
               variant="mobile"
+              agentName={agentName}
               conversation={conversation}
               conversationState={workspace.conversationState}
               conversationError={workspace.conversationError}
@@ -184,42 +133,7 @@ export function RealMobileShell({
             />
           )
         ) : null}
-
-        {view === "host" ? <HostView workspace={workspace} /> : null}
       </main>
-
-      {view === "roster" || view === "host" ? (
-        <nav
-          aria-label={locale.primaryNavigation}
-          className="shrink-0 border-t border-border px-2 pb-[max(0.5rem,var(--safe-bottom))] pt-2"
-          data-navigation="mobile"
-        >
-          <div className="flex gap-1">
-            <Button
-              type="button"
-              variant={view === "roster" ? "primary" : "ghost"}
-              size="lg"
-              aria-current={view === "roster" ? "page" : undefined}
-              onClick={() => onViewChange("roster")}
-              className="h-14 min-w-0 flex-1 flex-col gap-0.5 px-1 text-xs"
-            >
-              <Comment aria-hidden="true" className="size-5 shrink-0" />
-              <span className="truncate">{locale.real.agents}</span>
-            </Button>
-            <Button
-              type="button"
-              variant={view === "host" ? "primary" : "ghost"}
-              size="lg"
-              aria-current={view === "host" ? "page" : undefined}
-              onClick={() => onViewChange("host")}
-              className="h-14 min-w-0 flex-1 flex-col gap-0.5 px-1 text-xs"
-            >
-              <Ellipsis aria-hidden="true" className="size-5 shrink-0" />
-              <span className="truncate">{locale.real.host}</span>
-            </Button>
-          </div>
-        </nav>
-      ) : null}
     </div>
   );
 }

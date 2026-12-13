@@ -39,7 +39,7 @@
   },
   "prompt": {
     "label": "Message",
-    "placeholder": "Write a message…",
+    "placeholder": "Message Sereinwhile",
     "send": "Send message",
     "stop": "Stop preview"
   },
@@ -94,7 +94,7 @@
   "real": {
     "documentTitle": "Sereinwhile Chat",
     "agents": "Agents",
-    "conversations": "Conversations",
+    "conversations": "Chats",
     "conversation": "Conversation",
     "chat": "Chat",
     "host": "Host",
@@ -107,14 +107,14 @@
     "rosterError": "The Agent roster did not load.",
     "conversationsError": "The conversation list did not load.",
     "conversationError": "The conversation did not load.",
-    "noAgents": "No Agent is configured on this host.",
+    "noAgents": "No agents yet",
     "noAgentsHelp": "Create an Agent through the host before chatting. The browser cannot create Agents or select an owner.",
-    "noConversations": "No conversations yet.",
+    "noConversations": "No chats yet",
     "noConversationsHelp": "Start a new conversation with this Agent.",
     "noConversationSelected": "Select a conversation or create a new one.",
     "selectAgent": "Select an Agent.",
     "selectConversation": "Select a conversation.",
-    "emptyConversation": "No messages yet.",
+    "emptyConversation": "How can I help?",
     "emptyConversationHelp": "Write the first message below.",
     "logLabel": "Conversation transcript",
     "you": "You",
@@ -123,7 +123,7 @@
     "messageLabel": "Message",
     "prompt": {
       "label": "Message",
-      "placeholder": "Write a message…",
+      "placeholder": "Message Sereinwhile",
       "send": "Send message",
       "stop": "Stop response"
     },

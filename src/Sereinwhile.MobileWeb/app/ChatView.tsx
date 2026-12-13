@@ -2,16 +2,8 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/components/motion/button";
 import { PromptInput } from "@/components/agents/prompt-input";
 import { cn } from "@/lib/utils";
-import type {
-  ChatMessage,
-  ChatTurn,
-  Conversation,
-} from "./api";
-import type {
-  LoadState,
-  StreamPhase,
-  StreamState,
-} from "./useChatWorkspace";
+import type { ChatMessage, ChatTurn, Conversation } from "./api";
+import type { LoadState, StreamPhase, StreamState } from "./useChatWorkspace";
 import locale from "../locale.en.json";
 
 const errorCodes = locale.real.errorCodes as Record<string, string>;
@@ -56,75 +48,80 @@ function activityText(phase: StreamPhase): string | null {
   }
 }
 
-function usageLine(
-  input: number | null | undefined,
-  output: number | null | undefined,
-  units: number | null | undefined,
-): string | null {
-  if (
-    input === null ||
-    input === undefined ||
-    output === null ||
-    output === undefined ||
-    units === null ||
-    units === undefined
-  ) {
-    return null;
-  }
-  return locale.real.usageLine
-    .replace("{input}", String(input))
-    .replace("{output}", String(output))
-    .replace("{units}", String(units));
-}
-
 function MessageSources({ message }: { message: ChatMessage }) {
   if (message.sources.length === 0) {
     return null;
   }
   return (
-    <div className="mt-3 border-t border-border pt-2" data-source-count={message.sources.length}>
-      <p className="text-xs font-medium text-muted-foreground">
-        {locale.real.sources}
-      </p>
-      <ul className="mt-1 flex flex-col gap-2">
-        {message.sources.map((source) => (
-          <li key={source.url} data-source-url={source.url}>
-            <p className="text-sm font-medium text-break">{source.title}</p>
-            <p className="text-xs text-muted-foreground text-break">
-              {source.url}
-            </p>
-            {source.snippet ? (
-              <p className="mt-1 text-xs text-muted-foreground text-break">
-                {source.snippet}
-              </p>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul
+      className="mt-2 flex flex-wrap gap-x-3 gap-y-1"
+      data-source-count={message.sources.length}
+    >
+      {message.sources.map((source) => (
+        <li key={source.url} data-source-url={source.url}>
+          <a
+            href={source.url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground"
+            title={source.snippet ?? source.title}
+          >
+            {source.title}
+          </a>
+          <span className="sr-only">{source.url}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function MessageItem({ message }: { message: ChatMessage }) {
+function MessageItem({
+  message,
+  agentName,
+}: {
+  message: ChatMessage;
+  agentName: string;
+}) {
   const assistant = message.role === "assistant";
+  if (!assistant) {
+    return (
+      <li className="flex justify-end" data-message-role={message.role}>
+        <div className="max-w-[min(85%,42rem)] rounded-3xl bg-muted px-4 py-2.5">
+          <p className="whitespace-pre-wrap text-[15px] leading-7 text-break">
+            {message.content}
+          </p>
+        </div>
+      </li>
+    );
+  }
+
   return (
     <li
-      className="border-b border-border py-3 first:pt-0 last:border-b-0"
+      className="flex gap-3"
       data-message-role={message.role}
     >
-      <p className="text-xs text-muted-foreground">
-        {assistant ? locale.real.assistant : locale.real.you}
-      </p>
-      <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-break">
-        {message.content}
-      </p>
-      <MessageSources message={message} />
+      <span
+        aria-hidden="true"
+        className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground"
+      >
+        {agentName.slice(0, 1).toUpperCase()}
+      </span>
+      <div className="min-w-0 max-w-[min(85%,48rem)]">
+        <p className="mb-1 text-xs font-medium text-muted-foreground">
+          {agentName}
+        </p>
+        <p className="whitespace-pre-wrap text-[15px] leading-7 text-break">
+          {message.content}
+        </p>
+        <MessageSources message={message} />
+      </div>
     </li>
   );
 }
 
 interface ChatViewProps {
   variant: "mobile" | "desktop";
+  agentName: string;
   conversation: Conversation | null;
   conversationState: LoadState;
   conversationError: string | null;
@@ -141,6 +138,7 @@ interface ChatViewProps {
 
 export function ChatView({
   variant,
+  agentName,
   conversation,
   conversationState,
   conversationError,
@@ -161,16 +159,7 @@ export function ChatView({
     stream.text.length > 0;
   const busy = isBusy(stream.phase);
   const activity = activityText(stream.phase);
-  const lastTurnUsage = lastTurn
-    ? usageLine(lastTurn.inputTokens, lastTurn.outputTokens, lastTurn.actualUnits)
-    : null;
-  const liveUsage = stream.usage
-    ? usageLine(
-        stream.usage.inputTokens,
-        stream.usage.outputTokens,
-        lastTurn?.actualUnits,
-      )
-    : null;
+  const failure = stream.failure;
 
   useEffect(() => {
     const node = logRef.current;
@@ -194,9 +183,8 @@ export function ChatView({
     return (
       <section aria-label={locale.real.conversation} className="flex min-h-0 flex-1 flex-col">
         <div role="alert" className="px-4 py-4">
-          <p className="text-sm font-medium">{locale.real.conversationError}</p>
-          <p className="mt-1 text-sm text-muted-foreground text-break">
-            {conversationError ?? locale.real.errorCodes.StoreFailure}
+          <p className="text-sm text-muted-foreground">
+            {conversationError ?? locale.real.conversationError}
           </p>
         </div>
       </section>
@@ -213,13 +201,6 @@ export function ChatView({
     );
   }
 
-  const failure = stream.failure;
-  const showFailureNote =
-    lastTurn !== null &&
-    lastTurn !== undefined &&
-    (lastTurn.status === "Failed" || lastTurn.status === "Cancelled") &&
-    stream.phase !== "failed";
-
   return (
     <section
       aria-label={locale.real.conversation}
@@ -233,25 +214,31 @@ export function ChatView({
         role="log"
         aria-label={locale.real.logLabel}
         aria-live="polite"
-        className={cn("scroll-region flex-1 px-4", variant === "desktop" ? "py-5" : "py-3")}
+        className="scroll-region flex-1 px-4 sm:px-6"
         data-chat="messages"
       >
-        <div className={cn("flex flex-col gap-4", variant === "desktop" && "max-w-[78ch]")}>
+        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6 py-8">
           {messages.length === 0 && pendingUser === null && !streamingAssistant ? (
-            <div className="pt-2" data-chat="empty">
-              <p className="text-sm font-medium">{locale.real.emptyConversation}</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {locale.real.emptyConversationHelp}
+            <div className="flex flex-1 flex-col items-center justify-center pb-16 text-center" data-chat="empty">
+              <h2 className="font-heading text-3xl tracking-tight">
+                {locale.real.emptyConversation}
+              </h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {agentName}
               </p>
             </div>
           ) : (
-            <ol className="flex flex-col">
+            <ol className="flex flex-col gap-6">
               {messages.map((message) => (
-                <MessageItem key={message.messageId} message={message} />
+                <MessageItem
+                  key={message.messageId}
+                  message={message}
+                  agentName={agentName}
+                />
               ))}
               {pendingUser !== null &&
               !messages.some((message) => message.messageId === pendingUser.messageId) ? (
-                <MessageItem message={pendingUser} />
+                <MessageItem message={pendingUser} agentName={agentName} />
               ) : null}
               {streamingAssistant ? (
                 <MessageItem
@@ -262,41 +249,44 @@ export function ChatView({
                     createdAt: "",
                     sources: stream.sources,
                   }}
+                  agentName={agentName}
                 />
               ) : null}
             </ol>
           )}
+
+          {busy && !streamingAssistant ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground" aria-hidden="true">
+              <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/60" />
+              <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/40" />
+              <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/20" />
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {showFailureNote ? (
+      {activity !== null ? (
         <p
-          className="shrink-0 border-t border-border px-4 py-2 text-xs text-muted-foreground"
-          data-chat="last-turn"
+          role="status"
+          className="sr-only"
+          data-chat="activity"
+          data-phase={stream.phase}
         >
-          {failureText(lastTurn?.error, locale.real.activity.interrupted)}
+          {activity}
         </p>
       ) : null}
 
       {failure !== null ? (
-        <div role="alert" className="shrink-0 border-t border-border px-4 py-3" data-chat="failure">
-          <p className="text-sm font-medium">{failureText(failure.code, failure.message)}</p>
-          {failure.reservationRetained ? (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {locale.real.reservationRetained}
-            </p>
-          ) : null}
-          {restoredDraft !== undefined ? (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {locale.real.restoredDraft}
-            </p>
-          ) : null}
+        <div role="alert" className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6" data-chat="failure">
+          <p className="text-sm text-destructive">
+            {failureText(failure.code, failure.message)}
+          </p>
           {canRetry ? (
             <Button
               type="button"
               variant="secondary"
               size="lg"
-              className="mt-2 h-11 px-4"
+              className="mt-2 h-8 px-3 text-xs"
               onClick={onRetry}
             >
               {locale.real.retry}
@@ -305,53 +295,25 @@ export function ChatView({
         </div>
       ) : null}
 
-      {activity !== null ? (
-        <p
-          role="status"
-          className="shrink-0 border-t border-border px-4 py-2 text-sm text-muted-foreground"
-          data-chat="activity"
-          data-phase={stream.phase}
-        >
-          {activity}
-        </p>
-      ) : null}
-
-      {liveUsage !== null ? (
-        <p
-          className="shrink-0 border-t border-border px-4 py-2 text-xs text-muted-foreground"
-          data-chat="usage"
-        >
-          {liveUsage}
-        </p>
-      ) : lastTurnUsage !== null ? (
-        <p
-          className="shrink-0 border-t border-border px-4 py-2 text-xs text-muted-foreground"
-          data-chat="usage"
-        >
-          {lastTurnUsage}
-        </p>
-      ) : null}
-
       <div
         className={cn(
-          "shrink-0 border-t border-border px-3 pt-3",
-          variant === "mobile" ? "pb-[max(0.75rem,var(--safe-bottom))]" : "pb-4",
+          "shrink-0 px-3 pt-2 sm:px-6",
+          variant === "mobile" ? "pb-[max(0.75rem,var(--safe-bottom))]" : "pb-5",
         )}
       >
-        <PromptInput
-          key={draftKey}
-          aria-label={locale.real.messageLabel}
-          defaultValue={restoredDraft}
-          minRows={2}
-          maxRows={variant === "mobile" ? 6 : 8}
-          loading={busy}
-          labels={locale.real.prompt}
-          onStop={onStop}
-          onSubmit={onSend}
-        />
-        <p className="mt-1 px-1 text-xs text-muted-foreground">
-          {locale.real.composerHint}
-        </p>
+        <div className="mx-auto w-full max-w-3xl">
+          <PromptInput
+            key={draftKey}
+            aria-label={locale.real.messageLabel}
+            defaultValue={restoredDraft}
+            minRows={1}
+            maxRows={variant === "mobile" ? 6 : 10}
+            loading={busy}
+            labels={locale.real.prompt}
+            onStop={onStop}
+            onSubmit={onSend}
+          />
+        </div>
       </div>
     </section>
   );
