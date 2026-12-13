@@ -139,7 +139,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0012 — Durable scheduler and checkpoint
 - Milestone: Post-MVP
 - Priority: P0
-- Status: Open
+- Status: In Progress (durable lease/checkpoint engine)
 - Dependencies: SW-0008, SW-0011
 - [ ] Implementation
 - [ ] Acceptance: Lease, duplicate wake, restart, pause, budget concurrency tests.
