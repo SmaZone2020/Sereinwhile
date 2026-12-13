@@ -1,6 +1,6 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-13 16:00 Beijing (UTC+8)
+Last updated: 2026-12-13 16:15 Beijing (UTC+8)
 Operator: autonomous OpenCode session
 
 This file is the human handoff for the unattended shift. It lists what has been
@@ -44,6 +44,21 @@ and browser), SW-0013, SW-0031, SW-0032 Docker and SW-0036. Residual windows
 (the settlement-to-draft write, silent draft-save failure, startup-only recovery
 and conflict-draft retention) are documented. The integration branch remains on
 decision B; merging the experimental branch is a separate review decision.
+
+## Product access (decision B)
+
+- Local URL: `https://127.0.0.1:5217/`
+- LAN URL: `https://10.17.227.179:5217/`
+- Username: `owner`
+- Password: read it from `certs/access-token.txt` in the integration worktree
+  (git-ignored; not stored in the repository, logs or chat).
+- The certificate is self-signed; accept the browser warning once. For another
+  device, allow inbound TCP 5217 in Windows Firewall if the LAN page does not
+  load. If the IP changes, regenerate the certificate with the new IP in its SAN.
+- The stack runs from `compose.yaml` with a local `.env`; it preserves the
+  existing `sereinwhile-postgres-data` volume. `/api/health` stays open for the
+  container probe; every other route requires the token. The default loopback
+  stack and all test runners explicitly disable this profile.
 
 ## Backend completion (12:00-18:00 shift)
 
@@ -173,8 +188,10 @@ requires your identity-provider decision.
 6. **Native coverage**: Android WebView, iOS WKWebView, real OS IME/keyboard,
    rotation, device safe areas, screen reader, high-contrast and 200% zoom are
    Not Run. SW-0006 is a Web shell, not native validation.
-7. **Network exposure**: the Host has no authentication, TLS, CSRF/Origin
-   protection, rate limiting or multi-user authorization. Keep it loopback-only.
+7. **Network exposure**: the remote single-owner profile (decision B) is
+   implemented with a local access token, TLS and loopback health. Keep the
+   token private and do not treat this as multi-user authentication; OIDC/roles
+   remain unimplemented.
 8. **Rotate the test API key after the live smoke if it is not disposable.**
    The key was supplied in chat and used only for the real `deepseek-flash`
    smoke through a process environment variable. It is not stored in the

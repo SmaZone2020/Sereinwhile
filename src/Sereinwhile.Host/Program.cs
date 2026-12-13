@@ -44,7 +44,13 @@ builder.WebHost.ConfigureKestrel(options =>
     IPAddress address = string.Equals(configuration.BindAddress, "localhost", StringComparison.OrdinalIgnoreCase)
         ? IPAddress.Loopback
         : IPAddress.Parse(configuration.BindAddress);
-    options.Listen(address, configuration.Port);
+    options.Listen(address, configuration.Port, listen =>
+    {
+        if (configuration.UsesHttps)
+        {
+            listen.UseHttps(configuration.TlsCertPath!, configuration.TlsCertPassword ?? string.Empty);
+        }
+    });
 });
 
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -110,6 +116,46 @@ app.Use(async (context, next) =>
     await next();
 });
 
+if (configuration.RequiresAuth)
+{
+    var authLimiter = new AuthFailureLimiter();
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path.Equals("/api/health", StringComparison.Ordinal))
+        {
+            await next();
+            return;
+        }
+
+        if (!HostAccessControl.IsAuthorized(context.Request, configuration.AccessToken!))
+        {
+            if (!authLimiter.TryAcquire(context.Connection.RemoteIpAddress?.ToString()))
+            {
+                context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                await context.Response.WriteAsJsonAsync(
+                    new ApiError("TooManyRequests", "Too many failed authentication attempts."));
+                return;
+            }
+
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.Headers.WWWAuthenticate = "Basic realm=\"Sereinwhile\", charset=\"UTF-8\"";
+            await context.Response.WriteAsJsonAsync(
+                new ApiError("Unauthorized", "A local access token is required."));
+            return;
+        }
+
+        if (HostAccessControl.IsMutating(context.Request) && !HostAccessControl.IsSameOrigin(context.Request))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(
+                new ApiError("OriginRejected", "The request origin is not allowed."));
+            return;
+        }
+
+        await next();
+    });
+}
+
 MapChatEndpoints(app, configuration);
 MapMemoryEndpoints(app, configuration);
 
@@ -128,11 +174,13 @@ else
     Console.WriteLine($"Web root not found at {webRoot}; serving API only.");
 }
 
-string bindBoundary = configuration.AllowContainerBind
-    ? "container bind opt-in active; publish only to a loopback host interface"
-    : "loopback only";
+string bindBoundary = configuration.AllowRemote
+    ? $"remote single-owner profile (token required{(configuration.UsesHttps ? ", TLS" : string.Empty)})"
+    : configuration.AllowContainerBind
+        ? "container bind opt-in active; publish only to a loopback host interface"
+        : "loopback only";
 Console.WriteLine(
-    $"Sereinwhile SW-0032 host listening on {configuration.ListenUrl} ({bindBoundary}, single local owner).");
+    $"Sereinwhile host listening on {configuration.ListenUrl} ({bindBoundary}, single local owner).");
 Console.WriteLine(
     configuration.Route is null
         ? "No trusted provider route is configured; chat requests will fail closed."
@@ -147,7 +195,9 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
     app.MapGet("/api/host", () =>
         Results.Ok(new HostDto(
             "local",
-            "not-implemented-loopback-only",
+            configuration.RequiresAuth
+                ? configuration.UsesHttps ? "token-basic-tls" : "token-basic"
+                : "not-implemented-loopback-only",
             "single-owner")));
 
     app.MapGet("/api/roster", async (ChatService chat, CancellationToken cancellationToken) =>

@@ -72,6 +72,11 @@ project. It does not run a global volume prune.
 | `SEREINWHILE_DEMO_PROVIDER_KEY` | `local-demo-not-a-secret` | Clearly non-secret demo bearer key shared by the Host and synthetic provider. |
 | `SEREINWHILE_DEMO_GRANT_EXPIRY` | `2030-12-31T23:59:59Z` | Fixed synthetic demo grant expiry. It keeps repeated starts on the original grant. Changing it after a demo volume exists changes the idempotent create payload; reset the local volume or expect a fail-closed idempotency conflict. |
 | `SEREINWHILE_DREAMING_INTERVAL_SECONDS` | empty | Opt-in Host Dreaming loop period (1-3600 seconds). Empty disables the loop; the smoke runner uses 2 seconds. |
+| `SEREINWHILE_ALLOW_REMOTE` | `0` | `1` enables the remote single-owner profile and requires the token and TLS certificate below. It also permits a specific LAN bind address. |
+| `SEREINWHILE_ACCESS_TOKEN` | empty | 32-256 non-whitespace characters. When set, every route except `/api/health` requires `Authorization: Bearer <token>` or the browser's native Basic prompt (`owner:<token>`). |
+| `SEREINWHILE_TLS_CERT_PATH` | empty | TLS certificate path, usually `/certs/sereinwhile.pfx` inside Compose. Enables HTTPS. |
+| `SEREINWHILE_TLS_CERT_PASSWORD` | empty | PFX password. Keep it in a local `.env` or environment, never in the repository. |
+| `SEREINWHILE_CERT_DIR` | `./certs` | Host directory mounted read-only at `/certs` for the certificate. It is git-ignored. |
 | `SEREINWHILE_SOAK_SECONDS` | empty | Runner-only opt-in: after the normal checks, keep the isolated stack running and poll `/api/health` every 30 seconds for this many seconds. Unset or `0` disables the phase. |
 | `SEREINWHILE_VOLUME_NAME` | `sereinwhile-postgres-data` | Named PostgreSQL volume. |
 | `SEREINWHILE_NETWORK_NAME` | `sereinwhile-internal` | Internal Compose network for the Host, database and provider. |
@@ -104,6 +109,20 @@ a fresh local volume or a host-side control-plane setup for a new grant.
 A Host or container restart marks any pending chat turn as interrupted without
 releasing its budget reservation. Completed conversations and their messages
 remain in the named PostgreSQL volume and resume after the Host restarts.
+
+## Remote single-owner profile
+
+The default stack stays loopback-only over HTTP. The remote profile is opt-in:
+set `SEREINWHILE_ALLOW_REMOTE=1`, a 32+ character `SEREINWHILE_ACCESS_TOKEN`, a
+PFX `SEREINWHILE_TLS_CERT_PATH`, its `SEREINWHILE_TLS_CERT_PASSWORD`, and publish
+on the desired interface (for example
+`SEREINWHILE_PUBLISH_INTERFACE=0.0.0.0`). A self-signed certificate produces a
+browser warning that must be accepted; do not reuse the demo password or token
+for anything public. The browser receives the native Basic-auth prompt; API
+clients can send `Authorization: Bearer <token>`. Requests without credentials
+get 401 with a Basic challenge, cross-origin mutations get 403, and repeated
+failures get 429. `/api/health` remains open for the container probe. The Host
+still has one owner and no multi-user authorization; keep the token private.
 
 The EF migration history table is pinned to `public.__EFMigrationsHistory`. This
 keeps a second start from moving the history table into the `sereinwhile` schema
@@ -149,7 +168,8 @@ Environment: Windows, Docker Engine 29.7.2, Docker Compose v5.5.0, .NET SDK
 | `$env:SEREINWHILE_SOAK_SECONDS='300'; node tests/contracts/SW-0032/runner.mjs` | All checks passed, then the isolated stack stayed healthy for 300 seconds with the 2-second Dreaming loop enabled; the project resources were removed. |
 | `$env:SEREINWHILE_SOAK_SECONDS='1800'; node tests/contracts/SW-0032/runner.mjs` | All checks passed, then the isolated stack stayed healthy for 1,800 seconds with the 2-second Dreaming loop enabled; the project resources were removed. |
 | `$env:SEREINWHILE_SOAK_SECONDS='7200'; node tests/contracts/SW-0032/runner.mjs` | All checks passed, then the isolated stack stayed healthy for 7,200 seconds with the 2-second Dreaming loop enabled; five chat turns during the soak passed with validated usage; the project resources were removed. |
-| `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` | 15 checks passed. |
+| Remote-profile product probe (2026-12-13) | HTTPS with a self-signed PFX and a local access token: `/api/health` returned 200 without credentials, `/api/roster` returned 401 without credentials, the same route returned 200 with the token, the LAN address served the health route, and an authenticated chat turn completed with usage 12/8 and 28 units. The real Web page loaded with the native Basic credentials and showed the Analyst roster. |
+| `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` | 22 checks passed, including the remote token/TLS configuration and access-control checks. |
 | `docker compose up -d --build --wait` | The default stack served `/api/health` with `{"status":"ok"}` and the real page with title `Sereinwhile` at `http://127.0.0.1:5217/`. The roster contained the four demo Agents and the revoked seed. |
 | `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` | Passed with 0 warnings and 0 errors; Persistence and dependencies built transitively. |
 | `dotnet format ... --verify-no-changes --no-restore` | Passed for Host, Persistence and the SW-0032 fixture. |

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text;
+using Microsoft.AspNetCore.Http;
 using Sereinwhile.Host;
 
 namespace Sereinwhile.Contracts.SW0032;
@@ -19,6 +21,10 @@ internal static class Program
         "SEREINWHILE_DATABASE",
         "SEREINWHILE_BIND_ADDRESS",
         "SEREINWHILE_ALLOW_CONTAINER_BIND",
+        "SEREINWHILE_ALLOW_REMOTE",
+        "SEREINWHILE_ACCESS_TOKEN",
+        "SEREINWHILE_TLS_CERT_PATH",
+        "SEREINWHILE_TLS_CERT_PASSWORD",
         "SEREINWHILE_PORT",
         "SEREINWHILE_WEB_ROOT",
         "SEREINWHILE_MAX_OUTPUT_TOKENS",
@@ -112,6 +118,69 @@ internal static class Program
             Overrides(("SEREINWHILE_BIND_ADDRESS", "not-an-ip")),
             "loopback address or an IP address");
 
+        const string Token = "0123456789abcdef0123456789abcdef01234567";
+        ExpectSuccess(
+            "the remote single-owner profile requires and accepts token and TLS",
+            Overrides(
+                ("SEREINWHILE_BIND_ADDRESS", "0.0.0.0"),
+                ("SEREINWHILE_ALLOW_CONTAINER_BIND", "1"),
+                ("SEREINWHILE_ALLOW_REMOTE", "1"),
+                ("SEREINWHILE_ACCESS_TOKEN", Token),
+                ("SEREINWHILE_TLS_CERT_PATH", "C:\\certs\\sereinwhile.pfx")),
+            configuration =>
+            {
+                True(configuration.AllowRemote);
+                True(configuration.RequiresAuth);
+                True(configuration.UsesHttps);
+                Equal("https://0.0.0.0:5217", configuration.ListenUrl);
+            });
+
+        ExpectSuccess(
+            "a specific LAN address is accepted with the remote profile",
+            Overrides(
+                ("SEREINWHILE_BIND_ADDRESS", "192.0.2.10"),
+                ("SEREINWHILE_ALLOW_REMOTE", "1"),
+                ("SEREINWHILE_ACCESS_TOKEN", Token),
+                ("SEREINWHILE_TLS_CERT_PATH", "C:\\certs\\sereinwhile.pfx")),
+            configuration => Equal("192.0.2.10", configuration.BindAddress));
+
+        ExpectFailure(
+            "the remote profile without a token is rejected",
+            Overrides(
+                ("SEREINWHILE_BIND_ADDRESS", "0.0.0.0"),
+                ("SEREINWHILE_ALLOW_CONTAINER_BIND", "1"),
+                ("SEREINWHILE_ALLOW_REMOTE", "1"),
+                ("SEREINWHILE_TLS_CERT_PATH", "C:\\certs\\sereinwhile.pfx")),
+            "requires SEREINWHILE_ACCESS_TOKEN");
+
+        ExpectFailure(
+            "the remote profile without TLS is rejected",
+            Overrides(
+                ("SEREINWHILE_BIND_ADDRESS", "0.0.0.0"),
+                ("SEREINWHILE_ALLOW_CONTAINER_BIND", "1"),
+                ("SEREINWHILE_ALLOW_REMOTE", "1"),
+                ("SEREINWHILE_ACCESS_TOKEN", Token)),
+            "requires SEREINWHILE_ACCESS_TOKEN and SEREINWHILE_TLS_CERT_PATH");
+
+        ExpectFailure(
+            "a short access token is rejected",
+            Overrides(("SEREINWHILE_ACCESS_TOKEN", "short")),
+            "32-256");
+
+        ExpectSuccess(
+            "TLS and a token are accepted on loopback",
+            Overrides(
+                ("SEREINWHILE_ACCESS_TOKEN", Token),
+                ("SEREINWHILE_TLS_CERT_PATH", "C:\\certs\\sereinwhile.pfx")),
+            configuration =>
+            {
+                True(configuration.RequiresAuth);
+                True(configuration.UsesHttps);
+                Equal("https://127.0.0.1:5217", configuration.ListenUrl);
+            });
+
+        AccessControlChecks(Token);
+
         ExpectSuccess(
             "demo grant expiry and revoked seed have deterministic defaults",
             Overrides(("SEREINWHILE_BOOTSTRAP_SCENARIO", "demo")),
@@ -161,6 +230,51 @@ internal static class Program
                 ? "SW-0032 host bind and bootstrap configuration checks passed."
                 : $"SW-0032 host bind and bootstrap configuration checks failed: {_failures}.");
         return _failures == 0 ? 0 : 1;
+    }
+
+    private static void AccessControlChecks(string token)
+    {
+        try
+        {
+            var context = new DefaultHttpContext();
+            False(HostAccessControl.IsAuthorized(context.Request, token));
+
+            context.Request.Headers.Authorization = $"Bearer {token}";
+            True(HostAccessControl.IsAuthorized(context.Request, token));
+
+            context.Request.Headers.Authorization =
+                $"Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes($"owner:{token}"))}";
+            True(HostAccessControl.IsAuthorized(context.Request, token));
+
+            context.Request.Headers.Authorization = "Bearer wrong-token";
+            False(HostAccessControl.IsAuthorized(context.Request, token));
+
+            context.Request.Headers.Authorization = "Basic not-base64!";
+            False(HostAccessControl.IsAuthorized(context.Request, token));
+
+            var sameOrigin = new DefaultHttpContext();
+            sameOrigin.Request.Scheme = "https";
+            sameOrigin.Request.Host = new HostString("sereinwhile.test:5217");
+            sameOrigin.Request.Headers.Origin = "https://sereinwhile.test:5217";
+            True(HostAccessControl.IsSameOrigin(sameOrigin.Request));
+
+            sameOrigin.Request.Headers.Origin = "https://attacker.test:5217";
+            False(HostAccessControl.IsSameOrigin(sameOrigin.Request));
+
+            sameOrigin.Request.Headers.Origin = string.Empty;
+            True(HostAccessControl.IsSameOrigin(sameOrigin.Request));
+
+            sameOrigin.Request.Method = HttpMethods.Post;
+            True(HostAccessControl.IsMutating(sameOrigin.Request));
+            sameOrigin.Request.Method = HttpMethods.Get;
+            False(HostAccessControl.IsMutating(sameOrigin.Request));
+
+            Pass("token, Basic/Bearer, origin and mutating-method checks");
+        }
+        catch (Exception exception)
+        {
+            Fail("access control checks", exception.Message);
+        }
     }
 
     private static void ExpectSuccess(

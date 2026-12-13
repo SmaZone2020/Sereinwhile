@@ -8,8 +8,12 @@ code; this document describes the wire contract the Web client actually uses.
 
 ## 1. Scope and trust boundary
 
-- The Host is a loopback-only, single-owner local service. There is no login,
-  session, bearer token, TLS or CSRF/Origin protection.
+- The Host is a single-owner service. The default bind remains loopback-only
+  with no authentication. The optional remote profile requires a 32+ character
+  access token, a TLS certificate and `SEREINWHILE_ALLOW_REMOTE=1`; the browser
+  can use the native Basic-auth prompt or a Bearer header, and `/api/health`
+  stays open for the container probe. Requests without the token get 401, a
+  cross-origin mutation gets 403, and repeated failures get 429.
 - The owner identity is `SEREINWHILE_OWNER_USER_ID`, read only by the Host. No
   request field, query parameter or browser control selects the owner.
 - The provider route, endpoint, price, model and secret-key name are Host
@@ -18,10 +22,13 @@ code; this document describes the wire contract the Web client actually uses.
 - Request DTOs use `JsonUnmappedMemberHandling.Disallow`: an unknown field is a
   400 before the handler runs. In particular, sending `ownerUserId`,
   `endpoint`, `price` or a credential field is rejected.
-- The default bind is loopback. A container-only opt-in permits the wildcard
-  bind inside Compose; the published host port remains loopback.
-- This is not a public API. Do not expose it beyond the local trusted host
-  without the authentication/TLS/authorization work in the backlog.
+- The default bind is loopback. The explicit remote profile requires the access
+  token and TLS certificate above and `SEREINWHILE_ALLOW_REMOTE=1`; a
+  container-only opt-in permits the wildcard bind inside Compose. The published
+  host port defaults to loopback.
+- This is not a public multi-user API. The remote profile is single-owner; do
+  not expose it to multiple users without the identity/authorization work in the
+  backlog.
 
 Base URL in the local Compose stack: `http://127.0.0.1:5217/`. The Host also
 serves the built Web client from the same origin; API calls are relative.
@@ -53,7 +60,7 @@ id is reported as not found; existence is not disclosed.
 ### `HostDto`
 
 ```json
-{ "mode": "local", "authentication": "not-implemented-loopback-only", "boundary": "single-owner" }
+{ "mode": "local", "authentication": "token-basic-tls", "boundary": "single-owner" }
 ```
 
 ### `AgentDto` and grants
@@ -209,9 +216,9 @@ the future; delete and supersede take no body. These lifecycle calls return 204,
 
 Memory conflicts and lifecycle errors use `{ "error": "...", "message": "..." }`
 like the chat API. `InvalidRequest` is 400, `NotFound` is 404, `StoreFailure` is
-503 and `AgentNotFound` is 404. The memory API is loopback-only and has no
-authentication, TLS, rate limiting or multi-owner authorization; do not expose it
-beyond the local trusted host.
+503 and `AgentNotFound` is 404. The memory API uses the same Host access boundary
+as chat: open on loopback, or a token over TLS in the remote profile. It has no
+multi-owner authorization.
 
 ## 3. Sending a message
 
@@ -390,8 +397,8 @@ deterministic local provider. Do not put real credentials in a request.
 
 ## 7. Not implemented
 
-- Authentication, user accounts, multi-owner identity, TLS, CSRF/Origin checks,
-  rate limiting or per-route authorization.
+- Multi-owner identity, user accounts, OIDC/session login, per-route roles and
+  a browser admin surface. The remote profile is a single-owner token boundary.
 - HTTP admin/Agent management. Agent lifecycle is the host-side
   `Sereinwhile.Admin` CLI; there is no browser admin surface.
 - Conversation rename/delete, message pagination, search, attachments, tool

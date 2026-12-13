@@ -15,7 +15,7 @@ public static class HostBindPolicy
     public const string ContainerOptInVariable = "SEREINWHILE_ALLOW_CONTAINER_BIND";
     public const string DefaultBindAddress = "127.0.0.1";
 
-    public static string Resolve(string? requested, bool allowContainerBind)
+    public static string Resolve(string? requested, bool allowContainerBind, bool allowRemote = false)
     {
         string value = string.IsNullOrWhiteSpace(requested)
             ? DefaultBindAddress
@@ -30,6 +30,11 @@ public static class HostBindPolicy
         {
             throw new InvalidOperationException(
                 "SEREINWHILE_BIND_ADDRESS must be a loopback address or an IP address.");
+        }
+
+        if (allowRemote)
+        {
+            return value;
         }
 
         if (!allowContainerBind)

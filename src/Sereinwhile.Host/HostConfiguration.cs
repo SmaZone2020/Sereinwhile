@@ -30,6 +30,10 @@ public sealed class HostConfiguration
         string connectionString,
         string bindAddress,
         bool allowContainerBind,
+        bool allowRemote,
+        string? accessToken,
+        string? tlsCertPath,
+        string? tlsCertPassword,
         int port,
         string webRoot,
         ModelProviderRoute? route,
@@ -49,6 +53,10 @@ public sealed class HostConfiguration
         ConnectionString = connectionString;
         BindAddress = bindAddress;
         AllowContainerBind = allowContainerBind;
+        AllowRemote = allowRemote;
+        AccessToken = accessToken;
+        TlsCertPath = tlsCertPath;
+        TlsCertPassword = tlsCertPassword;
         Port = port;
         WebRoot = webRoot;
         Route = route;
@@ -77,6 +85,23 @@ public sealed class HostConfiguration
     /// not change the Compose host-side loopback publication default.
     /// </summary>
     public bool AllowContainerBind { get; }
+
+    /// <summary>
+    /// True when the owner explicitly enabled the remote single-user profile. It
+    /// requires an access token and a TLS certificate; the default remains
+    /// loopback-only.
+    /// </summary>
+    public bool AllowRemote { get; }
+
+    public string? AccessToken { get; }
+
+    public string? TlsCertPath { get; }
+
+    public string? TlsCertPassword { get; }
+
+    public bool RequiresAuth => AccessToken is not null;
+
+    public bool UsesHttps => TlsCertPath is not null;
 
     public int Port { get; }
 
@@ -124,8 +149,8 @@ public sealed class HostConfiguration
 
     public string ListenUrl =>
         BindAddress.Contains(':', StringComparison.Ordinal)
-            ? $"http://[{BindAddress}]:{Port.ToString(CultureInfo.InvariantCulture)}"
-            : $"http://{BindAddress}:{Port.ToString(CultureInfo.InvariantCulture)}";
+            ? $"{(UsesHttps ? "https" : "http")}://[{BindAddress}]:{Port.ToString(CultureInfo.InvariantCulture)}"
+            : $"{(UsesHttps ? "https" : "http")}://{BindAddress}:{Port.ToString(CultureInfo.InvariantCulture)}";
 
     public static HostConfiguration Load()
     {
@@ -138,9 +163,26 @@ public sealed class HostConfiguration
 
         string connectionString = Require("SEREINWHILE_DATABASE");
         bool allowContainerBind = ReadBoolean(HostBindPolicy.ContainerOptInVariable, fallback: false);
+        bool allowRemote = ReadBoolean("SEREINWHILE_ALLOW_REMOTE", fallback: false);
         string bindAddress = HostBindPolicy.Resolve(
             Optional("SEREINWHILE_BIND_ADDRESS"),
-            allowContainerBind);
+            allowContainerBind,
+            allowRemote);
+        string? accessToken = Optional("SEREINWHILE_ACCESS_TOKEN");
+        string? tlsCertPath = Optional("SEREINWHILE_TLS_CERT_PATH");
+        string? tlsCertPassword = Optional("SEREINWHILE_TLS_CERT_PASSWORD");
+        if (accessToken is not null
+            && (accessToken.Length is < 32 or > 256 || accessToken.Any(char.IsWhiteSpace) || accessToken.Any(char.IsControl)))
+        {
+            throw new InvalidOperationException(
+                "SEREINWHILE_ACCESS_TOKEN must be 32-256 non-whitespace, non-control characters.");
+        }
+
+        if (allowRemote && (accessToken is null || tlsCertPath is null))
+        {
+            throw new InvalidOperationException(
+                "SEREINWHILE_ALLOW_REMOTE=1 requires SEREINWHILE_ACCESS_TOKEN and SEREINWHILE_TLS_CERT_PATH.");
+        }
 
         int port = ReadInt("SEREINWHILE_PORT", DefaultPort, 1, 65_535);
         string webRoot = Optional("SEREINWHILE_WEB_ROOT") ?? "wwwroot";
@@ -204,6 +246,10 @@ public sealed class HostConfiguration
             connectionString,
             bindAddress,
             allowContainerBind,
+            allowRemote,
+            accessToken,
+            tlsCertPath,
+            tlsCertPassword,
             port,
             webRoot,
             route,
