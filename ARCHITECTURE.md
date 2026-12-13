@@ -34,6 +34,10 @@ SW-0019 adds an in-memory bounded-task and tool-approval core: sequential checkp
 
 SW-0020 adds an in-memory temporal world model: owner/Agent/project-scoped claims, half-open validity, conflict/duplicate detection, source and observation provenance, file-event ingestion with path/hash validation, supersession and recursive deletion of derived claims. It reads no file content and is not durable. [SW-0020 evidence](tests/contracts/SW-0020/README.md).
 
+SW-0021 adds an in-memory profile and plugin lifecycle: style-only persona replacement that cannot widen permissions, versioned/scoped profile facts, reviewed plugin manifests with allowlisted protocol/content hash/owner-approved capabilities, and install/enable/disable/revoke with enabled-capability authorization. No plugin code is loaded. [SW-0021 evidence](tests/contracts/SW-0021/README.md).
+
+SW-0021 adds an in-memory profile/plugin lifecycle: style-only persona replacement that cannot widen owner permissions, versioned profile facts, reviewed plugin manifests with an allowed protocol, content hash and owner-approved capabilities, and a one-way enable/disable/revoke lifecycle with capability isolation. Plugin code is never loaded. [SW-0021 evidence](tests/contracts/SW-0021/README.md).
+
 SW-0020 adds an in-memory temporal world model: owner/Agent/project-scoped claims with half-open validity intervals, source/observed/hash provenance, overlapping-value conflict detection, supersession, recursive derived-claim deletion and file-event ingestion. It reads no file content; durable storage, ranking, Living Project UI and Host integration are later slices. [SW-0020 evidence](tests/contracts/SW-0020/README.md).
 
 The current executable contract is documented separately from the long-term design archive: [HTTP/SSE contract](docs/architecture/API_CONTRACT.md), [database schema](docs/architecture/DATABASE_SCHEMA.md), and [Web client/UI baseline](docs/architecture/WEB_CLIENT.md). The first two describe the integration branch; the database document marks the unmerged SW-0037 completion-draft extension explicitly.
