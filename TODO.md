@@ -367,6 +367,26 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - Evidence: 2026-12-13. Added `src/Sereinwhile.Admin` and the `AgentControlService.ListAgentsAsync` read boundary. `dotnet build src/Sereinwhile.Admin/Sereinwhile.Admin.csproj -c Release` passed with 0 warnings/0 errors. `node tests/contracts/SW-0036/runner.mjs` passed with a disposable PostgreSQL 18 cluster: empty roster, empty recovery report, unmigrated database fails closed with `StoreUnavailable` before migration, create (Paused v1), list, show, resume (v2), configure (v3), pause (v4), idempotent pause replay, resume (v5), revoke (v6), export without credential value, audit, stale-version rejection, and a populated recovery fixture (active reservation, pending turn bound to it, settled orphan, completed control with a stored assistant message, a completed turn whose assistant message is missing that must still be reported, and a second owner whose reservation and turn must not leak). The recovery report is read-only and reports the three diagnostic groups; it is not an automatic settlement or repair path. No provider/network call; no credential value printed. Not Run: HTTP admin API, browser UI, live provider.
 - Commit: `b36f2ee`; recovery report `613d385`, populated fixture `95e3c76`/`0d3928d`, scoped isolation `2c3afd9`
 
+## SW-0038 - Durable outbox consumer
+- Milestone: Post-MVP
+- Priority: P0
+- Status: In Progress (receipt/effect consumer and fixture)
+- Dependencies: SW-0008
+- [ ] Implementation
+- [ ] Acceptance: Durable receipt/effect dedupe, redelivery, handler rollback/retry and concurrent consumers.
+- Evidence: Not Run
+- Commit: None
+
+## SW-0038 — Durable outbox consumer
+- Milestone: Post-MVP
+- Priority: P0
+- Status: In Progress (transactional receipt/effect consumer)
+- Dependencies: SW-0008
+- [ ] Implementation
+- [ ] Acceptance: claim with SKIP LOCKED, duplicate delivery dedupe, handler rollback/retry, receipt/effect/ack atomicity and concurrent-consumer tests.
+- Evidence: Not Run
+- Commit: None
+
 ## Backlog
 - Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host. SW-0017 is loopback-only and rejects non-loopback binding; broader exposure also needs TLS, origin/CSRF protection, per-route authorization, rate limiting and a multi-user data review.
 - Emit control-plane state changes to the durable outbox/event path once a consumer is authorized; SW-0013 commits state, receipts and audit only.
