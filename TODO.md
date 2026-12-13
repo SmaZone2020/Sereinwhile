@@ -164,7 +164,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Opt-in allowed public sources, stop on no value/budget; verifiable discoveries.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Exploration](src/Sereinwhile.Exploration/Sereinwhile.Exploration.csproj): explicit topic opt-in, source id/class/host allowlists, HTTPS-only public URLs without credentials, SHA-256 evidence hashes, future-dated-evidence rejection, source/discovery/deadline budgets, content-hash/URL dedupe, confidence filtering, expiry and typed cancellation/source-failure stops. [The SW-0014 fixture](tests/contracts/SW-0014/README.md) passed five check groups (opt-in/verifiable discoveries, dedupe/quality, budgets/deadline, policy/evidence, cancellation/failure). Release build and format passed for the library and fixture; `node scripts/quality.mjs` includes the Exploration build/format gate. Known limits: no HTTP/search/RSS adapter, persistence, ranking, scheduler or Host/API/UI; the injected source is a read-only boundary and the caller owns access policy.
-- Commit: pending
+- Commit: `b075383`; the same commit also carries SW-0015.
 
 ## SW-0015 — Proactive communication and Inbox
 - Milestone: v0.3
@@ -174,7 +174,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Quiet hours, suppress, dedupe and actual delivery, no focus theft.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Communication](src/Sereinwhile.Communication/Sereinwhile.Communication.csproj): proactive opt-in, the documented value formula, quiet hours in the configured time zone (including midnight wrapping), daily limit, minimum interval, topic mute, expiry, message/dedupe-key replay protection, explicit channel authorization, two-attempt typed retry and delivery receipts. The engine has no focus/open/activate API; delivery only updates the Inbox item and receipt. [The SW-0015 fixture](tests/contracts/SW-0015/README.md) passed five check groups (value/quiet/opt-in/mute, submit/dedupe/expiry, limits, delivery/receipts/retry, validation/no-focus). Release build and format passed for the library and fixture; `node scripts/quality.mjs` includes the Communication build/format gate. Known limits: in-memory/single-process, no PostgreSQL Inbox or receipt table, no external channel adapter, no digest batching, scheduler, model or Host/API/UI.
-- Commit: pending
+- Commit: `b075383`; the same commit also carries SW-0014.
 
 ## SW-0016 — Memory and Dreaming
 - Milestone: v0.3
