@@ -245,7 +245,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Real state, version diff, controlled editing and rollback.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Mind](src/Sereinwhile.Mind/Sereinwhile.Mind.csproj): optimistic versioned mind state with history/rollback, scope-bound journal with visibility and log redaction, prompt drafts with SHA-256 hashes, explicit review/activation, supersession, line-level diff and versioned rollback. [The SW-0022 fixture](tests/contracts/SW-0022/README.md) passed five groups. Release build and format passed; no persistence, UI, model call, token counter or Host/API is claimed.
-- Commit: pending
+- Commit: `2aba09d`; the same commit also carries the mind/prompt quality gate.
 
 ## SW-0023 — Evolution, Skill Studio and Lab
 - Milestone: v0.8
@@ -255,27 +255,27 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Isolated evaluation, reviewed drafts, no automatic install or rule change.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Evolution](src/Sereinwhile.Evolution/Sereinwhile.Evolution.csproj): draft proposals with kind/rationale/source hash, explicit reviewer approve/reject, idempotent revocation, approved-proposal gating for isolated experiments, running/completed/aborted experiment records with metrics, and scope isolation. There is no apply/install method; completing an experiment leaves the proposal Approved. [The SW-0023 fixture](tests/contracts/SW-0023/README.md) passed four groups. Release build and format passed; no evaluator/sandbox, persistence, Host/API or UI is claimed.
-- Commit: pending
+- Commit: `71ca5f5`; the same commit also carries the evolution/lab quality gate.
 
 ## SW-0024 — Platform packaging and soak
 - Milestone: v0.9
 - Priority: P0
-- Status: Open
+- Status: Review (Docker/quality evidence exists; native matrix and long-run soak not run)
 - Dependencies: SW-0018, SW-0023
 - [ ] Implementation
 - [ ] Acceptance: Native matrix, recovery, long-run tests, privacy and license review.
-- Evidence: Not Run
-- Commit: None
+- Evidence: 2026-12-13. The existing SW-0032 Docker/Compose composition and the repository quality matrix pass for the local Host/web/synthetic provider path; SW-0005 and SW-0006 remain local probes. Not Run: real Windows/Android native matrix, multi-hour soak, crash/restart under load, privacy review and license review. This is an operational/platform task, not a new backend slice; no completion is claimed.
+- Commit: None for SW-0024; Docker evidence remains in the SW-0032 slice.
 
 ## SW-0025 — Release readiness
 - Milestone: v1.0
 - Priority: P0
-- Status: Open
+- Status: Blocked (release/tag requires explicit user authorization; native/soak evidence incomplete)
 - Dependencies: SW-0024
 - [ ] Implementation
 - [ ] Acceptance: Document gates, accessibility and benchmark evidence; tag/release explicitly approved.
-- Evidence: Not Run
-- Commit: None
+- Evidence: The repository quality gate, CHANGELOG and TODO are the current readiness record. Not Run: native packaging, long-run soak, accessibility evidence, release notes sign-off, tag/release. No tag, release or push is authorized in this shift.
+- Commit: None; no release action.
 
 ## SW-0026 — Commons and optional cloud
 - Milestone: v2.0
