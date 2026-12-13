@@ -10,10 +10,12 @@ one retained SW-0009 policy session covers authorization, durable budget
 reservation, `BeginExecution`, provider streaming, the provider-validated usage
 receipt and settlement.
 
-No live provider, paid endpoint, user account, Docker composition, tool
-execution, desktop automation, background scheduler or autonomous action is part
-of this slice. SW-0032 must be verified separately before the full MVP exit is
-claimed.
+The deterministic slice uses no live provider, paid endpoint, user account,
+Docker composition, tool execution, desktop automation, background scheduler or
+autonomous action. An explicit opt-in operator smoke
+(`tests/contracts/SW-0017/live.mjs`) exists for a real endpoint; it is not part
+of CI or the default verification. SW-0032 must be verified separately before
+the full MVP exit is claimed.
 
 ## What is enforced
 
@@ -168,6 +170,29 @@ matrix, checks the request boundary, restarts only the Host and verifies the
 conversation resumes. Both runners stop every process and remove only the temp
 cluster directory they created. They never contact an external service.
 
+### Optional live provider smoke
+
+`live.mjs` is an operator check for a real OpenAI-compatible endpoint. It is Not
+Run unless explicitly enabled, and it makes one short paid request.
+
+```powershell
+$env:SEREINWHILE_LIVE_TEST = "1"
+$env:SEREINWHILE_LIVE_API_KEY = "<credential>"
+$env:SEREINWHILE_LIVE_ENDPOINT = "https://host/v1/chat/completions"
+$env:SEREINWHILE_LIVE_MODEL = "<model>"
+$env:PG_BIN = "C:\Program Files\PostgreSQL\18\bin"
+node tests/contracts/SW-0017/live.mjs
+```
+
+It starts a disposable PostgreSQL cluster and the real Host with the demo
+bootstrap, sends one short message, and checks the streamed completion, usage,
+persisted messages/turn and budget settlement. The credential is read only from
+the process environment; it is not written to the repository, database or
+output. HTTPS is required unless the endpoint is loopback.
+`SEREINWHILE_LIVE_MAX_OUTPUT_TOKENS` defaults to 1024 because reasoning models
+can consume output tokens before emitting visible content. The runner removes
+only its own temp cluster. Do not run it in CI.
+
 The SW-0006 fixture mode remains available with `?mode=fixture`. Its matrix was
 rerun with the updated query:
 
@@ -196,6 +221,15 @@ Node 24.13.0, npm 11.6.2, Chrome 158.0.8127.108, Python 3.14.5, Playwright 1.62.
 | `node scripts/quality.mjs` | All repository quality gates passed. |
 | `git diff --check` | Passed; Git only advised that three LF JSON/TSX files will use CRLF on the next Windows checkout. |
 
+Optional live smoke (2026-12-13): `node tests/contracts/SW-0017/live.mjs`
+against `https://vite.sma.zone/v1/chat/completions` with `deepseek-flash`
+passed the real Host path: roster, conversation, SSE
+`accepted/started/delta/completed`, reply `LIVE_OK`, usage 38/41, actual cost 2
+units, two persisted messages, turn `Completed`, budget settled=2/reserved=0,
+and no credential in Host output or API responses. The credential was provided
+only through the process environment and was not stored or printed. This smoke
+is opt-in and not part of CI.
+
 Browser coverage: desktop 1440×900 and 1024×768, mobile 390×844 and 320×640;
 light and dark; normal, empty, error, long and streaming/cancelled states;
 roster selection, new conversation, send, streamed text, typed source and usage,
@@ -210,8 +244,10 @@ and `mobile-390x844-dark-resume.png`.
 
 ## Known limits and Not Run
 
-- No live provider, paid request, production price or credential is used. The
-  route, model, price and synthetic credential are local fixture configuration.
+- The deterministic matrix uses no live provider, paid request, production price
+  or credential; its route, model, price and credential are local fixture
+  configuration. The optional `live.mjs` smoke is the only live path and is
+  documented above.
 - This slice does not include the Docker composition. SW-0032 now supplies it
   separately in [the local Docker composition](../SW-0032/README.md). The full MVP
   exit is not claimed.

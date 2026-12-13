@@ -156,8 +156,10 @@ contacted.
 
 1. Policy restore validation: a mismatched reserved total, mismatched limit or
    foreign reservation fails closed.
-2. Synthetic HTTP adapter: streaming text and usage, HTTP 500, HTTP 401,
-   malformed/negative usage, caller cancellation, credential header only.
+2. Synthetic HTTP adapter: streaming text and usage, reasoning-only and
+   interleaved `reasoning_content` (never surfaced as visible answer text),
+   HTTP 500, HTTP 401, malformed/negative usage, caller cancellation,
+   credential header only.
 3. Settlement: one policy-session audit order, validated actual cost, released
    remainder, durable partition counters, idempotent repeat, receipt idempotency
    and a conflicting receipt for the same reservation.
@@ -203,10 +205,13 @@ whose provider outcome is unknown.
   configuration; the exact production values remain a user/host decision.
 - The adapter covers a minimal OpenAI-compatible SSE subset: one choice, string
   `delta.content`, optional finish reason, and the final usage object. Tool
-  calls, vision, structured output, reasoning tokens and provider-specific
-  fields are not mapped. A provider that does not implement the compatible
-  usage contract must be adapted before settlement. A stream that ends without
-  a completion event is treated as interrupted and does not settle.
+  calls, vision, structured output and provider-specific fields are not mapped.
+  Reasoning deltas (`reasoning_content`) are deliberately ignored as visible
+  output, including a reasoning-only stream that exhausts the output cap; the
+  standard prompt/completion token counts are still validated for settlement.
+  A provider that does not implement the compatible usage contract must be
+  adapted before settlement. A stream that ends without a completion event is
+  treated as interrupted and does not settle.
 - A zero-price route is rejected because the SW-0009 policy requires a positive
   reservation. A genuinely free local model needs an explicit non-zero accounting
   price or a separately reviewed policy change.

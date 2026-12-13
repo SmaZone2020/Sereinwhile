@@ -42,6 +42,11 @@ internal static class Sse
         choices = new[] { new { delta = new { content = text }, finish_reason = (string?)null } },
     }));
 
+    public static string Reasoning(string text) => Data(JsonSerializer.Serialize(new
+    {
+        choices = new[] { new { delta = new { reasoning_content = text }, finish_reason = (string?)null } },
+    }));
+
     public static string Finish(string reason) => Data(JsonSerializer.Serialize(new
     {
         choices = new[] { new { delta = new { }, finish_reason = reason } },
@@ -83,12 +88,13 @@ internal static class HttpAdapterChecks
         Check.True(!new ModelPrice(-1, 1).IsValid, "A negative price is not valid.");
 
         await StreamingAsync(route, credential, chat).ConfigureAwait(false);
+        await ReasoningContentAsync(route, credential, chat).ConfigureAwait(false);
         await ProviderErrorAsync(route, credential!, chat).ConfigureAwait(false);
         await AuthErrorAsync(route, credential!, chat).ConfigureAwait(false);
         await MalformedUsageAsync(route, credential!, chat).ConfigureAwait(false);
         await CancellationAsync(route, credential!, chat).ConfigureAwait(false);
 
-        Console.WriteLine("PASS  synthetic HTTP adapter — streaming, provider errors, malformed usage, cancellation");
+        Console.WriteLine("PASS  synthetic HTTP adapter - streaming, reasoning-only content, provider errors, malformed usage, cancellation");
     }
 
     private static async Task StreamingAsync(
@@ -140,6 +146,77 @@ internal static class HttpAdapterChecks
             && handler.Bodies[0].Contains("\"include_usage\":true", StringComparison.Ordinal)
             && !handler.Bodies[0].Contains(Fixtures.CredentialSentinel, StringComparison.Ordinal),
             "The request body is streamed JSON and contains no credential.");
+    }
+
+    private static async Task ReasoningContentAsync(
+        ModelProviderRoute route,
+        ProviderCredential credential,
+        ModelChatRequest chat)
+    {
+        // Reasoning models can stream only `reasoning_content` before the visible
+        // answer, and a low output cap can leave no visible content at all. The
+        // adapter must not surface reasoning as answer text, but it must still
+        // report the validated usage and completion so the caller can fail closed.
+        using var reasoningOnly = new ScriptedHttpMessageHandler((_, _) => Task.FromResult(Sse.Response(
+            HttpStatusCode.OK,
+            Sse.Reasoning("private thought") + Sse.Finish("length")
+                + Sse.Usage(40, 30) + Sse.Done)));
+        using var reasoningClient = new HttpClient(reasoningOnly) { Timeout = Timeout.InfiniteTimeSpan };
+        var reasoningProvider = new OpenAiCompatibleModelProvider(reasoningClient);
+        var reasoningDeltas = new List<string>();
+        ModelUsage? reasoningUsage = null;
+        string? reasoningFinish = null;
+        await foreach (ModelStreamEvent item in reasoningProvider.StreamAsync(
+            route,
+            credential,
+            chat,
+            CancellationToken.None))
+        {
+            switch (item)
+            {
+                case ModelTextDelta delta:
+                    reasoningDeltas.Add(delta.Text);
+                    break;
+                case ModelUsageReported reported:
+                    reasoningUsage = reported.Usage;
+                    break;
+                case ModelStreamCompleted completed:
+                    reasoningFinish = completed.FinishReason;
+                    break;
+                case ModelStreamFailed failed:
+                    throw new CheckFailedException($"Unexpected provider failure {failed.Failure.Code}.");
+            }
+        }
+
+        Check.True(
+            reasoningDeltas.Count == 0,
+            "A reasoning-only stream is not surfaced as visible answer text.");
+        Check.Equal(40, reasoningUsage?.InputTokens ?? -1, "Reasoning usage keeps the input token count.");
+        Check.Equal(30, reasoningUsage?.OutputTokens ?? -1, "Reasoning usage keeps the output token count.");
+        Check.Equal("length", reasoningFinish, "A reasoning-only completion reports its finish reason.");
+
+        // Reasoning deltas interleaved with visible content must not leak into
+        // the answer; only the content field is user-visible.
+        using var mixed = new ScriptedHttpMessageHandler((_, _) => Task.FromResult(Sse.Response(
+            HttpStatusCode.OK,
+            Sse.Reasoning("private thought") + Sse.Text("OK")
+                + Sse.Finish("stop") + Sse.Usage(40, 10) + Sse.Done)));
+        using var mixedClient = new HttpClient(mixed) { Timeout = Timeout.InfiniteTimeSpan };
+        var mixedProvider = new OpenAiCompatibleModelProvider(mixedClient);
+        var mixedDeltas = new List<string>();
+        await foreach (ModelStreamEvent item in mixedProvider.StreamAsync(
+            route,
+            credential,
+            chat,
+            CancellationToken.None))
+        {
+            if (item is ModelTextDelta delta)
+            {
+                mixedDeltas.Add(delta.Text);
+            }
+        }
+
+        Check.Equal("OK", string.Concat(mixedDeltas), "Only visible content is emitted when reasoning is interleaved.");
     }
 
     private static async Task ProviderErrorAsync(

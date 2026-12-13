@@ -77,9 +77,11 @@ decision B; merging the experimental branch is a separate review decision.
   provider 10s; full Docker smoke passed afterward.
 - Live provider smoke against `https://vite.sma.zone/v1/chat/completions` with
   `deepseek-flash`: roster, conversation, SSE completion (`LIVE_OK`), usage
-  38/57, 2 settled units, persisted messages/turn and budget all verified. The
-  key was passed only through the process environment and is not stored in the
-  repository or logs; rotate it if it is not disposable.
+  38/57 and 38/41 across two runs, 2 settled units, persisted messages/turn and
+  budget all verified. The reusable opt-in runner is
+  `tests/contracts/SW-0017/live.mjs`; it is not part of CI. The key was passed
+  only through the process environment and is not stored in the repository or
+  logs; rotate it if it is not disposable.
 
 ## Decisions taken automatically
 
