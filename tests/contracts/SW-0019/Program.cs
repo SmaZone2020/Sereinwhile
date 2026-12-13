@@ -39,6 +39,7 @@ var asyncChecks = new (string Name, Func<Task> Check)[]
         McpSkillChecks.ReviewedSkillCatalog();
         return Task.CompletedTask;
     }),
+    ("Durable task service round trip", PersistenceChecks.DurableServiceRoundTripAsync),
 };
 
 foreach ((string name, Func<Task> check) in checks.Concat(asyncChecks))

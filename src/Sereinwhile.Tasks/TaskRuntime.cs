@@ -350,6 +350,60 @@ public sealed class TaskRuntime
         }
     }
 
+    /// <summary>
+    /// Rebuilds a runtime from one durable aggregate. The caller is a store
+    /// transaction that has already validated the record.
+    /// </summary>
+    public static TaskRuntime Restore(TaskStateRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var runtime = new TaskRuntime();
+        var entry = new TaskEntry(record.Plan)
+        {
+            State = record.State,
+            NextStepIndex = record.NextStepIndex,
+            UpdatedAt = record.UpdatedAt,
+        };
+        entry.Checkpoints.AddRange(record.Checkpoints);
+        runtime._tasks.Add(record.Plan.TaskId, entry);
+        foreach (ToolApproval approval in record.Approvals)
+        {
+            runtime._approvals.Add(approval.ApprovalId, approval);
+        }
+
+        return runtime;
+    }
+
+    /// <summary>
+    /// Exports the single restored task aggregate for persistence. A runtime that
+    /// holds more than one task cannot be exported.
+    /// </summary>
+    public TaskStateRecord Export(long version)
+    {
+        if (version < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(version), "A record version starts at 1.");
+        }
+
+        lock (_gate)
+        {
+            if (_tasks.Count != 1)
+            {
+                throw new InvalidOperationException("Only a single-task runtime can be exported.");
+            }
+
+            TaskEntry entry = _tasks.Values.Single();
+            return new TaskStateRecord(
+                entry.Plan,
+                entry.State,
+                entry.NextStepIndex,
+                entry.Checkpoints.ToArray(),
+                entry.UpdatedAt,
+                _approvals.Values.Where(approval => approval.TaskId == entry.Plan.TaskId).ToArray(),
+                version);
+        }
+    }
+
     private static TaskResult Snapshot(TaskEntry state, DateTimeOffset now) =>
         new(TaskError.None, MakeSnapshot(state, now));
 

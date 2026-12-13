@@ -33,6 +33,7 @@ This document describes the schema the migrations actually create. If this docum
 | Chat | `conversation`, `chat_message`, `chat_message_source`, `chat_turn` | composite, except turn |
 | Scheduler | `scheduler_agent`, `scheduler_wake`, `scheduler_checkpoint` | composite; checkpoint and budget use owner/Agent keys |
 | Memory adapter | `memory_fact`, `memory_derived_from` | fact composite; derived composite with FK |
+| Task adapter | `task`, `task_step`, `task_checkpoint`, `task_approval` | task id; children composite with FK |
 
 Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`.
 
@@ -457,6 +458,82 @@ Purpose: provenance links from a derived fact to its source memory ids.
 - Primary key: `(owner_user_id, agent_id, memory_id, derived_from)`.
 - Foreign key to `memory_fact` with `ON DELETE CASCADE`.
 - Deletion uses a recursive CTE over this table to mark derived facts deleted.
+
+### Task adapter tables
+
+These tables are created by `src/Sereinwhile.Tasks.Postgres/Sql/0001-tasks.sql`.
+The script is embedded and idempotent; the SW-0019 PostgreSQL runner applies it
+and the fixture proves reapplication. They are not created by EF Core.
+
+#### `sereinwhile.task`
+
+Purpose: the mutable task aggregate root.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `task_id` | uuid | no | caller-supplied deterministic id |
+| `owner_user_id` | text | no | owner scope |
+| `agent_id` | uuid | no | Agent scope |
+| `title` | text | no | bounded by the runtime |
+| `deadline` | timestamptz | no | |
+| `max_checkpoints` | integer | no | `1..64` |
+| `state` | text | no | `Created`, `Running`, `Completed`, `Cancelled` |
+| `next_step_index` | integer | no | next step to checkpoint |
+| `updated_at` | timestamptz | no | |
+| `version` | bigint | no | optimistic write guard |
+
+- Primary key: `task_id`; lookup index `(owner_user_id, agent_id)`.
+- Every transaction takes `pg_advisory_xact_lock(hashtextextended(task_id::text, 0))`
+  before loading, so load-modify-save is serialized across connections.
+
+#### `sereinwhile.task_step`
+
+Purpose: the immutable ordered plan steps.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `task_id` | uuid | no | FK to `task`, cascade |
+| `ordinal` | integer | no | 0-based order |
+| `step_id` | text | no | unique within the plan |
+| `description` | text | no | bounded |
+
+- Primary key: `(task_id, ordinal)`.
+
+#### `sereinwhile.task_checkpoint`
+
+Purpose: bounded step outputs.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `task_id` | uuid | no | FK to `task`, cascade |
+| `ordinal` | integer | no | 0-based order |
+| `step_id` | text | no | |
+| `output` | text | no | at most 4,096 characters |
+| `at` | timestamptz | no | |
+
+- Primary key: `(task_id, ordinal)`.
+
+#### `sereinwhile.task_approval`
+
+Purpose: exact-scope approval cards and their one-way decision.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `approval_id` | uuid | no | |
+| `task_id` | uuid | no | FK to `task`, cascade |
+| `tool_name` | text | no | |
+| `resource` | text | no | normalized relative resource |
+| `tool_class` | text | no | `ReadOnly`, `Mutating`, `External` |
+| `reason` | text | no | at most 512 characters |
+| `created_at` | timestamptz | no | |
+| `expires_at` | timestamptz | no | |
+| `state` | text | no | `Pending`, `Approved`, `Rejected`, `Revoked` |
+| `decided_by` | text | yes | actor, not a credential |
+| `decided_at` | timestamptz | yes | |
+
+- Primary key: `approval_id`; lookup index `(task_id, state)`.
+- The adapter replaces the aggregate's child rows inside the same transaction as
+  the task row, so checkpoint and approval writes cannot diverge from the state.
 
 ## 3. Invariants
 

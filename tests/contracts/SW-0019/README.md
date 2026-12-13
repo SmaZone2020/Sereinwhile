@@ -1,13 +1,16 @@
 # SW-0019 Tasks, MCP and reviewed skills
 
-This slice adds an in-memory task and tool-approval runtime at
-[Sereinwhile.Tasks](../../../src/Sereinwhile.Tasks/Sereinwhile.Tasks.csproj), a
-bounded MCP stdio client and reviewed-skill loader at
+This slice adds a bounded task and tool-approval runtime at
+[Sereinwhile.Tasks](../../../src/Sereinwhile.Tasks/Sereinwhile.Tasks.csproj) with a
+durable PostgreSQL adapter at
+[Sereinwhile.Tasks.Postgres](../../../src/Sereinwhile.Tasks.Postgres/Sereinwhile.Tasks.Postgres.csproj),
+a bounded MCP stdio client and reviewed-skill loader at
 [Sereinwhile.Tools](../../../src/Sereinwhile.Tools/Sereinwhile.Tools.csproj),
 and a console contract fixture here. It proves bounded checkpoints, explicit tool
 grants, exact-scope approval cards, expiry/revocation, the MCP initialize/list/
-call boundary, environment isolation, transport limits and hash-pinned skill
-loading. It does not execute a local tool or grant a permission.
+call boundary, environment isolation, transport limits, hash-pinned skill
+loading and a durable service round trip. It does not execute a local tool or
+grant a permission.
 
 ## What is enforced
 
@@ -44,6 +47,12 @@ loading. It does not execute a local tool or grant a permission.
 - **No hidden execution.** `AuthorizeTool` returns a typed decision only; the MCP
   client exposes a protocol boundary, not an approval bypass. There is no local
   tool invocation, model call, network request, file write or UI surface.
+- **Durable adapter.** `DurableTaskService` runs every mutation inside an
+  `ITaskStore` transaction. The PostgreSQL adapter takes a per-task advisory
+  lock, writes the aggregate with a version guard and replaces child rows in the
+  same transaction. The in-memory fixture round-trips a fresh service; the
+  separate [PostgreSQL fixture](../SW-0019-postgres/README.md) proves restart
+  recovery, durable approvals, concurrent writers and guards.
 
 ## Reproduce from the repository root
 
@@ -55,18 +64,20 @@ dotnet format src/Sereinwhile.Tools/Sereinwhile.Tools.csproj --verify-no-changes
 dotnet build tests/contracts/SW-0019/TaskChecks.csproj -c Release
 dotnet run --project tests/contracts/SW-0019/TaskChecks.csproj -c Release --no-build
 dotnet format tests/contracts/SW-0019/TaskChecks.csproj --verify-no-changes --no-restore
+node tests/contracts/SW-0019-postgres/runner.mjs
 git diff --check
 ```
 
 The fixture spawns its own executable as a deterministic stdio MCP server for
-the transport groups. It prints seven `PASS` groups followed by
-`SW-0019 task checks passed (7 groups).`
+the transport groups. It prints eight `PASS` groups followed by
+`SW-0019 task checks passed (8 groups).` The PostgreSQL runner needs `PG_BIN`
+and prints four `PASS` groups.
 
 ## Known limits
 
-- Task and approval state is in-memory and single-process; there is no
-  PostgreSQL task/approval table, restart recovery or multi-process approval
-  coordination.
+- Task and approval state is durable only through the explicit
+  `Sereinwhile.Tasks.Postgres` adapter. There is no task list/search, retention
+  or archiving, and no multi-process ownership beyond the per-task advisory lock.
 - MCP is stdio-only. There is no HTTP/SSE transport, OAuth, server-initiated
   sampling/roots, reconnect/resume, or a supervisor that restarts a crashed
   server. Transport timeouts fault the client and require a new connection.
