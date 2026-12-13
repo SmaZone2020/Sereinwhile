@@ -265,7 +265,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [ ] Implementation
 - [ ] Acceptance: Native matrix, recovery, long-run tests, privacy and license review.
 - Evidence: 2026-12-13. `node tests/contracts/SW-0032/runner.mjs` passed twice on Docker Engine 29.7.2 / Compose v5.5.0: fail-closed bind policy, isolated Compose networking/volumes, clean startup health, real Web page, roster boundary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, browser request-field rejection, demo status repair and isolated cleanup. The opt-in soak then passed for 300 seconds, 1,800 seconds and 7,200 seconds with the 2-second Dreaming loop enabled; each run removed only its isolated project resources. During the 7,200-second run, five consecutive chat turns also passed with validated usage (12/8, 28 units each). An earlier soak attempt hit a transient Docker build failure; a direct `docker build` and `docker compose build` both passed before the successful runs. Not Run: real Windows/Android native matrix, device soak, crash/restart under sustained load, privacy review and license review. This is an operational/platform task, not a new backend slice; no completion is claimed.
-- Commit: `7246246` (opt-in soak runner), `7798d8c` (300s/1800s evidence). Docker evidence otherwise remains in the SW-0032 slice.
+- Commit: `7246246` (opt-in soak runner), `7798d8c` (300s/1800s evidence), `dc1e7b5` (7200s soak and five chat turns). Docker evidence otherwise remains in the SW-0032 slice.
 
 ## SW-0025 — Release readiness
 - Milestone: v1.0
