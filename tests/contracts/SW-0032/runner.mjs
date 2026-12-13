@@ -573,6 +573,62 @@ async function checkMemory(baseUrl, analyst) {
     `the chat-context memory write returned HTTP ${contextFact.status}`,
   );
 
+  const unknownAgent = `${baseUrl}api/agents/${randomUUID()}/memory`;
+  const unknownRead = await getJson(unknownAgent);
+  assert(unknownRead.status === 404, `an unknown Agent read returned HTTP ${unknownRead.status}`);
+  const unknownWrite = await postJson(unknownAgent, {
+    subject: "user.note",
+    predicate: "is",
+    value: "ignored",
+    sourceId: "sw0032-memory",
+    sourceKind: "smoke",
+    sourceReference: "sw0032",
+    confidence: 0.5,
+  });
+  assert(unknownWrite.status === 404, `an unknown Agent write returned HTTP ${unknownWrite.status}`);
+
+  const invalidWrite = await postJson(base, {
+    memoryId: randomUUID(),
+    subject: "",
+    predicate: "is",
+    value: "invalid",
+    sourceId: "sw0032-memory",
+    sourceKind: "smoke",
+    sourceReference: "sw0032",
+    confidence: 0.5,
+  });
+  assert(invalidWrite.status === 400, `an invalid memory write returned HTTP ${invalidWrite.status}`);
+
+  const duplicateWrite = await postJson(base, {
+    memoryId: contextId,
+    subject: "user.timezone.chat",
+    predicate: "is",
+    value: "Asia/Shanghai",
+    sourceId: "sw0032-memory",
+    sourceKind: "smoke",
+    sourceReference: "sw0032",
+    confidence: 0.9,
+  });
+  assert(duplicateWrite.status === 409, `a duplicate memory write returned HTTP ${duplicateWrite.status}`);
+
+  const conflictWrite = await postJson(base, {
+    memoryId: randomUUID(),
+    subject: "user.timezone.chat",
+    predicate: "is",
+    value: "Europe/Paris",
+    sourceId: "sw0032-memory",
+    sourceKind: "smoke",
+    sourceReference: "sw0032",
+    confidence: 0.9,
+  });
+  assert(conflictWrite.status === 409, `a conflicting memory write returned HTTP ${conflictWrite.status}`);
+
+  const missingExclude = await postJson(`${base}/${randomUUID()}/exclude`, {
+    until: new Date(Date.now() + 3_600_000).toISOString(),
+  });
+  assert(missingExclude.status === 404, `an unknown memory exclusion returned HTTP ${missingExclude.status}`);
+  pass("the memory API rejects unknown Agents, invalid and conflicting writes");
+
   const languageOne = randomUUID();
   const languageTwo = randomUUID();
   const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000).toISOString();
