@@ -1,6 +1,6 @@
 # Web Client and UI Baseline
 
-Status: current on `feature/SW-0037-p0-atomicity`, HEAD `923139f`. The Web client
+Status: current on `feature/SW-0037-p0-atomicity`, HEAD `b730723`. The Web client
 code and wire contract are unchanged from the integration branch; this document
 is the UI baseline for the upcoming redesign.
 

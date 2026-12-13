@@ -1,6 +1,6 @@
 # Database Schema
 
-Status: current on `feature/SW-0037-p0-atomicity`, HEAD `923139f` (unmerged
+Status: current on `feature/SW-0037-p0-atomicity`, HEAD `b730723` (unmerged
 experimental branch based on the integration branch). The completion-draft table
 described below is specific to this branch.
 
