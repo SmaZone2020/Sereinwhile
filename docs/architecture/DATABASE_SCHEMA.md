@@ -37,6 +37,7 @@ This document describes the schema the migrations actually create. If this docum
 | World adapter | `world_claim`, `world_derived_from` | scope+claim composite; derived composite with FK |
 | Profile adapter | `profile_persona`, `profile_fact`, `profile_plugin` | owner/Agent keys |
 | Radar adapter | `radar_discovery` | owner/Agent/topic/discovery |
+| Evolution adapter | `evolution_proposal`, `evolution_experiment` | owner/Agent keys; experiment FK to proposal |
 
 Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`.
 
@@ -684,6 +685,53 @@ Purpose: the durable discovery projection from a Radar run.
 - Unique `(owner_user_id, agent_id, topic_id, url)` for URL dedupe.
 - Listing index: `(owner_user_id, agent_id, topic_id, published_at, discovery_id)`.
 - A run's rows are inserted in one transaction; a replayed id or URL is skipped.
+
+### Evolution adapter tables
+
+These tables are created by
+`src/Sereinwhile.Evolution.Postgres/Sql/0001-evolution.sql`. The script is
+embedded and idempotent; the SW-0023 PostgreSQL runner applies it and the
+fixture proves reapplication. They are not created by EF Core.
+
+#### `sereinwhile.evolution_proposal`
+
+Purpose: a reviewed skill/prompt/rule/plugin proposal.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `proposal_id` | uuid | no | |
+| `kind` | text | no | `Skill`, `Prompt`, `Rule`, `Plugin` |
+| `title` | text | no | at most 256 characters |
+| `rationale` | text | no | at most 4,096 characters |
+| `source_hash` | text | no | 64-hex evidence hash |
+| `state` | text | no | `Draft`, `Approved`, `Rejected`, `Applied`, `Revoked` |
+| `reviewer` | text | yes | actor reference, not a credential |
+| `updated_at` | timestamptz | no | |
+| `version` | bigint | no | incremented by review/revoke |
+
+- Primary key: `(owner_user_id, agent_id, proposal_id)`.
+- Review and revocation lock the row `FOR UPDATE`.
+
+#### `sereinwhile.evolution_experiment`
+
+Purpose: an isolated lab experiment bound to an approved proposal.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `experiment_id` | uuid | no | |
+| `proposal_id` | uuid | no | FK to the proposal |
+| `hypothesis` | text | no | at most 1,024 characters |
+| `metrics` | text | no | empty until completion |
+| `state` | text | no | `Planned`, `Running`, `Completed`, `Aborted` |
+| `updated_at` | timestamptz | no | |
+
+- Primary key: `(owner_user_id, agent_id, experiment_id)`.
+- Foreign key to `evolution_proposal` with `ON DELETE RESTRICT`.
+- Start locks the proposal; completion/abort lock the experiment.
 
 ## 3. Invariants
 

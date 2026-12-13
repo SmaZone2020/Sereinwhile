@@ -164,7 +164,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Opt-in allowed public sources, stop on no value/budget; verifiable discoveries.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Exploration](src/Sereinwhile.Exploration/Sereinwhile.Exploration.csproj): explicit topic opt-in, source id/class/host allowlists, HTTPS-only public URLs without credentials, SHA-256 evidence hashes, future-dated-evidence rejection, source/discovery/deadline budgets, content-hash/URL dedupe, confidence filtering, expiry and typed cancellation/source-failure stops. [The SW-0014 fixture](tests/contracts/SW-0014/README.md) passed five check groups (opt-in/verifiable discoveries, dedupe/quality, budgets/deadline, policy/evidence, cancellation/failure). Added [Sereinwhile.Exploration.Postgres](src/Sereinwhile.Exploration.Postgres/Sereinwhile.Exploration.Postgres.csproj): durable discovery rows with owner/Agent/topic scope, URL/id dedupe, deterministic ordering, restart persistence and pre-insert validation. [The PostgreSQL fixture](tests/contracts/SW-0014-postgres/README.md) passed three groups (save/order/restart, dedupe/replay, scope/validation). Release builds and formats passed; no HTTP/search/RSS adapter, ranking, scheduler or Host/API/UI is claimed; the injected source is a read-only boundary and the caller owns access policy.
-- Commit: `b075383`; boundary hardening `a2aa08a`; the same commit also carries SW-0015.
+- Commit: `b075383`; boundary hardening `a2aa08a`; durable Radar `14b6dcd`; the same commit also carries SW-0015.
 
 ## SW-0015 — Proactive communication and Inbox
 - Milestone: v0.3
@@ -225,7 +225,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Temporal claims, conflicts, scoped retrieval and file event provenance.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.WorldModel](src/Sereinwhile.WorldModel/Sereinwhile.WorldModel.csproj): owner/Agent/project-scoped temporal claims with validity intervals, source/observed/hash provenance, half-open recall, overlapping-value conflict and duplicate detection, supersession, recursive deletion of derived claims and file-event ingestion with path/hash validation. [The SW-0020 fixture](tests/contracts/SW-0020/README.md) passed five groups (temporal/scope, conflict/duplicate, file provenance, supersession/deletion, validation). Added [Sereinwhile.WorldModel.Postgres](src/Sereinwhile.WorldModel.Postgres/Sereinwhile.WorldModel.Postgres.csproj): durable `world_claim`/`world_derived_from` storage with a per-project scope advisory lock, overlapping-value checks, half-open recall, deterministic ordering, supersession, recursive deletion and restart persistence. [The PostgreSQL fixture](tests/contracts/SW-0020-postgres/README.md) passed six groups with restart assertions (temporal/scope, conflict/duplicate, file provenance, supersession/deletion, validation, concurrent writers); negative checks cover future-date supersession, dangling/duplicate derived links and project isolation. Release builds and formats passed; no file watcher/content parser, ranking/graph projection, Living Project UI, Host/API or model is claimed.
-- Commit: `516f42a` (in-memory world model; the same commit also carries the quality gate), `87e2889` (durable PostgreSQL world store).
+- Commit: `516f42a` (in-memory world model; the same commit also carries the quality gate), `87e2889` (durable PostgreSQL world store), `be05010` (supersession/derived-parent hardening).
 
 ## SW-0021 — Profile and plugin lifecycle
 - Milestone: v0.6
@@ -235,7 +235,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Replace persona without permissions; reviewed plugin protocol and isolation gate.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Profile](src/Sereinwhile.Profile/Sereinwhile.Profile.csproj): owner-approved style-only persona replacement with a permission-subset gate; versioned/scoped profile facts; reviewed plugin manifests with an allowed protocol, 64-hex content hash, owner-approved capabilities; install/enable/disable/revoke lifecycle with one-way revocation; capability authorization only for enabled plugins and declared capabilities. [The SW-0021 fixture](tests/contracts/SW-0021/README.md) passed four groups. Added [Sereinwhile.Profile.Postgres](src/Sereinwhile.Profile.Postgres/Sereinwhile.Profile.Postgres.csproj): durable `profile_persona`/`profile_fact`/`profile_plugin` rows, atomic fact versioning, row-locked plugin transitions, restart persistence and the same permission/protocol/capability gates. [The PostgreSQL fixture](tests/contracts/SW-0021-postgres/README.md) passed four groups with restart assertions and owner/Agent isolation; the approved content hash and protocol version are persisted for audit. Release builds and formats passed; no plugin loading/sandbox, signed manifest, UI or Host/API is claimed.
-- Commit: `0810cf6` (profile/plugin core; the same commit also carries the quality gate), `238727e` (durable PostgreSQL profile store).
+- Commit: `0810cf6` (profile/plugin core; the same commit also carries the quality gate), `238727e` (durable PostgreSQL profile store), `be05010` (plugin integrity columns).
 
 ## SW-0022 — Mind, Journal and Prompt Studio
 - Milestone: v0.7
@@ -250,11 +250,11 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0023 — Evolution, Skill Studio and Lab
 - Milestone: v0.8
 - Priority: P1
-- Status: Done (reviewed evolution/lab core; isolated evaluator pending)
+- Status: Done (reviewed evolution/lab core and durable PostgreSQL store; isolated evaluator pending)
 - Dependencies: SW-0020, SW-0022
 - [x] Implementation
 - [x] Acceptance: Isolated evaluation, reviewed drafts, no automatic install or rule change.
-- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Evolution](src/Sereinwhile.Evolution/Sereinwhile.Evolution.csproj): draft proposals with kind/rationale/source hash, explicit reviewer approve/reject, idempotent revocation, approved-proposal gating for isolated experiments, running/completed/aborted experiment records with metrics, and scope isolation. There is no apply/install method; completing an experiment leaves the proposal Approved. [The SW-0023 fixture](tests/contracts/SW-0023/README.md) passed four groups. Release build and format passed; no evaluator/sandbox, persistence, Host/API or UI is claimed.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Evolution](src/Sereinwhile.Evolution/Sereinwhile.Evolution.csproj): draft proposals with kind/rationale/source hash, explicit reviewer approve/reject, idempotent revocation, approved-proposal gating for isolated experiments, running/completed/aborted experiment records with metrics, and scope isolation. There is no apply/install method; completing an experiment leaves the proposal Approved. [The SW-0023 fixture](tests/contracts/SW-0023/README.md) passed four groups. Added [Sereinwhile.Evolution.Postgres](src/Sereinwhile.Evolution.Postgres/Sereinwhile.Evolution.Postgres.csproj): durable proposal and experiment rows with row-locked transitions, approval gating, idempotent revocation, restart persistence and scope isolation. [The PostgreSQL fixture](tests/contracts/SW-0023-postgres/README.md) passed three groups. Release builds and formats passed; no evaluator/sandbox, automatic apply, Host/API or UI is claimed.
 - Commit: `71ca5f5`; the same commit also carries the evolution/lab quality gate.
 
 ## SW-0024 — Platform packaging and soak

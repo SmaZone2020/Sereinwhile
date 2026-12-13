@@ -294,7 +294,18 @@ const steps = [
       "--nologo",
     ],
   },
-  ...["Policy", "Cognition", "Motivation", "Scheduler", "Outbox", "Memory", "Memory.Postgres", "Memory.Worker", "Exploration", "Exploration.Postgres", "Communication", "Workspace", "Tasks", "Tasks.Postgres", "Tools", "WorldModel", "WorldModel.Postgres", "Profile", "Profile.Postgres", "Mind", "Evolution", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
+  {
+    label: "evolution postgres release build",
+    command: "dotnet",
+    args: [
+      "build",
+      join(root, "src", "Sereinwhile.Evolution.Postgres", "Sereinwhile.Evolution.Postgres.csproj"),
+      "-c",
+      "Release",
+      "--nologo",
+    ],
+  },
+  ...["Policy", "Cognition", "Motivation", "Scheduler", "Outbox", "Memory", "Memory.Postgres", "Memory.Worker", "Exploration", "Exploration.Postgres", "Communication", "Workspace", "Tasks", "Tasks.Postgres", "Tools", "WorldModel", "WorldModel.Postgres", "Profile", "Profile.Postgres", "Mind", "Evolution", "Evolution.Postgres", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
     (project) => ({
       label: `${project} format verification`,
       command: "dotnet",
