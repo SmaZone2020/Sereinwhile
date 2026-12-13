@@ -36,6 +36,7 @@ This document describes the schema the migrations actually create. If this docum
 | Task adapter | `task`, `task_step`, `task_checkpoint`, `task_approval` | task id; children composite with FK |
 | World adapter | `world_claim`, `world_derived_from` | scope+claim composite; derived composite with FK |
 | Profile adapter | `profile_persona`, `profile_fact`, `profile_plugin` | owner/Agent keys |
+| Radar adapter | `radar_discovery` | owner/Agent/topic/discovery |
 
 Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`.
 
@@ -653,6 +654,36 @@ Purpose: reviewed plugin installation and its one-way lifecycle.
 - Primary key: `(owner_user_id, agent_id, plugin_id)`.
 - State transitions lock the row `FOR UPDATE`; revocation is one-way and
   idempotent.
+
+### Radar adapter table
+
+This table is created by
+`src/Sereinwhile.Exploration.Postgres/Sql/0001-radar.sql`. The script is embedded
+and idempotent; the SW-0014 PostgreSQL runner applies it and the fixture proves
+reapplication. It is not created by EF Core.
+
+#### `sereinwhile.radar_discovery`
+
+Purpose: the durable discovery projection from a Radar run.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `topic_id` | uuid | no | |
+| `discovery_id` | uuid | no | caller-supplied deterministic id |
+| `url` | text | no | HTTPS public URL |
+| `title` | text | no | bounded by the adapter |
+| `content_hash` | text | no | 64-hex SHA-256 evidence |
+| `published_at` | timestamptz | no | |
+| `observed_at` | timestamptz | no | |
+| `confidence` | double precision | no | `0..1` |
+| `source_class` | text | no | source class from the run |
+
+- Primary key: `(owner_user_id, agent_id, topic_id, discovery_id)`.
+- Unique `(owner_user_id, agent_id, topic_id, url)` for URL dedupe.
+- Listing index: `(owner_user_id, agent_id, topic_id, published_at, discovery_id)`.
+- A run's rows are inserted in one transaction; a replayed id or URL is skipped.
 
 ## 3. Invariants
 
