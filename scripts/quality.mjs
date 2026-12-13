@@ -185,6 +185,17 @@ const steps = [
     ],
   },
   {
+    label: "tools release build",
+    command: "dotnet",
+    args: [
+      "build",
+      join(root, "src", "Sereinwhile.Tools", "Sereinwhile.Tools.csproj"),
+      "-c",
+      "Release",
+      "--nologo",
+    ],
+  },
+  {
     label: "world model release build",
     command: "dotnet",
     args: [
@@ -228,7 +239,7 @@ const steps = [
       "--nologo",
     ],
   },
-  ...["Policy", "Cognition", "Motivation", "Scheduler", "Outbox", "Memory", "Memory.Postgres", "Exploration", "Communication", "Workspace", "Tasks", "WorldModel", "Profile", "Mind", "Evolution", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
+  ...["Policy", "Cognition", "Motivation", "Scheduler", "Outbox", "Memory", "Memory.Postgres", "Exploration", "Communication", "Workspace", "Tasks", "Tools", "WorldModel", "Profile", "Mind", "Evolution", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
     (project) => ({
       label: `${project} format verification`,
       command: "dotnet",

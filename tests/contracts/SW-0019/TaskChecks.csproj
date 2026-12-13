@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Sereinwhile.Tasks\Sereinwhile.Tasks.csproj" />
+    <ProjectReference Include="..\..\..\src\Sereinwhile.Tools\Sereinwhile.Tools.csproj" />
   </ItemGroup>
 
 </Project>

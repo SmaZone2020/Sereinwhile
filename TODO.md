@@ -210,11 +210,11 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0019 — Tasks, MCP and reviewed skills
 - Milestone: v0.4
 - Priority: P1
-- Status: Done (bounded tasks, grants and approval core; MCP/skill adapters pending)
+- Status: Done (bounded tasks, MCP stdio client and reviewed skills; persistence/UI pending)
 - Dependencies: SW-0013
 - [x] Implementation
 - [x] Acceptance: Bounded task checkpoints, explicit tool grants, invalid output/revocation tests, and inline approval cards that show the exact proposed scope and let the user approve, reject or revoke before external execution.
-- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Tasks](src/Sereinwhile.Tasks/Sereinwhile.Tasks.csproj): sequential bounded checkpoints with deadline/step/output validation, explicit owner/Agent/tool/prefix/class tool grants with expiry/version/revocation, external-call approval cards carrying the exact `ToolScope`, one-way approve/reject/revoke with expiry, scope matching and task-state denial. [The SW-0019 fixture](tests/contracts/SW-0019/README.md) passed four groups (checkpoints/lifecycle, grants, external approvals, revocation/validation). Release build and format passed; no MCP transport, real tool execution, reviewed-skill loader, persistence or approval UI is claimed.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Tasks](src/Sereinwhile.Tasks/Sereinwhile.Tasks.csproj): sequential bounded checkpoints with deadline/step/output validation, explicit owner/Agent/tool/prefix/class tool grants with expiry/version/revocation, external-call approval cards carrying the exact `ToolScope`, one-way approve/reject/revoke with expiry, scope matching and task-state denial. Added [Sereinwhile.Tools](src/Sereinwhile.Tools/Sereinwhile.Tools.csproj): a bounded MCP 2024-11-05 stdio client (explicit reviewed tool allowlist, cleared child environment, message/tool/page/schema/argument limits, timeouts and process-tree cleanup) and a hash-pinned reviewed-skill loader. [The SW-0019 fixture](tests/contracts/SW-0019/README.md) now passes seven groups (checkpoints/lifecycle, grants, external approvals, revocation/validation, MCP handshake/pagination/calls, MCP bounds/timeout/environment isolation, reviewed skill pinning/bounds). Release builds and formats passed; no local tool execution, HTTP/SSE MCP transport, sandbox, persistence or approval UI is claimed.
 - Commit: `e4fae7e`; the same commit also carries the Tasks quality gate.
 
 ## SW-0020 — World Model and Living Projects
