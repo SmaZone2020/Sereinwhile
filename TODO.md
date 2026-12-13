@@ -119,12 +119,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0010 — Cognitive kernel vertical slice
 - Milestone: Post-MVP
 - Priority: P0
-- Status: In Progress (four worker boundaries and deterministic core)
+- Status: Done (library-level deterministic core; persistence/scheduler remain SW-0012)
 - Dependencies: SW-0007, SW-0009
-- [ ] Implementation
-- [ ] Acceptance: Synthetic event -> proposal -> commit/rest; no fake activity, four worker boundaries.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Synthetic event -> proposal -> commit/rest; no fake activity, four worker boundaries.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added `src/Sereinwhile.Cognition` with typed contracts for the subconscious, consciousness, dreaming and execution boundaries; an optimistic in-memory blackboard keyed by owner/Agent, event-id idempotency, bounded proposal validation, an always-eligible Rest outcome, typed stale-version conflicts, an offline-only dreaming boundary and an execution boundary that requires the latest committed `ExecuteAuthorized` action plus a matching unexpired grant. The deterministic rule-based workers are explicitly not an LLM or the motivation engine. The console fixture `tests/contracts/SW-0010` passed six groups: synthetic event wake/Continue commit/replay idempotency; quiet heartbeat with no consciousness call, Rest and no-version-change; stale `VersionConflict` without a write and reread/repropose recovery; worker/proposal boundaries including spoofed source, missing Rest, invalid risk and missing evidence; execution grant refusals, `ExecutionUnavailable` without a handler, one authorized handler call and superseded-commit refusal; invalid event identifiers. Release builds passed with 0 warnings/0 errors and format verification passed for both projects. The full `node scripts/quality.mjs` gate passed, including the new Cognition build and format checks. No model call, tool execution, network, PostgreSQL, outbox, scheduler or UI is claimed; external execution is unavailable without an injected handler. [Implementation and reproduction](tests/contracts/SW-0010/README.md).
+- Commit: `0b3c3a9`
 
 ## SW-0011 — Motivation engine
 - Milestone: Post-MVP
