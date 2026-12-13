@@ -205,7 +205,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Local ACL + scoped grant, revoke/lock/offline, no directory escape.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Workspace](src/Sereinwhile.Workspace/Sereinwhile.Workspace.csproj): workspace scope with local ACL prefixes/operations; owner/Agent/workspace-scoped grants; read/write/execute permissions; expiry; idempotent revocation with version; lock/offline states; normalized relative paths with typed denials for rooted, drive/UNC, empty, `.`/`..`, trailing dot/space and invalid-name segments; grant and ACL prefix containment. [The SW-0018 fixture](tests/contracts/SW-0018/README.md) passed four groups (scoped grant/isolation, directory escape, lock/offline/expiry, revocation/invalid requests). Release build and format passed; `node scripts/quality.mjs` includes the Workspace build/format gate. Known limits: no file I/O, symlink/reparse resolution, device runtime, local HTTP endpoint, persistence or UI; the adapter must re-check the resolved OS path.
-- Commit: pending
+- Commit: `5bf1d3a`; the same commit also carries the workspace quality gate.
 
 ## SW-0019 — Tasks, MCP and reviewed skills
 - Milestone: v0.4
