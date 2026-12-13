@@ -289,6 +289,9 @@ internal static class MemoryChecks
                 "invalid-time" => "10000000-0000-4000-8000-000000000008",
                 "invalid-confidence" => "10000000-0000-4000-8000-000000000009",
                 "invalid-subject" => "10000000-0000-4000-8000-00000000000a",
+                "dream-a" => "10000000-0000-4000-8000-00000000000b",
+                "dream-b" => "10000000-0000-4000-8000-00000000000c",
+                "dream-c" => "10000000-0000-4000-8000-00000000000d",
                 _ => throw new ArgumentException($"Unknown candidate '{id}'."),
             }),
             Owner,
@@ -300,4 +303,49 @@ internal static class MemoryChecks
             validUntil,
             new MemorySource("source-1", "conversation", "turn-1", Now.AddHours(-2), confidence),
             derivedFrom);
-}
+
+    public static async Task DreamingConsolidationAsync()
+    {
+        var store = new InMemoryMemoryStore();
+        MemoryWriteResult first = await store.RememberAsync(
+            Candidate("dream-a", "user.timezone", "is", "UTC", Now.AddHours(-2), Now.AddHours(-1)),
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        MemoryWriteResult second = await store.RememberAsync(
+            Candidate("dream-b", "user.timezone", "is", "PST", Now.AddHours(-1), null),
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(MemoryError.None, first.Error, "The first source fact is stored.");
+        Check.Equal(MemoryError.None, second.Error, "The second source fact is stored.");
+
+        var dreaming = new DreamingEngine();
+        DreamingRun run = await dreaming.ConsolidateAsync(store, Owner, AgentId, Now, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(1, run.Created, "One summary is created.");
+        MemoryFact summary = run.CreatedFacts.Single();
+        Check.Equal("is.summary", summary.Predicate, "The summary predicate is derived.");
+        Check.Equal(2, summary.DerivedFrom.Count, "Both source facts are linked.");
+
+        DreamingRun repeat = await dreaming.ConsolidateAsync(store, Owner, AgentId, Now, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(0, repeat.Created, "A repeat pass is idempotent.");
+        Check.True(repeat.Skipped > 0, "The existing summary is skipped.");
+
+        MemoryActionResult deleted = await store.DeleteAsync(Owner, AgentId, first.Fact!.MemoryId, Now.AddMinutes(1), CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(MemoryError.None, deleted.Error, "A source fact can be deleted.");
+        Check.Equal(
+            MemoryStatus.Deleted,
+            (await store.ReadAsync(Owner, AgentId, summary.MemoryId, CancellationToken.None).ConfigureAwait(false))?.Status,
+            "Deleting a source propagates to the dreaming summary.");
+
+        var excludedStore = new InMemoryMemoryStore();
+        MemoryWriteResult excluded = await excludedStore.RememberAsync(
+            Candidate("dream-c", "user.excluded", "is", "one", Now.AddHours(-2), null),
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(MemoryError.None, excluded.Error, "The excluded source is stored.");
+        Check.Equal(
+            MemoryError.None,
+            (await excludedStore.ExcludeAsync(Owner, AgentId, excluded.Fact!.MemoryId, Now.AddHours(1), Now, CancellationToken.None).ConfigureAwait(false)).Error,
+            "The source is temporarily excluded.");
+        DreamingRun excludedRun = await new DreamingEngine().ConsolidateAsync(excludedStore, Owner, AgentId, Now, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(0, excludedRun.Created, "An excluded fact is not consolidated.");
+    }}

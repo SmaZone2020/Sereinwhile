@@ -258,6 +258,34 @@ public sealed class PostgresMemoryStore : IMemoryStore, IAsyncDisposable
             : new MemoryActionResult(MemoryError.None, affected);
     }
 
+    public async ValueTask<IReadOnlyList<MemoryFact>> ListAllAsync(
+        string ownerUserId,
+        Guid agentId,
+        CancellationToken cancellationToken)
+    {
+        if (!MemoryValidation.IsIdentifier(ownerUserId) || agentId == Guid.Empty)
+        {
+            return Array.Empty<MemoryFact>();
+        }
+
+        await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(
+            $"{FactSelect} WHERE f.owner_user_id = @owner AND f.agent_id = @agent ORDER BY f.valid_from, f.memory_id",
+            connection);
+        command.Parameters.AddWithValue("owner", ownerUserId);
+        command.Parameters.AddWithValue("agent", agentId);
+        var facts = new List<MemoryFact>();
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            facts.Add(Map(reader));
+        }
+
+        return facts;
+    }
+
     public async ValueTask<MemoryFact?> ReadAsync(
         string ownerUserId,
         Guid agentId,

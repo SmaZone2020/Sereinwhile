@@ -7,6 +7,7 @@ var checks = new (string Name, Func<Task> Check)[]
     ("Temporary exclusion, expiry and permanent deletion", MemoryChecks.ExclusionAndDeletionAsync),
     ("Deletion propagation to derived facts", MemoryChecks.DeletionPropagationAsync),
     ("Bounded validation and not-found behavior", MemoryChecks.ValidationAsync),
+    ("Dreaming consolidation, idempotency and deletion propagation", MemoryChecks.DreamingConsolidationAsync),
 };
 
 foreach ((string name, Func<Task> check) in checks)

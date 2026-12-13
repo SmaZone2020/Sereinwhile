@@ -18,7 +18,9 @@ SW-0012 adds a PostgreSQL scheduler/checkpoint store: idempotent wake keys, `FOR
 
 SW-0038 adds a durable outbox consumer over the SW-0008 schema: `SKIP LOCKED` claims, per-consumer receipts, idempotent projection effects and receipt/effect/ack transactions. A handler failure rolls back the batch for retry; external handlers must carry their own idempotency. The schema is not an EF migration and no producer is wired. [SW-0038 evidence](tests/contracts/SW-0038/README.md).
 
-SW-0016 adds a deterministic in-memory memory library: provenance (source id/kind/reference, observation time, confidence), validity intervals, conflict detection, supersession, temporary exclusion and recursive deletion of facts linked through `DerivedFrom`. State is per `(owner_user_id, agent_id)`, not durable, and not yet wired to the Host, context engine or a Dreaming worker. [SW-0016 evidence](tests/contracts/SW-0016/README.md).
+SW-0016 adds a deterministic in-memory memory library: provenance (source id/kind/reference, observation time, confidence), validity intervals, conflict detection, supersession, temporary exclusion and recursive deletion of facts linked through `DerivedFrom`. State is per `(owner_user_id, agent_id)`, not durable by default, and not yet wired to the Host, context engine or a Dreaming worker. [SW-0016 evidence](tests/contracts/SW-0016/README.md).
+
+SW-0016 also adds deterministic Dreaming consolidation: non-deleted, non-excluded facts are grouped by subject/predicate and a derived summary with source ids in `DerivedFrom` is written idempotently; it never overwrites a conflict and makes no model call. [Dreaming evidence](tests/contracts/SW-0016/README.md).
 
 SW-0016 also adds a PostgreSQL memory adapter: durable `memory_fact`/`memory_derived_from` storage with transactional writes, a per-scope advisory lock, half-open recall, exclusion/supersession, recursive derived deletion and restart persistence. The schema is applied by the runner, not EF or the Host. [PostgreSQL memory evidence](tests/contracts/SW-0016-postgres/README.md).
 

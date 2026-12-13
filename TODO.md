@@ -179,11 +179,11 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0016 — Memory and Dreaming
 - Milestone: v0.3
 - Priority: P0
-- Status: Done (deterministic memory core and PostgreSQL adapter; Dreaming worker/Host wiring pending)
+- Status: Done (core, PostgreSQL adapter and deterministic Dreaming; Host/scheduler wiring pending)
 - Dependencies: SW-0013
 - [x] Implementation
 - [x] Acceptance: Source/time/conflict, temporary exclusion, deletion propagation.
-- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Memory](src/Sereinwhile.Memory/Sereinwhile.Memory.csproj) and [Sereinwhile.Memory.Postgres](src/Sereinwhile.Memory.Postgres/Sereinwhile.Memory.Postgres.csproj): bounded provenance, half-open validity, conflict/duplicate detection, supersession, exclusion, recursive deletion, owner/Agent scope and deterministic ordering; the PostgreSQL adapter adds transactional writes, a per-scope advisory lock, durable recall/lifecycle and a recursive derived-deletion CTE. In-memory fixture: 5 groups. PostgreSQL runner: 5 groups including restart persistence. Release builds/formats passed; `node scripts/quality.mjs` includes both memory projects. Known limits: no EF/Host migration, Dreaming worker, retrieval ranker, Host/API/UI or model call; conflict returns a typed result.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Memory](src/Sereinwhile.Memory/Sereinwhile.Memory.csproj) and [Sereinwhile.Memory.Postgres](src/Sereinwhile.Memory.Postgres/Sereinwhile.Memory.Postgres.csproj): bounded provenance, half-open validity, conflict/duplicate detection, supersession, exclusion, recursive deletion, owner/Agent scope and deterministic ordering; the PostgreSQL adapter adds transactional writes, a per-scope advisory lock, durable recall/lifecycle and a recursive derived-deletion CTE. In-memory fixture: 6 groups including Dreaming consolidation; PostgreSQL runner: 5 groups including restart persistence. Release builds/formats passed; `node scripts/quality.mjs` includes both memory projects. Known limits: no model-driven Dreaming worker, retrieval ranker, Host/API/UI or model call; conflict returns a typed result.
 - Commit: `3a32fe4` (in-memory core) and `5ee8a16` (PostgreSQL adapter).
 
 ## SW-0017 — Chat and context

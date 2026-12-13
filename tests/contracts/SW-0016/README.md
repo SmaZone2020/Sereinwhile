@@ -4,8 +4,9 @@ This slice adds a deterministic memory library at
 [Sereinwhile.Memory](../../../src/Sereinwhile.Memory/Sereinwhile.Memory.csproj)
 and a console contract fixture here. It covers source provenance, validity
 intervals, conflict detection, temporary exclusion, supersession and recursive
-deletion of derived facts. It is in-memory and is not yet wired to the Host,
-context engine, model provider or Dreaming worker.
+deletion of derived facts, plus a deterministic Dreaming consolidation pass. The
+default store is in-memory; a PostgreSQL adapter has its own fixture. It is not
+yet wired to the Host or context engine.
 
 ## What is enforced
 
@@ -25,8 +26,11 @@ context engine, model provider or Dreaming worker.
   facts keep their history but are not recalled.
 - **Bounded validation.** Empty ids, bad validity intervals, invalid confidence
   and overlong text fail closed. Duplicate memory ids are idempotent conflicts.
+- **Dreaming consolidation.** `DreamingEngine` groups all non-deleted facts by
+  subject/predicate, writes one derived summary per group with the source ids in
+  `DerivedFrom`, is idempotent for the same input set and skips excluded facts.
 - **No model or external activity.** The library never calls a model, network,
-  tool or database.
+  tool or database; the PostgreSQL adapter is opt-in.
 
 ## Reproduce from the repository root
 
@@ -36,20 +40,24 @@ dotnet format src/Sereinwhile.Memory/Sereinwhile.Memory.csproj --verify-no-chang
 dotnet build tests/contracts/SW-0016/MemoryChecks.csproj -c Release
 dotnet run --project tests/contracts/SW-0016/MemoryChecks.csproj -c Release --no-build
 dotnet format tests/contracts/SW-0016/MemoryChecks.csproj --verify-no-changes --no-restore
+# Optional durable adapter:
+node tests/contracts/SW-0016-postgres/runner.mjs
 git diff --check
 ```
 
-The fixture prints five `PASS` groups followed by
-`SW-0016 memory checks passed (5 groups).`
+The in-memory fixture prints six `PASS` groups followed by
+`SW-0016 memory checks passed (6 groups).` The PostgreSQL runner prints five
+groups and `SW-0016 PostgreSQL memory checks passed.`
 
 ## Known limits
 
-- State is in-memory, single-process and not durable. There is no PostgreSQL
-  memory schema, index, retrieval/embedding ranker or restart recovery yet.
+- The default store is in-memory; the PostgreSQL adapter is not wired to the
+  Host and is not an EF/Host migration. There is no retrieval/embedding ranker
+  or context-engine integration yet.
 - Conflict handling returns `Conflict`; it does not automatically merge or
   create an approval workflow. The caller must decide whether to supersede.
 - Deletion propagation follows explicit `DerivedFrom` links only. There is no
   cache/projection invalidation or external deletion propagation.
-- Dreaming is not implemented as a separate worker in this slice; the memory
-  lifecycle primitives are ready for a later Dreaming/consolidation slice.
+- Dreaming is deterministic library-level consolidation, not a background
+  worker; it has no scheduler/model/host integration.
 - No Host/API/UI, model, tool, network or multi-user authorization is claimed.

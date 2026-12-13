@@ -253,6 +253,26 @@ public sealed class InMemoryMemoryStore : IMemoryStore
         }
     }
 
+    public ValueTask<IReadOnlyList<MemoryFact>> ListAllAsync(
+        string ownerUserId,
+        Guid agentId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!IsIdentifier(ownerUserId) || agentId == Guid.Empty)
+        {
+            return ValueTask.FromResult<IReadOnlyList<MemoryFact>>(Array.Empty<MemoryFact>());
+        }
+
+        lock (_gate)
+        {
+            return ValueTask.FromResult<IReadOnlyList<MemoryFact>>(
+                _facts.TryGetValue(new OwnerKey(ownerUserId, agentId), out Dictionary<Guid, MemoryFact>? facts)
+                    ? facts.Values.OrderBy(fact => fact.MemoryId).ToArray()
+                    : Array.Empty<MemoryFact>());
+        }
+    }
+
     private Dictionary<Guid, MemoryFact> GetFacts(string ownerUserId, Guid agentId)
     {
         var key = new OwnerKey(ownerUserId, agentId);

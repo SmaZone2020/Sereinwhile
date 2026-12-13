@@ -122,4 +122,13 @@ public interface IMemoryStore
         Guid agentId,
         Guid memoryId,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// All facts in the scope, including expired/superseded/deleted ones, for
+    /// Dreaming and audit. Callers must filter lifecycle/time themselves.
+    /// </summary>
+    ValueTask<IReadOnlyList<MemoryFact>> ListAllAsync(
+        string ownerUserId,
+        Guid agentId,
+        CancellationToken cancellationToken);
 }
