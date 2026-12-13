@@ -2,7 +2,8 @@
 
 This adds a durable PostgreSQL implementation of `IMemoryStore` at
 [Sereinwhile.Memory.Postgres](../../../src/Sereinwhile.Memory.Postgres/Sereinwhile.Memory.Postgres.csproj)
-and a disposable-cluster fixture here. The schema is applied by the runner.
+and a disposable-cluster fixture here. The schema is applied by the runner and
+the Host startup path (`MemorySchema.ApplyAsync`).
 
 ## What is enforced
 
@@ -37,9 +38,10 @@ removes the cluster. Output ends with
 
 ## Known limits
 
-- The schema is applied by the runner, not an EF migration; the Host does not
-  apply it yet.
+- The schema is applied by the runner and the Host startup path, not an EF
+  migration.
 - Writes serialize conflict checks with an advisory lock, but there is no
   retry/serializable-transaction policy for high-contention deployments.
-- No retrieval ranking/embeddings, Dreaming worker, Host API or UI is included.
+- Retrieval is lexical only; no embedding/vector ranker, chat-context injection,
+  background Dreaming loop or browser UI is included.
 - The SQL schema is not yet documented in `docs/architecture/DATABASE_SCHEMA.md`.

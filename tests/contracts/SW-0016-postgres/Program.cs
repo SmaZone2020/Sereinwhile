@@ -9,6 +9,10 @@ if (string.IsNullOrWhiteSpace(connectionString))
     return 1;
 }
 
+// The runner has already applied the file schema; this also proves the embedded
+// resource used by the Host is present and idempotent.
+await MemorySchema.ApplyAsync(connectionString);
+
 await using var store = new PostgresMemoryStore(connectionString);
 await MemoryChecks.RememberRecallAndProvenanceAsync(store);
 Console.WriteLine("PASS Remember, recall and provenance");

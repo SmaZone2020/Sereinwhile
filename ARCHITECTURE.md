@@ -26,6 +26,8 @@ SW-0016 adds deterministic lexical retrieval over half-open recall: field-weight
 
 SW-0016 adds a one-pass Dreaming worker: it leases one durable scheduler task, accepts only `dreaming`/`dreaming:*` keys, runs consolidation, completes with a bounded JSON checkpoint and releases a mismatched task. It is not a background Host loop and does not call a model. [Dreaming worker evidence](tests/contracts/SW-0016/README.md).
 
+SW-0016 is exposed by the loopback-only Host memory API: the Host applies the embedded idempotent memory schema at startup and serves owner/Agent-scoped recall (lexical), remember, exclude, delete and supersede endpoints. The API rejects unknown Agents, maps duplicate/conflict writes to 409 and does not inject memory into the chat prompt yet. [Host memory evidence](tests/contracts/SW-0032/README.md).
+
 SW-0016 also adds a PostgreSQL memory adapter: durable `memory_fact`/`memory_derived_from` storage with transactional writes, a per-scope advisory lock, half-open recall, exclusion/supersession, recursive derived deletion and restart persistence. The schema is applied by the runner, not EF or the Host. [PostgreSQL memory evidence](tests/contracts/SW-0016-postgres/README.md).
 
 SW-0016 also adds a PostgreSQL memory adapter: durable `memory_fact`/`memory_derived_from` storage with transactional writes, a per-scope advisory lock, half-open recall, exclusion/supersession, recursive derived deletion and restart persistence. The schema is applied by the disposable-cluster runner, not EF or the Host. [PostgreSQL memory evidence](tests/contracts/SW-0016-postgres/README.md).

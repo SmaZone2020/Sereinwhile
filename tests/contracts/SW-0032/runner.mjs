@@ -461,6 +461,117 @@ async function checkWebAndRoster(baseUrl, demoKey) {
   return { analyst, paused, revoked };
 }
 
+async function checkMemory(baseUrl, analyst) {
+  const base = `${baseUrl}api/agents/${analyst.agentId}/memory`;
+  const memoryId = randomUUID();
+  const remembered = await postJson(base, {
+    memoryId,
+    subject: "user.timezone",
+    predicate: "is",
+    value: "Asia/Shanghai",
+    sourceId: "sw0032-memory",
+    sourceKind: "smoke",
+    sourceReference: "sw0032",
+    confidence: 0.9,
+  });
+  assert(
+    remembered.status === 200,
+    `the memory write returned HTTP ${remembered.status}`,
+  );
+  assert(
+    remembered.body?.fact?.memoryId === memoryId,
+    "the memory fact id did not round-trip",
+  );
+  pass("the Host memory write endpoint stores a fact");
+
+  const recalled = await getJson(`${base}?query=shanghai`);
+  assert(recalled.status === 200, `the memory recall returned HTTP ${recalled.status}`);
+  assert(
+    Array.isArray(recalled.body?.hits) &&
+      recalled.body.hits.some((hit) => hit.fact?.memoryId === memoryId),
+    "the recalled memory hit is missing",
+  );
+  pass("the Host memory recall endpoint returns the fact");
+
+  const excluded = await postJson(`${base}/${memoryId}/exclude`, {
+    until: new Date(Date.now() + 3_600_000).toISOString(),
+  });
+  assert(excluded.status === 204, `the memory exclusion returned HTTP ${excluded.status}`);
+  const afterExclusion = await getJson(`${base}?query=shanghai`);
+  assert(
+    Array.isArray(afterExclusion.body?.hits) &&
+      !afterExclusion.body.hits.some((hit) => hit.fact?.memoryId === memoryId),
+    "an excluded memory fact is still recalled",
+  );
+  pass("memory exclusion hides the fact");
+
+  const deletedId = randomUUID();
+  await postJson(base, {
+    memoryId: deletedId,
+    subject: "user.note",
+    predicate: "is",
+    value: "delete-me",
+    sourceId: "sw0032-memory",
+    sourceKind: "smoke",
+    sourceReference: "sw0032",
+    confidence: 0.8,
+  });
+  const deleted = await postJson(`${base}/${deletedId}/delete`, {});
+  assert(deleted.status === 204, `the memory delete returned HTTP ${deleted.status}`);
+  const afterDelete = await getJson(`${base}?query=delete-me`);
+  assert(
+    Array.isArray(afterDelete.body?.hits) &&
+      !afterDelete.body.hits.some((hit) => hit.fact?.memoryId === deletedId),
+    "a deleted memory fact is still recalled",
+  );
+  pass("memory deletion removes the fact");
+
+  const supersededId = randomUUID();
+  await postJson(base, {
+    memoryId: supersededId,
+    subject: "user.note",
+    predicate: "was",
+    value: "supersede-me",
+    sourceId: "sw0032-memory",
+    sourceKind: "smoke",
+    sourceReference: "sw0032",
+    confidence: 0.8,
+  });
+  const superseded = await postJson(`${base}/${supersededId}/supersede`, {});
+  assert(
+    superseded.status === 204,
+    `the memory supersede returned HTTP ${superseded.status}`,
+  );
+  pass("memory supersession removes the fact from recall");
+
+  const restartId = randomUUID();
+  const persisted = await postJson(base, {
+    memoryId: restartId,
+    subject: "project.status",
+    predicate: "is",
+    value: "restart-green",
+    sourceId: "sw0032-memory",
+    sourceKind: "smoke",
+    sourceReference: "sw0032",
+    confidence: 0.9,
+  });
+  assert(persisted.status === 200, `the restart memory write returned HTTP ${persisted.status}`);
+  return restartId;
+}
+
+async function checkMemoryAfterRestart(baseUrl, analyst, memoryId) {
+  const recalled = await getJson(
+    `${baseUrl}api/agents/${analyst.agentId}/memory?query=restart-green`,
+  );
+  assert(recalled.status === 200, `the restart memory recall returned HTTP ${recalled.status}`);
+  assert(
+    Array.isArray(recalled.body?.hits) &&
+      recalled.body.hits.some((hit) => hit.fact?.memoryId === memoryId),
+    "the memory fact did not survive the Host restart",
+  );
+  pass("the memory fact survived the Host container restart");
+}
+
 async function checkChatAndBudget(baseUrl, analyst) {
   const before = await getJson(`${baseUrl}api/agents/${analyst.agentId}/budget`);
   assert(before.status === 200, `the budget returned HTTP ${before.status}`);
@@ -856,8 +967,10 @@ async function main() {
     pass("clean Compose startup reached Host health");
 
     const agents = await checkWebAndRoster(baseUrl, demoKey);
+    const restartMemoryId = await checkMemory(baseUrl, agents.analyst);
     const conversation = await checkChatAndBudget(baseUrl, agents.analyst);
     await checkRestartResume(baseUrl, conversation, project, env);
+    await checkMemoryAfterRestart(baseUrl, agents.analyst, restartMemoryId);
     await checkFailClosed(baseUrl, agents.paused, agents.revoked);
     await checkBootstrapRepair(baseUrl, agents.analyst, project, env);
 

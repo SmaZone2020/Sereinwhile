@@ -6,8 +6,8 @@ and a console contract fixture here. It covers source provenance, validity
 intervals, conflict detection, temporary exclusion, supersession and recursive
 deletion of derived facts, plus deterministic Dreaming consolidation, lexical
 retrieval and a one-pass Dreaming scheduler worker. The default store is
-in-memory; a PostgreSQL adapter has its own fixture. It is not yet wired to the
-Host or context engine.
+in-memory; a PostgreSQL adapter has its own fixture and backs the loopback-only
+Host memory API. It is not yet wired to the chat context engine.
 
 ## What is enforced
 
@@ -41,7 +41,10 @@ Host or context engine.
   is released, never executed. It does not run a background polling loop; the
   host must call it and lease expiry remains the crash-recovery path.
 - **No model or external activity.** The library never calls a model, network,
-  tool or database; the PostgreSQL adapter is opt-in.
+  tool or database; the PostgreSQL adapter is opt-in. The Host applies the
+  embedded memory schema at startup and serves loopback-only recall, remember,
+  exclude, delete and supersede endpoints scoped by the configured owner and an
+  existing Agent.
 
 ## Reproduce from the repository root
 
@@ -62,9 +65,12 @@ groups and `SW-0016 PostgreSQL memory checks passed.`
 
 ## Known limits
 
-- The default store is in-memory; the PostgreSQL adapter is not wired to the
-  Host and is not an EF/Host migration. Retrieval is lexical only: there is no
-  embedding/vector index, hybrid ranker or context-engine packing yet.
+- The default store is in-memory; the PostgreSQL adapter backs the loopback-only
+  Host memory API at startup, not an EF/Host migration. Retrieval is lexical
+  only: there is no embedding/vector index, hybrid ranker or context-engine
+  packing yet.
+- The Host does not inject memory into the chat prompt or run a background
+  Dreaming polling loop; the one-pass worker must be called by a host loop.
 - Conflict handling returns `Conflict`; it does not automatically merge or
   create an approval workflow. The caller must decide whether to supersede.
 - Deletion propagation follows explicit `DerivedFrom` links only. There is no
@@ -73,4 +79,4 @@ groups and `SW-0016 PostgreSQL memory checks passed.`
   background worker; the one-pass worker is tested with a fake scheduler, while
   the real PostgreSQL memory and scheduler stores have separate fixtures. There
   is no Host polling loop or combined restart runner yet.
-- No Host/API/UI, model, tool, network or multi-user authorization is claimed.
+- No browser UI, model, tool, network or multi-user authorization is claimed.

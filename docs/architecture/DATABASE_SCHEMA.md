@@ -408,9 +408,9 @@ Purpose: opaque completed-work payload written in the completion transaction.
 ### Memory adapter tables
 
 These tables are created by
-`src/Sereinwhile.Memory.Postgres/Sql/0001-memory.sql` and applied by the
-SW-0016 PostgreSQL runner. They are not created by EF Core and the Host does not
-apply the script yet.
+`src/Sereinwhile.Memory.Postgres/Sql/0001-memory.sql`; the Host applies the
+embedded idempotent script at startup (`MemorySchema.ApplyAsync`) and the SW-0016
+PostgreSQL runner applies the same file. They are not created by EF Core.
 
 #### `sereinwhile.memory_fact`
 

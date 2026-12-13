@@ -6,6 +6,8 @@ using Microsoft.Extensions.FileProviders;
 using Sereinwhile.Chat;
 using Sereinwhile.ControlPlane;
 using Sereinwhile.Host;
+using Sereinwhile.Memory;
+using Sereinwhile.Memory.Postgres;
 using Sereinwhile.ModelProvider;
 using Sereinwhile.Persistence;
 using Sereinwhile.Policy;
@@ -68,11 +70,14 @@ builder.Services.AddSingleton<ModelExecutionService>();
 builder.Services.AddSingleton<AgentControlService>();
 builder.Services.AddSingleton<IChatStore>(_ => new ChatStore(configuration.ConnectionString));
 builder.Services.AddSingleton<ChatService>();
+builder.Services.AddSingleton<IMemoryStore>(_ => new PostgresMemoryStore(configuration.ConnectionString));
+builder.Services.AddSingleton<MemoryRetriever>();
 builder.Services.AddSingleton<HostBootstrap>();
 
 var app = builder.Build();
 
 await AgentControlStore.MigrateAsync(configuration.ConnectionString);
+await MemorySchema.ApplyAsync(configuration.ConnectionString);
 var chatStore = app.Services.GetRequiredService<IChatStore>();
 // The Host is a single local process and has not accepted a request yet, so no
 // pending turn can still be executing. Every pending turn is an orphan left by a
@@ -93,6 +98,7 @@ app.Use(async (context, next) =>
 });
 
 MapChatEndpoints(app, configuration);
+MapMemoryEndpoints(app, configuration);
 
 string webRoot = Path.IsPathRooted(configuration.WebRoot)
     ? configuration.WebRoot
@@ -261,6 +267,217 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
             }
         });
 }
+
+static void MapMemoryEndpoints(WebApplication app, HostConfiguration configuration)
+{
+    app.MapGet(
+        "/api/agents/{agentId:guid}/memory",
+        async (
+            Guid agentId,
+            string? query,
+            string? subject,
+            string? predicate,
+            int? limit,
+            int? maxCharacters,
+            DateTimeOffset? at,
+            IMemoryStore memory,
+            MemoryRetriever retriever,
+            AgentControlService control,
+            CancellationToken cancellationToken) =>
+        {
+            IResult? missing = await RequireAgentAsync(
+                control,
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
+            var request = new MemoryRetrievalRequest(
+                configuration.OwnerUserId,
+                agentId,
+                at ?? DateTimeOffset.UtcNow,
+                subject,
+                predicate,
+                query,
+                limit ?? 12,
+                maxCharacters ?? 8_000);
+            MemoryRetrievalResult result = await retriever
+                .RetrieveAsync(memory, request, cancellationToken);
+            return result.Error == MemoryError.None
+                ? Results.Ok(new MemoryRecallDto(
+                    result.Hits.Select(MemoryDtoMapper.FromHit).ToArray(),
+                    result.Considered))
+                : Results.BadRequest(new ApiError(
+                    "InvalidRequest",
+                    result.Detail ?? "The memory query is invalid."));
+        });
+
+    app.MapPost(
+        "/api/agents/{agentId:guid}/memory",
+        async (
+            Guid agentId,
+            RememberMemoryRequest request,
+            IMemoryStore memory,
+            AgentControlService control,
+            CancellationToken cancellationToken) =>
+        {
+            IResult? missing = await RequireAgentAsync(
+                control,
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var candidate = new MemoryCandidate(
+                request.MemoryId ?? Guid.NewGuid(),
+                configuration.OwnerUserId,
+                agentId,
+                request.Subject,
+                request.Predicate,
+                request.Value,
+                request.ValidFrom ?? now,
+                request.ValidUntil,
+                new MemorySource(
+                    request.SourceId,
+                    request.SourceKind,
+                    request.SourceReference,
+                    now,
+                    request.Confidence),
+                request.DerivedFrom);
+            MemoryWriteResult result = await memory.RememberAsync(candidate, now, cancellationToken);
+            return result.Error switch
+            {
+                MemoryError.None when result.Fact is not null =>
+                    Results.Ok(new MemoryWriteDto(MemoryDtoMapper.FromFact(result.Fact), null)),
+                MemoryError.Duplicate when result.Fact is not null =>
+                    Results.Conflict(new MemoryWriteDto(MemoryDtoMapper.FromFact(result.Fact), null)),
+                MemoryError.Conflict when result.Conflict is not null =>
+                    Results.Conflict(new MemoryWriteDto(null, MemoryDtoMapper.FromFact(result.Conflict))),
+                _ => Results.BadRequest(new ApiError("InvalidRequest", "The memory fact is invalid.")),
+            };
+        });
+
+    app.MapPost(
+        "/api/agents/{agentId:guid}/memory/{memoryId:guid}/exclude",
+        async (
+            Guid agentId,
+            Guid memoryId,
+            ExcludeMemoryRequest request,
+            IMemoryStore memory,
+            AgentControlService control,
+            CancellationToken cancellationToken) =>
+        {
+            IResult? missing = await RequireAgentAsync(
+                control,
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
+            MemoryActionResult result = await memory.ExcludeAsync(
+                configuration.OwnerUserId,
+                agentId,
+                memoryId,
+                request.Until,
+                DateTimeOffset.UtcNow,
+                cancellationToken);
+            return MemoryAction(result);
+        });
+
+    app.MapPost(
+        "/api/agents/{agentId:guid}/memory/{memoryId:guid}/delete",
+        async (
+            Guid agentId,
+            Guid memoryId,
+            IMemoryStore memory,
+            AgentControlService control,
+            CancellationToken cancellationToken) =>
+        {
+            IResult? missing = await RequireAgentAsync(
+                control,
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
+            MemoryActionResult result = await memory.DeleteAsync(
+                configuration.OwnerUserId,
+                agentId,
+                memoryId,
+                DateTimeOffset.UtcNow,
+                cancellationToken);
+            return MemoryAction(result);
+        });
+
+    app.MapPost(
+        "/api/agents/{agentId:guid}/memory/{memoryId:guid}/supersede",
+        async (
+            Guid agentId,
+            Guid memoryId,
+            IMemoryStore memory,
+            AgentControlService control,
+            CancellationToken cancellationToken) =>
+        {
+            IResult? missing = await RequireAgentAsync(
+                control,
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
+            MemoryActionResult result = await memory.SupersedeAsync(
+                configuration.OwnerUserId,
+                agentId,
+                memoryId,
+                DateTimeOffset.UtcNow,
+                cancellationToken);
+            return MemoryAction(result);
+        });
+}
+
+static async Task<IResult?> RequireAgentAsync(
+    AgentControlService control,
+    string ownerUserId,
+    Guid agentId,
+    CancellationToken cancellationToken)
+{
+    AgentReadResult agent = await control.GetAgentAsync(ownerUserId, agentId, cancellationToken);
+    if (agent.Found)
+    {
+        return null;
+    }
+
+    return agent.Error == AgentControlError.StoreFailure
+        ? Results.Json(
+            new ApiError("StoreFailure", "The Agent store is unavailable."),
+            statusCode: StatusCodes.Status503ServiceUnavailable)
+        : Results.NotFound(new ApiError("AgentNotFound", "The Agent was not found."));
+}
+
+static IResult MemoryAction(MemoryActionResult result) =>
+    result.Error switch
+    {
+        MemoryError.None => Results.NoContent(),
+        MemoryError.NotFound => Results.NotFound(
+            new ApiError("NotFound", "The memory fact was not found.")),
+        _ => Results.BadRequest(new ApiError("InvalidRequest", "The memory request is invalid.")),
+    };
 
 static IResult Error(ChatErrorCode error)
 {

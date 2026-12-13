@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Sereinwhile.Chat\Sereinwhile.Chat.csproj" />
     <ProjectReference Include="..\Sereinwhile.ControlPlane\Sereinwhile.ControlPlane.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Memory.Postgres\Sereinwhile.Memory.Postgres.csproj" />
     <ProjectReference Include="..\Sereinwhile.ModelProvider\Sereinwhile.ModelProvider.csproj" />
     <ProjectReference Include="..\Sereinwhile.Persistence\Sereinwhile.Persistence.csproj" />
   </ItemGroup>

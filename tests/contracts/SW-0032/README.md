@@ -119,9 +119,10 @@ node tests/contracts/SW-0032/runner.mjs
 The runner first checks the fail-closed Host bind policy and validates the Compose
 definition without starting a container. If the Docker daemon is available it
 starts an isolated Compose project with a unique name, volume, network and free
-loopback port. It verifies the real Web page, roster, a streamed synthetic reply
-with a typed source and usage, budget settlement, conversation resume after a
-Host restart, paused/revoked Agent failures and the browser request boundary. It
+loopback port. It verifies the real Web page, roster, memory write/recall,
+exclusion, deletion, supersession and restart persistence, a streamed synthetic
+reply with a typed source and usage, budget settlement, conversation resume after
+a Host restart, paused/revoked Agent failures and the browser request boundary. It
 removes only that project's containers, images, networks and named volume. If
 Docker is unavailable, it prints a clear `Not Run` message and does not claim a
 pass.
@@ -139,7 +140,7 @@ Environment: Windows, Docker Engine 29.7.2, Docker Compose v5.5.0, .NET SDK
 
 | Command | Result |
 |---|---|
-| `node tests/contracts/SW-0032/runner.mjs` | Passed all non-Docker and Docker checks: fail-closed bind policy, Compose definition, clean startup health, real Web page, roster boundary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, version-1 demo status repair with an operator-pause preservation control, browser request-field rejection and isolated cleanup. |
+| `node tests/contracts/SW-0032/runner.mjs` | Passed all non-Docker and Docker checks: fail-closed bind policy, Compose definition, clean startup health, real Web page, roster boundary, memory write/recall/exclusion/deletion/supersession and restart persistence, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, version-1 demo status repair with an operator-pause preservation control, browser request-field rejection and isolated cleanup. |
 | `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` | 15 checks passed. |
 | `docker compose up -d --build --wait` | The default stack served `/api/health` with `{"status":"ok"}` and the real page with title `Sereinwhile` at `http://127.0.0.1:5217/`. The roster contained the four demo Agents and the revoked seed. |
 | `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` | Passed with 0 warnings and 0 errors; Persistence and dependencies built transitively. |

@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on `feature/SW-0034-integration`, HEAD `5c6af03`.
+Status: current on `feature/SW-0034-integration`.
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`) and
 `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is the
@@ -40,6 +40,11 @@ camelCase; null optional fields are omitted.
 | POST | `/api/agents/{agentId}/conversations` | `CreateConversationRequest` | `ConversationDto` | Idempotent create/resume by supplied conversation id. |
 | GET | `/api/conversations/{conversationId}` | none | `ConversationDto` | Conversation, messages, sources and last turn. |
 | GET | `/api/agents/{agentId}/budget` | none | `{ "budget": BudgetDto \| null }` | User-interaction budget partition. |
+| GET | `/api/agents/{agentId}/memory` | query parameters | `MemoryRecallDto` | Lexical memory recall with subject/predicate filters and bounds. |
+| POST | `/api/agents/{agentId}/memory` | `RememberMemoryRequest` | `MemoryWriteDto` | Store a fact; duplicate or overlapping conflict returns 409. |
+| POST | `/api/agents/{agentId}/memory/{memoryId}/exclude` | `ExcludeMemoryRequest` | 204 | Hide the fact until a future time. |
+| POST | `/api/agents/{agentId}/memory/{memoryId}/delete` | none | 204 | Permanently delete the fact and propagate to derived facts. |
+| POST | `/api/agents/{agentId}/memory/{memoryId}/supersede` | none | 204 | Mark the fact superseded without deleting its history. |
 | POST | `/api/conversations/{conversationId}/messages` | `SendMessageRequest` | `text/event-stream` | Persist the user turn and stream the assistant result. |
 
 `agentId` and `conversationId` are GUID path segments. An unknown or cross-owner
@@ -154,6 +159,59 @@ assistant message. `lastTurn` is omitted for an empty conversation.
 
 `budget` is null when the Agent has no UserInteraction allocation. The browser
 sees units, not prices or provider credentials.
+
+### Memory endpoints
+
+The memory API is owner-scoped through `SEREINWHILE_OWNER_USER_ID`; the browser
+cannot choose the owner. The Agent must exist for that owner. `agentId` and
+`memoryId` are GUID path segments. The Host applies the idempotent memory schema
+at startup.
+
+`GET /api/agents/{agentId}/memory` accepts:
+
+| Query | Default | Notes |
+| --- | --- | --- |
+| `query` | empty | Lexical terms; maximum 512 characters. |
+| `subject`, `predicate` | null | Exact metadata filters; maximum 256 characters each. |
+| `at` | now | ISO 8601 time used for the half-open validity window. |
+| `limit` | 12 | 1-64 hits after ranking. |
+| `maxCharacters` | 8000 | 256-32768 character budget for returned fact text. |
+
+It returns `{ "hits": [ { "fact": MemoryFactDto, "score": number,
+"matchedTerms": string[] } ], "considered": number }`. The retriever is lexical
+only; it does not use an embedding or model.
+
+`POST /api/agents/{agentId}/memory` accepts `RememberMemoryRequest`:
+
+```json
+{
+  "memoryId": "optional client-generated uuid",
+  "subject": "user.timezone",
+  "predicate": "is",
+  "value": "Asia/Shanghai",
+  "validFrom": "optional ISO 8601",
+  "validUntil": "optional ISO 8601",
+  "sourceId": "conversation-1",
+  "sourceKind": "conversation",
+  "sourceReference": "turn-4",
+  "confidence": 0.9,
+  "derivedFrom": ["optional source memory ids"]
+}
+```
+
+If `memoryId` is omitted the Host generates one; supply it for an idempotent
+retry. `validFrom` defaults to now and source observation time is the Host's
+current UTC time. A duplicate id returns 409 with the existing `fact`; an
+overlapping different value returns 409 with the existing `conflict` fact. The
+body never contains a credential. Exclude requires `{ "until": "ISO 8601" }` in
+the future; delete and supersede take no body. These lifecycle calls return 204,
+404 for an unknown id or 400 for an invalid request.
+
+Memory conflicts and lifecycle errors use `{ "error": "...", "message": "..." }`
+like the chat API. `InvalidRequest` is 400, `NotFound` is 404, `StoreFailure` is
+503 and `AgentNotFound` is 404. The memory API is loopback-only and has no
+authentication, TLS, rate limiting or multi-owner authorization; do not expose it
+beyond the local trusted host.
 
 ## 3. Sending a message
 

@@ -186,4 +186,5 @@ internal static class MemoryChecks
             validFrom,
             validUntil,
             new MemorySource("source-1", "conversation", "turn-1", validFrom, 0.9),
-            derivedFrom);}
+            derivedFrom);
+}
