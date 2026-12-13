@@ -92,13 +92,15 @@ decision B; merging the experimental branch is a separate review decision.
    their branches for history.
 3. **No push, no merge into `main`, no tags, no release.** Only local atomic
    commits are being made.
-4. **No live provider or paid call.** All model-path evidence remains synthetic
-   and local.
+4. **Live provider use was explicitly authorized for one smoke.** The default
+   test matrix and Docker smoke remain deterministic and synthetic; a real
+   `deepseek-flash` call was made only through the opt-in SW-0017 live runner.
+   The credential is not stored in the repository, database or logs.
 5. **Docker runtime smoke passed** on the integration branch after Docker
    Desktop started: isolated Compose startup, Web page, roster, streamed
    text/source/usage, persisted conversation, settled budget, Host restart
-   resume, paused/revoked fail-closed behavior and request-field rejection. No
-   live provider was used.
+   resume, paused/revoked fail-closed behavior and request-field rejection. The
+   Docker smoke itself used only the synthetic provider.
 6. **The read-only review findings were fixed in place** for the migration
    upgrade, turn lock ordering, post-lock history, empty-completion retention,
    stale-write guards, recovery scoping and demo status repair. The remaining

@@ -213,8 +213,9 @@ The Docker end-to-end path is `node tests/contracts/SW-0032/runner.mjs`.
 
 Not Run / not claimed: native MAUI/WebView, real Android WebView or iOS
 WKWebView, real OS IME/keyboard, device rotation, safe-area on a physical device,
-screen reader, high-contrast or 200% zoom, live provider and production
-authentication. The browser matrix is Chromium automation, not native validation.
+screen reader, high-contrast or 200% zoom, a live provider through the browser
+matrix and production authentication. The browser matrix is Chromium automation,
+not native validation; the API-level live provider smoke is opt-in and separate.
 
 See [API_CONTRACT.md](API_CONTRACT.md) for the wire contract and
 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for persisted state.
