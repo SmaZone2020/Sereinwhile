@@ -4,9 +4,9 @@ This slice adds a deterministic memory library at
 [Sereinwhile.Memory](../../../src/Sereinwhile.Memory/Sereinwhile.Memory.csproj)
 and a console contract fixture here. It covers source provenance, validity
 intervals, conflict detection, temporary exclusion, supersession and recursive
-deletion of derived facts, plus a deterministic Dreaming consolidation pass. The
-default store is in-memory; a PostgreSQL adapter has its own fixture. It is not
-yet wired to the Host or context engine.
+deletion of derived facts, plus deterministic Dreaming consolidation and lexical
+retrieval. The default store is in-memory; a PostgreSQL adapter has its own
+fixture. It is not yet wired to the Host or context engine.
 
 ## What is enforced
 
@@ -29,6 +29,11 @@ yet wired to the Host or context engine.
 - **Dreaming consolidation.** `DreamingEngine` groups all non-deleted facts by
   subject/predicate, writes one derived summary per group with the source ids in
   `DerivedFrom`, is idempotent for the same input set and skips excluded facts.
+- **Lexical retrieval.** `MemoryRetriever` calls the store's half-open recall,
+  then scores subject (3), predicate (2) and value (1) term matches, a phrase
+  bonus, source confidence and a 30-day recency decay. It supports subject/
+  predicate filters, deterministic ordering, `MaxResults` and a character budget.
+  It makes no model or vector call.
 - **No model or external activity.** The library never calls a model, network,
   tool or database; the PostgreSQL adapter is opt-in.
 
@@ -45,15 +50,15 @@ node tests/contracts/SW-0016-postgres/runner.mjs
 git diff --check
 ```
 
-The in-memory fixture prints six `PASS` groups followed by
-`SW-0016 memory checks passed (6 groups).` The PostgreSQL runner prints five
+The in-memory fixture prints seven `PASS` groups followed by
+`SW-0016 memory checks passed (7 groups).` The PostgreSQL runner prints five
 groups and `SW-0016 PostgreSQL memory checks passed.`
 
 ## Known limits
 
 - The default store is in-memory; the PostgreSQL adapter is not wired to the
-  Host and is not an EF/Host migration. There is no retrieval/embedding ranker
-  or context-engine integration yet.
+  Host and is not an EF/Host migration. Retrieval is lexical only: there is no
+  embedding/vector index, hybrid ranker or context-engine packing yet.
 - Conflict handling returns `Conflict`; it does not automatically merge or
   create an approval workflow. The caller must decide whether to supersede.
 - Deletion propagation follows explicit `DerivedFrom` links only. There is no

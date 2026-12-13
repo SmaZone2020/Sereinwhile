@@ -267,6 +267,172 @@ internal static class MemoryChecks
             "An unknown fact cannot be superseded.");
     }
 
+    public static async Task RetrievalRankingAsync()
+    {
+        var store = new InMemoryMemoryStore();
+        MemoryWriteResult first = await store.RememberAsync(
+            Candidate(
+                "retrieval-a",
+                "user.timezone",
+                "is",
+                "Timezone is Asia/Shanghai",
+                Now.AddDays(-1),
+                null,
+                confidence: 0.9),
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        MemoryWriteResult second = await store.RememberAsync(
+            Candidate(
+                "retrieval-b",
+                "user.language",
+                "prefers",
+                "Chinese",
+                Now.AddDays(-2),
+                null,
+                confidence: 0.8),
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        MemoryWriteResult expired = await store.RememberAsync(
+            Candidate(
+                "retrieval-c",
+                "user.timezone",
+                "is",
+                "UTC",
+                Now.AddDays(-40),
+                Now.AddDays(-30),
+                confidence: 0.7),
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        MemoryWriteResult deadline = await store.RememberAsync(
+            Candidate(
+                "retrieval-d",
+                "project.deadline",
+                "is",
+                "Friday",
+                Now.AddHours(-1),
+                null,
+                confidence: 0.6),
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        MemoryWriteResult excluded = await store.RememberAsync(
+            Candidate(
+                "retrieval-e",
+                "user.secret",
+                "is",
+                "friday plan",
+                Now.AddHours(-1),
+                null,
+                confidence: 0.9),
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        MemoryWriteResult longFact = await store.RememberAsync(
+            Candidate(
+                "retrieval-f",
+                "project.notes",
+                "is",
+                "is " + new string('x', 220),
+                Now.AddHours(-1),
+                null,
+                confidence: 0.9),
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(MemoryError.None, first.Error, "The timezone fact is stored.");
+        Check.Equal(MemoryError.None, second.Error, "The language fact is stored.");
+        Check.Equal(MemoryError.None, expired.Error, "The expired fact is stored.");
+        Check.Equal(MemoryError.None, deadline.Error, "The deadline fact is stored.");
+        Check.Equal(MemoryError.None, excluded.Error, "The secret fact is stored.");
+        Check.Equal(MemoryError.None, longFact.Error, "The long fact is stored.");
+        Check.Equal(
+            MemoryError.None,
+            (await store.ExcludeAsync(
+                Owner,
+                AgentId,
+                excluded.Fact!.MemoryId,
+                Now.AddHours(1),
+                Now,
+                CancellationToken.None).ConfigureAwait(false)).Error,
+            "The secret fact is temporarily excluded.");
+
+        var retriever = new MemoryRetriever();
+        MemoryRetrievalResult timezone = await retriever.RetrieveAsync(
+            store,
+            new MemoryRetrievalRequest(Owner, AgentId, Now, Query: "timezone shanghai"),
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(MemoryError.None, timezone.Error, "The lexical query succeeds.");
+        Check.Equal(4, timezone.Considered, "Only active, valid, non-excluded facts are considered.");
+        Check.Equal(
+            Guid.Parse("10000000-0000-4000-8000-00000000000e"),
+            timezone.Hits[0].Fact.MemoryId,
+            "The field-weighted timezone fact ranks first.");
+        Check.True(timezone.Hits[0].MatchedTerms.Contains("shanghai"), "The matched term is reported.");
+
+        MemoryRetrievalResult language = await retriever.RetrieveAsync(
+            store,
+            new MemoryRetrievalRequest(Owner, AgentId, Now, Query: "chinese"),
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(1, language.Hits.Count, "A value-only match is found.");
+        Check.Equal(
+            Guid.Parse("10000000-0000-4000-8000-00000000000f"),
+            language.Hits[0].Fact.MemoryId,
+            "The language fact is returned.");
+
+        MemoryRetrievalResult excludedQuery = await retriever.RetrieveAsync(
+            store,
+            new MemoryRetrievalRequest(Owner, AgentId, Now, Query: "friday"),
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(1, excludedQuery.Hits.Count, "An excluded fact is not retrieved.");
+        Check.Equal(
+            Guid.Parse("10000000-0000-4000-8000-000000000011"),
+            excludedQuery.Hits[0].Fact.MemoryId,
+            "The remaining deadline fact is returned.");
+
+        MemoryRetrievalResult metadata = await retriever.RetrieveAsync(
+            store,
+            new MemoryRetrievalRequest(Owner, AgentId, Now, Subject: "user.timezone"),
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(1, metadata.Hits.Count, "The metadata filter excludes the expired fact.");
+
+        MemoryRetrievalResult repeated = await retriever.RetrieveAsync(
+            store,
+            new MemoryRetrievalRequest(Owner, AgentId, Now, Query: "timezone shanghai"),
+            CancellationToken.None).ConfigureAwait(false);
+        Check.True(
+            timezone.Hits.Select(hit => hit.Fact.MemoryId)
+                .SequenceEqual(repeated.Hits.Select(hit => hit.Fact.MemoryId)),
+            "The ranking is deterministic.");
+
+        MemoryRetrievalResult budget = await retriever.RetrieveAsync(
+            store,
+            new MemoryRetrievalRequest(Owner, AgentId, Now, Query: "is", MaxCharacters: 256),
+            CancellationToken.None).ConfigureAwait(false);
+        Check.True(budget.Hits.Count >= 1, "The character budget keeps at least one hit.");
+        Check.True(
+            budget.Hits.Sum(hit =>
+                hit.Fact.Subject.Length + hit.Fact.Predicate.Length + hit.Fact.Value.Length + 32) <= 256,
+            "The character budget is respected.");
+
+        MemoryRetrievalResult limited = await retriever.RetrieveAsync(
+            store,
+            new MemoryRetrievalRequest(Owner, AgentId, Now, Query: "is", MaxResults: 1),
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(1, limited.Hits.Count, "The result limit is respected.");
+
+        foreach (MemoryRetrievalRequest invalid in new[]
+                 {
+                     new MemoryRetrievalRequest("", AgentId, Now, Query: "x"),
+                     new MemoryRetrievalRequest(Owner, Guid.Empty, Now, Query: "x"),
+                     new MemoryRetrievalRequest(Owner, AgentId, default, Query: "x"),
+                     new MemoryRetrievalRequest(Owner, AgentId, Now, Query: new string('x', 600)),
+                     new MemoryRetrievalRequest(Owner, AgentId, Now, Query: "x", MaxResults: 0),
+                     new MemoryRetrievalRequest(Owner, AgentId, Now, Query: "x", MaxCharacters: 100),
+                 })
+        {
+            MemoryRetrievalResult invalidResult = await retriever.RetrieveAsync(store, invalid, CancellationToken.None)
+                .ConfigureAwait(false);
+            Check.Equal(MemoryError.InvalidRequest, invalidResult.Error, "Invalid retrieval input is rejected.");
+        }
+    }
+
     private static MemoryCandidate Candidate(
         string id,
         string subject,
@@ -292,6 +458,12 @@ internal static class MemoryChecks
                 "dream-a" => "10000000-0000-4000-8000-00000000000b",
                 "dream-b" => "10000000-0000-4000-8000-00000000000c",
                 "dream-c" => "10000000-0000-4000-8000-00000000000d",
+                "retrieval-a" => "10000000-0000-4000-8000-00000000000e",
+                "retrieval-b" => "10000000-0000-4000-8000-00000000000f",
+                "retrieval-c" => "10000000-0000-4000-8000-000000000010",
+                "retrieval-d" => "10000000-0000-4000-8000-000000000011",
+                "retrieval-e" => "10000000-0000-4000-8000-000000000012",
+                "retrieval-f" => "10000000-0000-4000-8000-000000000013",
                 _ => throw new ArgumentException($"Unknown candidate '{id}'."),
             }),
             Owner,
@@ -348,4 +520,5 @@ internal static class MemoryChecks
             "The source is temporarily excluded.");
         DreamingRun excludedRun = await new DreamingEngine().ConsolidateAsync(excludedStore, Owner, AgentId, Now, cancellationToken: CancellationToken.None).ConfigureAwait(false);
         Check.Equal(0, excludedRun.Created, "An excluded fact is not consolidated.");
-    }}
+    }
+}

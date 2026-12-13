@@ -8,6 +8,7 @@ var checks = new (string Name, Func<Task> Check)[]
     ("Deletion propagation to derived facts", MemoryChecks.DeletionPropagationAsync),
     ("Bounded validation and not-found behavior", MemoryChecks.ValidationAsync),
     ("Dreaming consolidation, idempotency and deletion propagation", MemoryChecks.DreamingConsolidationAsync),
+    ("Lexical retrieval ranking, metadata filters and budgets", MemoryChecks.RetrievalRankingAsync),
 };
 
 foreach ((string name, Func<Task> check) in checks)

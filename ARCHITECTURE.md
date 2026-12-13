@@ -22,6 +22,8 @@ SW-0016 adds a deterministic in-memory memory library: provenance (source id/kin
 
 SW-0016 also adds deterministic Dreaming consolidation: non-deleted, non-excluded facts are grouped by subject/predicate and a derived summary with source ids in `DerivedFrom` is written idempotently; it never overwrites a conflict and makes no model call. [Dreaming evidence](tests/contracts/SW-0016/README.md).
 
+SW-0016 adds deterministic lexical retrieval over half-open recall: field-weighted term matches (subject/predicate/value), phrase bonus, source confidence, 30-day recency decay, subject/predicate filters, a character budget and stable ordering. It is not a vector/hybrid ranker and is not yet wired to the context engine. [Retrieval evidence](tests/contracts/SW-0016/README.md).
+
 SW-0016 also adds a PostgreSQL memory adapter: durable `memory_fact`/`memory_derived_from` storage with transactional writes, a per-scope advisory lock, half-open recall, exclusion/supersession, recursive derived deletion and restart persistence. The schema is applied by the runner, not EF or the Host. [PostgreSQL memory evidence](tests/contracts/SW-0016-postgres/README.md).
 
 SW-0016 also adds a PostgreSQL memory adapter: durable `memory_fact`/`memory_derived_from` storage with transactional writes, a per-scope advisory lock, half-open recall, exclusion/supersession, recursive derived deletion and restart persistence. The schema is applied by the disposable-cluster runner, not EF or the Host. [PostgreSQL memory evidence](tests/contracts/SW-0016-postgres/README.md).
