@@ -129,7 +129,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0011 — Motivation engine
 - Milestone: Post-MVP
 - Priority: P0
-- Status: Open
+- Status: In Progress (motivation model and deterministic selector)
 - Dependencies: SW-0010
 - [ ] Implementation
 - [ ] Acceptance: Virtual clock, decay/saturation, deterministic scoring and rest; calibrated parameters pending.

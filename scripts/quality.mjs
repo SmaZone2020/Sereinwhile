@@ -85,7 +85,18 @@ const steps = [
       "--nologo",
     ],
   },
-  ...["Policy", "Cognition", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
+  {
+    label: "motivation release build",
+    command: "dotnet",
+    args: [
+      "build",
+      join(root, "src", "Sereinwhile.Motivation", "Sereinwhile.Motivation.csproj"),
+      "-c",
+      "Release",
+      "--nologo",
+    ],
+  },
+  ...["Policy", "Cognition", "Motivation", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
     (project) => ({
       label: `${project} format verification`,
       command: "dotnet",
