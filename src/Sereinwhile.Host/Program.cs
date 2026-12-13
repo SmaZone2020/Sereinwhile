@@ -11,6 +11,7 @@ using Sereinwhile.Memory.Postgres;
 using Sereinwhile.ModelProvider;
 using Sereinwhile.Persistence;
 using Sereinwhile.Policy;
+using Sereinwhile.Scheduler;
 
 var configuration = HostConfiguration.Load();
 
@@ -73,12 +74,23 @@ builder.Services.AddSingleton<ChatService>();
 builder.Services.AddSingleton<IMemoryStore>(_ => new PostgresMemoryStore(configuration.ConnectionString));
 builder.Services.AddSingleton<MemoryRetriever>();
 builder.Services.AddSingleton<IChatContextSource, HostChatContextSource>();
+if (configuration.DreamingIntervalSeconds is not null)
+{
+    builder.Services.AddSingleton<ISchedulerStore>(
+        _ => new PostgresSchedulerStore(configuration.ConnectionString));
+    builder.Services.AddHostedService<DreamingHostedService>();
+}
+
 builder.Services.AddSingleton<HostBootstrap>();
 
 var app = builder.Build();
 
 await AgentControlStore.MigrateAsync(configuration.ConnectionString);
 await MemorySchema.ApplyAsync(configuration.ConnectionString);
+if (configuration.DreamingIntervalSeconds is not null)
+{
+    await SchedulerSchema.ApplyAsync(configuration.ConnectionString);
+}
 var chatStore = app.Services.GetRequiredService<IChatStore>();
 // The Host is a single local process and has not accepted a request yet, so no
 // pending turn can still be executing. Every pending turn is an orphan left by a

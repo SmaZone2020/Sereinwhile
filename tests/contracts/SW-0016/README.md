@@ -69,8 +69,9 @@ groups and `SW-0016 PostgreSQL memory checks passed.`
   Host memory API at startup, not an EF/Host migration. Retrieval is lexical
   only: there is no embedding/vector index, hybrid ranker or context-engine
   packing yet.
-- The Host injects bounded lexical memory into the chat prompt but does not run a background
-  Dreaming polling loop; the one-pass worker must be called by a host loop.
+- The Host injects bounded lexical memory into the chat prompt and has an opt-in
+  Dreaming loop (`SEREINWHILE_DREAMING_INTERVAL_SECONDS`, default off) that calls
+  the one-pass worker; the default stack does not run it.
 - Conflict handling returns `Conflict`; it does not automatically merge or
   create an approval workflow. The caller must decide whether to supersede.
 - Deletion propagation follows explicit `DerivedFrom` links only. There is no

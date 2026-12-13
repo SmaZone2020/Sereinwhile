@@ -572,6 +572,38 @@ async function checkMemory(baseUrl, analyst) {
     contextFact.status === 200,
     `the chat-context memory write returned HTTP ${contextFact.status}`,
   );
+
+  const languageOne = randomUUID();
+  const languageTwo = randomUUID();
+  const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000).toISOString();
+  const oneHourAgo = new Date(Date.now() - 3_600_000).toISOString();
+  const firstLanguage = await postJson(base, {
+    memoryId: languageOne,
+    subject: "user.language",
+    predicate: "is",
+    value: "Chinese",
+    validFrom: twoHoursAgo,
+    validUntil: oneHourAgo,
+    sourceId: "sw0032-memory",
+    sourceKind: "smoke",
+    sourceReference: "sw0032",
+    confidence: 0.9,
+  });
+  const secondLanguage = await postJson(base, {
+    memoryId: languageTwo,
+    subject: "user.language",
+    predicate: "is",
+    value: "English",
+    validFrom: oneHourAgo,
+    sourceId: "sw0032-memory",
+    sourceKind: "smoke",
+    sourceReference: "sw0032",
+    confidence: 0.9,
+  });
+  assert(
+    firstLanguage.status === 200 && secondLanguage.status === 200,
+    "the Dreaming source memory facts are stored",
+  );
   return restartId;
 }
 
@@ -586,6 +618,29 @@ async function checkMemoryAfterRestart(baseUrl, analyst, memoryId) {
     "the memory fact did not survive the Host restart",
   );
   pass("the memory fact survived the Host container restart");
+}
+
+async function checkHostDreaming(baseUrl, analyst) {
+  const deadline = Date.now() + 25_000;
+  while (Date.now() < deadline) {
+    const result = await getJson(
+      `${baseUrl}api/agents/${analyst.agentId}/memory?predicate=is.summary`,
+    );
+    if (result.status === 200 && Array.isArray(result.body?.hits)) {
+      const summary = result.body.hits.find(
+        (hit) =>
+          hit.fact?.predicate === "is.summary" &&
+          Array.isArray(hit.fact.derivedFrom) &&
+          hit.fact.derivedFrom.length >= 2,
+      );
+      if (summary) {
+        pass("the opt-in Host Dreaming loop created a derived summary");
+        return;
+      }
+    }
+    await sleep(500);
+  }
+  throw new Error("the Host Dreaming loop did not create a derived summary");
 }
 
 async function checkChatAndBudget(baseUrl, analyst) {
@@ -922,6 +977,7 @@ async function main() {
     SEREINWHILE_DB_PASSWORD: "sw0032-config-check-db",
     SEREINWHILE_DEMO_PROVIDER_KEY: "sw0032-config-check-provider",
     SEREINWHILE_DEMO_GRANT_EXPIRY: "2030-12-31T23:59:59Z",
+    SEREINWHILE_DREAMING_INTERVAL_SECONDS: "2",
     SEREINWHILE_VOLUME_NAME: "sereinwhile-postgres-data",
     SEREINWHILE_NETWORK_NAME: "sereinwhile-internal",
     SEREINWHILE_EDGE_NETWORK_NAME: "sereinwhile-edge",
@@ -959,6 +1015,7 @@ async function main() {
     SEREINWHILE_DB_PASSWORD: `sw0032-smoke-db-${runId}`,
     SEREINWHILE_DEMO_PROVIDER_KEY: demoKey,
     SEREINWHILE_DEMO_GRANT_EXPIRY: "2030-12-31T23:59:59Z",
+    SEREINWHILE_DREAMING_INTERVAL_SECONDS: "2",
     SEREINWHILE_VOLUME_NAME: volumeName,
     SEREINWHILE_NETWORK_NAME: networkName,
     SEREINWHILE_EDGE_NETWORK_NAME: edgeNetworkName,
@@ -988,6 +1045,7 @@ async function main() {
 
     const agents = await checkWebAndRoster(baseUrl, demoKey);
     const restartMemoryId = await checkMemory(baseUrl, agents.analyst);
+    await checkHostDreaming(baseUrl, agents.analyst);
     const conversation = await checkChatAndBudget(baseUrl, agents.analyst);
     await checkRestartResume(baseUrl, conversation, project, env);
     await checkMemoryAfterRestart(baseUrl, agents.analyst, restartMemoryId);

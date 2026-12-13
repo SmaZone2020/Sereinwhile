@@ -71,6 +71,7 @@ project. It does not run a global volume prune.
 | `SEREINWHILE_DB_PASSWORD` | `sereinwhile-local-dev-only` | Clearly non-secret local development password. Do not reuse it. |
 | `SEREINWHILE_DEMO_PROVIDER_KEY` | `local-demo-not-a-secret` | Clearly non-secret demo bearer key shared by the Host and synthetic provider. |
 | `SEREINWHILE_DEMO_GRANT_EXPIRY` | `2030-12-31T23:59:59Z` | Fixed synthetic demo grant expiry. It keeps repeated starts on the original grant. Changing it after a demo volume exists changes the idempotent create payload; reset the local volume or expect a fail-closed idempotency conflict. |
+| `SEREINWHILE_DREAMING_INTERVAL_SECONDS` | empty | Opt-in Host Dreaming loop period (1-3600 seconds). Empty disables the loop; the smoke runner uses 2 seconds. |
 | `SEREINWHILE_VOLUME_NAME` | `sereinwhile-postgres-data` | Named PostgreSQL volume. |
 | `SEREINWHILE_NETWORK_NAME` | `sereinwhile-internal` | Internal Compose network for the Host, database and provider. |
 | `SEREINWHILE_EDGE_NETWORK_NAME` | `sereinwhile-edge` | Host-only bridge network used by the published loopback port. |
@@ -120,12 +121,12 @@ The runner first checks the fail-closed Host bind policy and validates the Compo
 definition without starting a container. If the Docker daemon is available it
 starts an isolated Compose project with a unique name, volume, network and free
 loopback port. It verifies the real Web page, roster, memory write/recall,
-exclusion, deletion, supersession and restart persistence, a streamed synthetic
-reply with a typed source and usage, budget settlement, conversation resume after
-a Host restart, paused/revoked Agent failures and the browser request boundary. It
-removes only that project's containers, images, networks and named volume. If
-Docker is unavailable, it prints a clear `Not Run` message and does not claim a
-pass.
+exclusion, deletion, supersession and restart persistence, the opt-in Dreaming
+loop summary, a streamed synthetic reply with a typed source and usage, budget
+settlement, conversation resume after a Host restart, paused/revoked Agent
+failures and the browser request boundary. It removes only that project's
+containers, images, networks and named volume. If Docker is unavailable, it
+prints a clear `Not Run` message and does not claim a pass.
 
 Host bind checks alone:
 
@@ -140,7 +141,7 @@ Environment: Windows, Docker Engine 29.7.2, Docker Compose v5.5.0, .NET SDK
 
 | Command | Result |
 |---|---|
-| `node tests/contracts/SW-0032/runner.mjs` | Passed all non-Docker and Docker checks: fail-closed bind policy, Compose definition, clean startup health, real Web page, roster boundary, memory write/recall/exclusion/deletion/supersession and restart persistence, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, version-1 demo status repair with an operator-pause preservation control, browser request-field rejection and isolated cleanup. |
+| `node tests/contracts/SW-0032/runner.mjs` | Passed all non-Docker and Docker checks: fail-closed bind policy, Compose definition, clean startup health, real Web page, roster boundary, memory write/recall/exclusion/deletion/supersession and restart persistence, the opt-in Dreaming loop derived summary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, version-1 demo status repair with an operator-pause preservation control, browser request-field rejection and isolated cleanup. |
 | `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` | 15 checks passed. |
 | `docker compose up -d --build --wait` | The default stack served `/api/health` with `{"status":"ok"}` and the real page with title `Sereinwhile` at `http://127.0.0.1:5217/`. The roster contained the four demo Agents and the revoked seed. |
 | `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` | Passed with 0 warnings and 0 errors; Persistence and dependencies built transitively. |

@@ -42,7 +42,8 @@ public sealed class HostConfiguration
         TimeSpan deadline,
         string? bootstrapScenario,
         DateTimeOffset demoGrantExpiry,
-        bool includeRevokedDemoAgent)
+        bool includeRevokedDemoAgent,
+        int? dreamingIntervalSeconds)
     {
         OwnerUserId = ownerUserId;
         ConnectionString = connectionString;
@@ -61,6 +62,7 @@ public sealed class HostConfiguration
         BootstrapScenario = bootstrapScenario;
         DemoGrantExpiry = demoGrantExpiry;
         IncludeRevokedDemoAgent = includeRevokedDemoAgent;
+        DreamingIntervalSeconds = dreamingIntervalSeconds;
     }
 
     public string OwnerUserId { get; }
@@ -110,6 +112,12 @@ public sealed class HostConfiguration
     /// bootstrap.
     /// </summary>
     public bool IncludeRevokedDemoAgent { get; }
+
+    /// <summary>
+    /// Opt-in period for the local Dreaming scheduler loop. Null disables the
+    /// loop; a value is clamped by the host parser to 1-3600 seconds.
+    /// </summary>
+    public int? DreamingIntervalSeconds { get; }
 
     public ChatAuthorizationOptions Authorization =>
         new(Capability, Operation, Purpose, ScopeId, BudgetCategory.UserInteraction, PolicyVersion);
@@ -166,6 +174,23 @@ public sealed class HostConfiguration
         bool includeRevokedDemoAgent = ReadBoolean(
             "SEREINWHILE_DEMO_INCLUDE_REVOKED",
             fallback: false);
+        int? dreamingIntervalSeconds = null;
+        string? dreamingInterval = Optional("SEREINWHILE_DREAMING_INTERVAL_SECONDS");
+        if (dreamingInterval is not null)
+        {
+            if (!int.TryParse(
+                    dreamingInterval,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out int interval)
+                || interval is < 1 or > 3_600)
+            {
+                throw new InvalidOperationException(
+                    "SEREINWHILE_DREAMING_INTERVAL_SECONDS must be an integer between 1 and 3600.");
+            }
+
+            dreamingIntervalSeconds = interval;
+        }
 
         ModelProviderRoute? route = LoadRoute();
         if (bootstrapScenario is not null && route is null)
@@ -191,7 +216,8 @@ public sealed class HostConfiguration
             TimeSpan.FromSeconds(deadlineSeconds),
             bootstrapScenario,
             demoGrantExpiry,
-            includeRevokedDemoAgent);
+            includeRevokedDemoAgent,
+            dreamingIntervalSeconds);
     }
 
     private static ModelProviderRoute? LoadRoute()
