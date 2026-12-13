@@ -72,6 +72,7 @@ project. It does not run a global volume prune.
 | `SEREINWHILE_DEMO_PROVIDER_KEY` | `local-demo-not-a-secret` | Clearly non-secret demo bearer key shared by the Host and synthetic provider. |
 | `SEREINWHILE_DEMO_GRANT_EXPIRY` | `2030-12-31T23:59:59Z` | Fixed synthetic demo grant expiry. It keeps repeated starts on the original grant. Changing it after a demo volume exists changes the idempotent create payload; reset the local volume or expect a fail-closed idempotency conflict. |
 | `SEREINWHILE_DREAMING_INTERVAL_SECONDS` | empty | Opt-in Host Dreaming loop period (1-3600 seconds). Empty disables the loop; the smoke runner uses 2 seconds. |
+| `SEREINWHILE_SOAK_SECONDS` | empty | Runner-only opt-in: after the normal checks, keep the isolated stack running and poll `/api/health` every 30 seconds for this many seconds. Unset or `0` disables the phase. |
 | `SEREINWHILE_VOLUME_NAME` | `sereinwhile-postgres-data` | Named PostgreSQL volume. |
 | `SEREINWHILE_NETWORK_NAME` | `sereinwhile-internal` | Internal Compose network for the Host, database and provider. |
 | `SEREINWHILE_EDGE_NETWORK_NAME` | `sereinwhile-edge` | Host-only bridge network used by the published loopback port. |
@@ -126,7 +127,10 @@ loop summary, a streamed synthetic reply with a typed source and usage, budget
 settlement, conversation resume after a Host restart, paused/revoked Agent
 failures and the browser request boundary. It removes only that project's
 containers, images, networks and named volume. If Docker is unavailable, it
-prints a clear `Not Run` message and does not claim a pass.
+prints a clear `Not Run` message and does not claim a pass. Setting
+`SEREINWHILE_SOAK_SECONDS` keeps the stack alive after the checks and repeatedly
+verifies `/api/health`; the Dreaming loop and all services remain active during
+the soak.
 
 Host bind checks alone:
 
@@ -142,6 +146,7 @@ Environment: Windows, Docker Engine 29.7.2, Docker Compose v5.5.0, .NET SDK
 | Command | Result |
 |---|---|
 | `node tests/contracts/SW-0032/runner.mjs` | Passed all non-Docker and Docker checks: fail-closed bind policy, Compose definition, clean startup health, real Web page, roster boundary, memory write/recall/exclusion/deletion/supersession and restart persistence, the opt-in Dreaming loop derived summary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, version-1 demo status repair with an operator-pause preservation control, browser request-field rejection and isolated cleanup. |
+| `$env:SEREINWHILE_SOAK_SECONDS='300'; node tests/contracts/SW-0032/runner.mjs` | All checks passed, then the isolated stack stayed healthy for 300 seconds with the 2-second Dreaming loop enabled; the project resources were removed. |
 | `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` | 15 checks passed. |
 | `docker compose up -d --build --wait` | The default stack served `/api/health` with `{"status":"ok"}` and the real page with title `Sereinwhile` at `http://127.0.0.1:5217/`. The roster contained the four demo Agents and the revoked seed. |
 | `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` | Passed with 0 warnings and 0 errors; Persistence and dependencies built transitively. |
@@ -156,8 +161,9 @@ Environment: Windows, Docker Engine 29.7.2, Docker Compose v5.5.0, .NET SDK
 
 Not Run: live provider or paid call, host authentication/TLS/origin-CSRF or
 multi-user authorization, native MAUI/WebView, real OS IME/keyboard, screen
-reader, high-contrast or 200% zoom, multi-node budget coordination, soak or
-benchmark. Manual visual browser inspection was not performed by the agent; the
+reader, high-contrast or 200% zoom, multi-node budget coordination, multi-hour
+soak or benchmark. A 300-second soak passed; it is not a substitute for a
+multi-hour or device soak. Manual visual browser inspection was not performed by the agent; the
 default stack was started for user inspection at `http://127.0.0.1:5217/`. Stop
 it with `docker compose down`.
 

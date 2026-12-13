@@ -1108,6 +1108,20 @@ async function main() {
     await checkFailClosed(baseUrl, agents.paused, agents.revoked);
     await checkBootstrapRepair(baseUrl, agents.analyst, project, env);
 
+    const soakSeconds = Number(process.env.SEREINWHILE_SOAK_SECONDS ?? "0");
+    if (Number.isInteger(soakSeconds) && soakSeconds > 0) {
+      const deadline = Date.now() + soakSeconds * 1000;
+      while (Date.now() < deadline) {
+        const health = await getJson(`${baseUrl}api/health`);
+        assert(
+          health.status === 200 && health.body?.status === "ok",
+          `the soak health check returned HTTP ${health.status}`,
+        );
+        await sleep(Math.min(30_000, Math.max(1_000, deadline - Date.now())));
+      }
+      pass(`the isolated stack stayed healthy for ${soakSeconds}s with the Dreaming loop enabled`);
+    }
+
     console.log("SW-0032 Docker application composition checks passed.");
   } catch (error) {
     console.error(
