@@ -42,6 +42,8 @@ SW-0021 adds an in-memory profile/plugin lifecycle: style-only persona replaceme
 
 SW-0022 adds an in-memory mind, journal and prompt studio: optimistic versioned state with rollback, owner/Agent-scoped journal visibility with log redaction, prompt draft/review/activation with immutable versions, line diff and new-version rollback. No model is called. [SW-0022 evidence](tests/contracts/SW-0022/README.md).
 
+SW-0023 adds a reviewed evolution/lab core: draft proposals, explicit reviewer approve/reject, idempotent revocation, approved-proposal gating for isolated experiments and running/completed/aborted records with metrics. There is no apply/install method. [SW-0023 evidence](tests/contracts/SW-0023/README.md).
+
 SW-0020 adds an in-memory temporal world model: owner/Agent/project-scoped claims with half-open validity intervals, source/observed/hash provenance, overlapping-value conflict detection, supersession, recursive derived-claim deletion and file-event ingestion. It reads no file content; durable storage, ranking, Living Project UI and Host integration are later slices. [SW-0020 evidence](tests/contracts/SW-0020/README.md).
 
 The current executable contract is documented separately from the long-term design archive: [HTTP/SSE contract](docs/architecture/API_CONTRACT.md), [database schema](docs/architecture/DATABASE_SCHEMA.md), and [Web client/UI baseline](docs/architecture/WEB_CLIENT.md). The first two describe the integration branch; the database document marks the unmerged SW-0037 completion-draft extension explicitly.

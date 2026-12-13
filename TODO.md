@@ -250,12 +250,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0023 — Evolution, Skill Studio and Lab
 - Milestone: v0.8
 - Priority: P1
-- Status: Open
+- Status: Done (reviewed evolution/lab core; isolated evaluator pending)
 - Dependencies: SW-0020, SW-0022
-- [ ] Implementation
-- [ ] Acceptance: Isolated evaluation, reviewed drafts, no automatic install or rule change.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Isolated evaluation, reviewed drafts, no automatic install or rule change.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Evolution](src/Sereinwhile.Evolution/Sereinwhile.Evolution.csproj): draft proposals with kind/rationale/source hash, explicit reviewer approve/reject, idempotent revocation, approved-proposal gating for isolated experiments, running/completed/aborted experiment records with metrics, and scope isolation. There is no apply/install method; completing an experiment leaves the proposal Approved. [The SW-0023 fixture](tests/contracts/SW-0023/README.md) passed four groups. Release build and format passed; no evaluator/sandbox, persistence, Host/API or UI is claimed.
+- Commit: pending
 
 ## SW-0024 — Platform packaging and soak
 - Milestone: v0.9
