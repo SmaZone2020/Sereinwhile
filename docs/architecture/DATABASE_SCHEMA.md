@@ -586,7 +586,9 @@ Purpose: provenance links from a derived claim to its source claims.
 | `derived_from` | uuid | no | source claim id |
 
 - Primary key: `(owner_user_id, agent_id, project_id, claim_id, derived_from)`.
-- Foreign key to `world_claim` with `ON DELETE CASCADE`.
+- Foreign keys to `world_claim` for both the child and the `derived_from`
+  parent, with `ON DELETE CASCADE`; the adapter also rejects a missing,
+  out-of-scope or deleted parent before insertion.
 - Deletion uses a recursive CTE over this table to mark derived claims deleted.
 
 ### Profile adapter tables
@@ -641,6 +643,8 @@ Purpose: reviewed plugin installation and its one-way lifecycle.
 | `agent_id` | uuid | no | |
 | `plugin_id` | uuid | no | |
 | `plugin_version` | text | no | manifest version |
+| `content_hash` | text | no | 64-hex approved artifact hash |
+| `protocol_version` | text | no | allowed protocol version |
 | `capabilities` | text[] | no | owner-approved and manifest-declared |
 | `state` | text | no | `Installed`, `Enabled`, `Disabled`, `Revoked` |
 | `updated_at` | timestamptz | no | |

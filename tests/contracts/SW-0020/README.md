@@ -20,9 +20,12 @@ deletion propagation.
   observation time and creation time. `IngestFileEvent` turns a read-only file
   observation into a `file.event` claim and rejects path escapes, invalid
   hashes and out-of-order validity.
-- **Supersession and deletion.** Superseding ends validity at the current time
-  and increments the version; deletion marks the root and recursively marks
-  claims whose `DerivedFrom` contains a deleted id.
+- **Supersession and deletion.** Superseding ends validity at a time after the
+  claim's start and increments the version; a future-dated claim cannot be
+  superseded before it starts. A derived claim must reference an existing,
+  non-deleted parent in the same scope; duplicate links are rejected. Deletion
+  marks the root and recursively marks derived claims, including descendants
+  under an already-deleted intermediary.
 - **No file I/O.** The library reads no file content; the adapter supplies the
   evidence hash.
 
@@ -42,8 +45,10 @@ The fixture prints five `PASS` groups followed by
 
 ## Known limits
 
-- State is in-memory and single-process; there is no PostgreSQL world schema,
-  event log, restart recovery or projection/index.
+- The core is in-memory and single-process. The optional
+  [PostgreSQL adapter](../SW-0020-postgres/README.md) provides a
+  durable projection with restart recovery; there is no event log, ranking or
+  graph projection.
 - No file watcher or content reader is included; file events are injected and
   the caller owns path/hash evidence.
 - Conflict resolution is a typed result; there is no automatic truth

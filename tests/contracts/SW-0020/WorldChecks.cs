@@ -51,6 +51,19 @@ internal static class WorldChecks
         Check.Equal(WorldError.Duplicate, sameId.Error, "A duplicate claim id is rejected.");
 
         Check.Equal(WorldError.None, store.Remember(Claim(SecondId, "PST", Now.AddHours(2), Now.AddHours(3)), Now).Error, "A disjoint interval can carry another value.");
+
+        Guid otherProjectId = Guid.Parse("b2f1f3c0-0d1b-4a6e-9a51-000000000029");
+        WorldClaim otherProject = Claim(otherProjectId, "PST", Now, Now.AddHours(1))
+            with
+        { Scope = new WorldScope(Owner, AgentId, "project-2") };
+        Check.Equal(
+            WorldError.None,
+            store.Remember(otherProject, Now).Error,
+            "An overlapping value in another project does not conflict.");
+        Check.Equal(
+            1,
+            store.Recall(new WorldScope(Owner, AgentId, "project-2"), Now, "project.location", "is").Count,
+            "The other project claim is isolated.");
     }
 
     public static void FileEventProvenance()
@@ -107,6 +120,35 @@ internal static class WorldChecks
         Check.Equal(2, deleted.Affected, "Deletion propagates to the derived claim.");
         Check.Equal(ClaimStatus.Deleted, store.Get(SecondId, Scope())?.Status, "The derived claim is deleted.");
         Check.Equal(1, store.Recall(Scope(), Now, "project.other", "is").Count, "The unrelated claim remains.");
+
+        Check.Equal(
+            WorldError.NotFound,
+            store.Supersede(OtherId, new WorldScope(Owner, AgentId, "project-2"), Now).Error,
+            "Supersede is project-scoped.");
+        Check.Equal(
+            WorldError.NotFound,
+            store.Delete(OtherId, new WorldScope(Owner, AgentId, "project-2"), Now).Error,
+            "Delete is project-scoped.");
+
+        Guid futureId = Guid.Parse("b2f1f3c0-0d1b-4a6e-9a51-000000000030");
+        Check.Equal(
+            WorldError.None,
+            store.Remember(Claim(futureId, "future", Now.AddHours(2), Now.AddHours(3)), Now).Error,
+            "A future claim is stored.");
+        Check.Equal(
+            WorldError.InvalidRequest,
+            store.Supersede(futureId, Scope(), Now).Error,
+            "A claim cannot be superseded before it starts.");
+
+        Guid missingParent = Guid.Parse("b2f1f3c0-0d1b-4a6e-9a51-000000000031");
+        Check.Equal(
+            WorldError.InvalidRequest,
+            store.Remember(Claim(missingParent, "orphan", Now, Now.AddHours(1), derivedFrom: [Guid.NewGuid()]), Now).Error,
+            "A derived claim needs an existing parent.");
+        Check.Equal(
+            WorldError.InvalidRequest,
+            store.Remember(Claim(missingParent, "duplicate links", Now, Now.AddHours(1), derivedFrom: [OtherId, OtherId]), Now).Error,
+            "Duplicate derived-from links are rejected.");
     }
 
     public static void Validation()

@@ -56,6 +56,7 @@ internal static class ProfileChecks
             Check.Equal("warm and concise", read?.Persona.Tone, "The durable tone is readable.");
             Check.Equal(1, read?.Persona.Instructions.Count, "The durable instructions are readable.");
             Check.True(read!.Persona.RequestedPermissions.Contains("read"), "The durable permissions are readable.");
+            Check.True(!read.Persona.RequestedPermissions.Contains("admin"), "The denied permission is absent after restart.");
             Check.Equal(1L, read.Version, "The durable persona version starts at 1.");
             Check.Equal(Now, read.ActivatedAt, "The durable activation time is retained.");
         }
@@ -143,6 +144,7 @@ internal static class ProfileChecks
             Check.True(await store.AuthorizePluginAsync(Scope(), PluginId, "workspace.read", CancellationToken.None), "An enabled durable capability is authorized.");
             Check.True(!await store.AuthorizePluginAsync(Scope(), PluginId, "shell", CancellationToken.None), "An undeclared durable capability is denied.");
             Check.True(!await store.AuthorizePluginAsync(new ProfileScope("other-owner", AgentId), PluginId, "workspace.read", CancellationToken.None), "Another durable owner cannot use the plugin.");
+            Check.True(!await store.AuthorizePluginAsync(new ProfileScope(Owner, Guid.NewGuid()), PluginId, "workspace.read", CancellationToken.None), "Another durable Agent cannot use the plugin.");
 
             Check.Equal(
                 ProfileError.None,

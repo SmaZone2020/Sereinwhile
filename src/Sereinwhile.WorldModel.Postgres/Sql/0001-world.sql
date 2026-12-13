@@ -46,7 +46,14 @@ CREATE TABLE IF NOT EXISTS sereinwhile.world_derived_from (
     CONSTRAINT world_derived_from_claim_fk
         FOREIGN KEY (owner_user_id, agent_id, project_id, claim_id)
         REFERENCES sereinwhile.world_claim (owner_user_id, agent_id, project_id, claim_id)
+        ON DELETE CASCADE,
+    CONSTRAINT world_derived_from_parent_fk
+        FOREIGN KEY (owner_user_id, agent_id, project_id, derived_from)
+        REFERENCES sereinwhile.world_claim (owner_user_id, agent_id, project_id, claim_id)
         ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS world_derived_from_parent_idx
+    ON sereinwhile.world_derived_from (owner_user_id, agent_id, project_id, derived_from);
 
 COMMIT;

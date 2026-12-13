@@ -15,11 +15,13 @@ database.
   serialized per project scope with a transaction-scoped advisory lock.
 - **Provenance.** Source kind/reference/hash/observed time are durable; file
   events become `file.event` claims with path-escape and hash validation.
-- **Supersession and deletion.** Supersession closes the interval and increments
-  the version; deletion propagates recursively through `world_derived_from` and
-  survives a restart, while unrelated claims remain.
+- **Supersession and deletion.** Supersession closes the interval only after
+  the claim's start and increments the version; deletion propagates recursively
+  through `world_derived_from` and survives a restart, while unrelated claims
+  remain. A derived claim must reference an existing, non-deleted parent in the
+  same scope; duplicate links are rejected.
 - **Validation.** Empty subjects, reversed intervals, default clocks, unknown
-  claims and invalid file events fail typed.
+  claims, future-date supersession and invalid file events fail typed.
 - **Schema resource.** The embedded forward-only `0001-world.sql` is idempotent
   and independent of EF-managed tables.
 

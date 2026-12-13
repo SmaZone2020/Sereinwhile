@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS sereinwhile.profile_plugin (
     agent_id       uuid        NOT NULL,
     plugin_id      uuid        NOT NULL,
     plugin_version text        NOT NULL,
+    content_hash   text        NOT NULL,
+    protocol_version text      NOT NULL,
     capabilities   text[]      NOT NULL,
     state          text        NOT NULL
         CHECK (state IN ('Installed', 'Enabled', 'Disabled', 'Revoked')),

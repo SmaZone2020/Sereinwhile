@@ -61,6 +61,12 @@ public sealed class PostgresWorldStore : IAsyncDisposable
             return new WorldResult(WorldError.Duplicate, existing, null, "claim id already exists");
         }
 
+        if (!await DerivedParentsAreUsableAsync(connection, transaction, claim, cancellationToken).ConfigureAwait(false))
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return Error(WorldError.InvalidRequest, "derived-from parent is missing, out of scope or deleted");
+        }
+
         WorldClaim? conflict = await FindOverlapAsync(connection, transaction, claim, sameValue: false, cancellationToken)
             .ConfigureAwait(false);
         if (conflict is not null)
@@ -77,7 +83,12 @@ public sealed class PostgresWorldStore : IAsyncDisposable
             return new WorldResult(WorldError.Duplicate, duplicate, null, "overlapping identical value");
         }
 
-        WorldClaim stored = claim with { Status = ClaimStatus.Active, Version = Math.Max(1, claim.Version) };
+        WorldClaim stored = claim with
+        {
+            Status = ClaimStatus.Active,
+            Version = Math.Max(1, claim.Version),
+            CreatedAt = claim.CreatedAt == default ? now : claim.CreatedAt,
+        };
         await InsertAsync(connection, transaction, stored, now, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new WorldResult(WorldError.None, stored, null, "stored");
@@ -183,6 +194,12 @@ public sealed class PostgresWorldStore : IAsyncDisposable
         {
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return Error(WorldError.NotFound, "claim is deleted");
+        }
+
+        if (now <= claim.ValidFrom)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return Error(WorldError.InvalidRequest, "supersede time is not after the claim start");
         }
 
         DateTimeOffset validUntil = claim.ValidUntil is null || claim.ValidUntil > now
@@ -412,9 +429,9 @@ public sealed class PostgresWorldStore : IAsyncDisposable
         WorldScope scope,
         CancellationToken cancellationToken)
     {
-        // One lock per project scope serializes remember, supersede and delete,
-        // matching the in-memory engine's single writer and preventing an active
-        // claim from being inserted under a claim that is being deleted.
+        // One advisory lock per project serializes remember, supersede and delete.
+        // The derived-parent check rejects a child whose parent is missing or
+        // deleted, so the lock cannot resurrect a claim under a deleting parent.
         var command = new NpgsqlCommand(
             "SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))",
             connection,
@@ -431,6 +448,35 @@ public sealed class PostgresWorldStore : IAsyncDisposable
         {
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private static async Task<bool> DerivedParentsAreUsableAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        WorldClaim claim,
+        CancellationToken cancellationToken)
+    {
+        foreach (Guid derivedFrom in claim.DerivedFrom)
+        {
+            await using var command = new NpgsqlCommand(
+                """
+                SELECT status
+                FROM sereinwhile.world_claim
+                WHERE owner_user_id = @owner AND agent_id = @agent AND project_id = @project
+                  AND claim_id = @claim
+                """,
+                connection,
+                transaction);
+            AddScope(command, claim.Scope);
+            command.Parameters.AddWithValue("claim", derivedFrom);
+            object? status = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            if (status is not string value || string.Equals(value, nameof(ClaimStatus.Deleted), StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static WorldClaim Map(NpgsqlDataReader reader) =>
@@ -491,6 +537,7 @@ public sealed class PostgresWorldStore : IAsyncDisposable
         && claim.Source.ObservedAt != default
         && claim.DerivedFrom is not null
         && claim.DerivedFrom.Count <= 32
+        && claim.DerivedFrom.Distinct().Count() == claim.DerivedFrom.Count
         && claim.DerivedFrom.All(id => id != Guid.Empty && id != claim.ClaimId);
 
     private static bool ValidateFileEvent(WorldFileEvent fileEvent) =>

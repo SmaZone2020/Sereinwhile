@@ -82,6 +82,19 @@ internal static class WorldChecks
             WorldError.None,
             (await store.RememberAsync(Claim(SecondId, "PST", Now.AddHours(2), Now.AddHours(3)), Now, CancellationToken.None)).Error,
             "A disjoint durable interval can carry another value.");
+
+        Guid otherProjectId = Guid.Parse("d4f1f3c0-0d1b-4a6e-9a51-000000000029");
+        WorldClaim otherProject = Claim(otherProjectId, "PST", Now, Now.AddHours(1))
+            with
+        { Scope = new WorldScope(Owner, AgentId, "project-2") };
+        Check.Equal(
+            WorldError.None,
+            (await store.RememberAsync(otherProject, Now, CancellationToken.None)).Error,
+            "An overlapping value in another project does not conflict durably.");
+        Check.Equal(
+            1,
+            (await store.RecallAsync(new WorldScope(Owner, AgentId, "project-2"), Now, "project.location", "is", CancellationToken.None)).Count,
+            "The other durable project claim is isolated.");
     }
 
     public static async Task FileEventProvenanceAsync(string connectionString)
@@ -148,6 +161,35 @@ internal static class WorldChecks
             Check.Equal(2, deleted.Affected, "Durable deletion propagates to the derived claim.");
             Check.Equal(ClaimStatus.Deleted, (await store.GetAsync(SecondId, Scope(), CancellationToken.None))?.Status, "The durable derived claim is deleted.");
             Check.Equal(1, (await store.RecallAsync(Scope(), Now, "project.other", "is", CancellationToken.None)).Count, "The unrelated durable claim remains.");
+
+            Check.Equal(
+                WorldError.NotFound,
+                (await store.SupersedeAsync(OtherId, new WorldScope(Owner, AgentId, "project-2"), Now, CancellationToken.None)).Error,
+                "Durable supersede is project-scoped.");
+            Check.Equal(
+                WorldError.NotFound,
+                (await store.DeleteAsync(OtherId, new WorldScope(Owner, AgentId, "project-2"), Now, CancellationToken.None)).Error,
+                "Durable delete is project-scoped.");
+
+            Guid futureId = Guid.Parse("d4f1f3c0-0d1b-4a6e-9a51-000000000030");
+            Check.Equal(
+                WorldError.None,
+                (await store.RememberAsync(Claim(futureId, "future", Now.AddHours(2), Now.AddHours(3)), Now, CancellationToken.None)).Error,
+                "A future durable claim is stored.");
+            Check.Equal(
+                WorldError.InvalidRequest,
+                (await store.SupersedeAsync(futureId, Scope(), Now, CancellationToken.None)).Error,
+                "A durable claim cannot be superseded before it starts.");
+
+            Guid missingParent = Guid.Parse("d4f1f3c0-0d1b-4a6e-9a51-000000000031");
+            Check.Equal(
+                WorldError.InvalidRequest,
+                (await store.RememberAsync(Claim(missingParent, "orphan", Now, Now.AddHours(1), derivedFrom: [Guid.NewGuid()]), Now, CancellationToken.None)).Error,
+                "A durable derived claim needs an existing parent.");
+            Check.Equal(
+                WorldError.InvalidRequest,
+                (await store.RememberAsync(Claim(missingParent, "duplicate links", Now, Now.AddHours(1), derivedFrom: [OtherId, OtherId]), Now, CancellationToken.None)).Error,
+                "Duplicate durable derived-from links are rejected.");
         }
 
         await using (var restarted = new PostgresWorldStore(connectionString))

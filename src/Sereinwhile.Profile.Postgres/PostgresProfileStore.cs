@@ -247,14 +247,19 @@ public sealed class PostgresProfileStore : IAsyncDisposable
         await using var command = new NpgsqlCommand(
             """
             INSERT INTO sereinwhile.profile_plugin (
-                owner_user_id, agent_id, plugin_id, plugin_version, capabilities, state, updated_at, revision)
-            VALUES (@owner, @agent, @plugin, @version, @capabilities, 'Installed', @updatedAt, 1)
+                owner_user_id, agent_id, plugin_id, plugin_version, content_hash,
+                protocol_version, capabilities, state, updated_at, revision)
+            VALUES (
+                @owner, @agent, @plugin, @version, @contentHash,
+                @protocolVersion, @capabilities, 'Installed', @updatedAt, 1)
             ON CONFLICT (owner_user_id, agent_id, plugin_id) DO NOTHING
             """,
             connection);
         AddScope(command, scope);
         command.Parameters.AddWithValue("plugin", manifest.PluginId);
         command.Parameters.AddWithValue("version", manifest.Version);
+        command.Parameters.AddWithValue("contentHash", manifest.ContentHash);
+        command.Parameters.AddWithValue("protocolVersion", manifest.ProtocolVersion);
         command.Parameters.Add(new NpgsqlParameter("capabilities", NpgsqlDbType.Array | NpgsqlDbType.Text)
         {
             Value = manifest.Capabilities.ToArray(),

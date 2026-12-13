@@ -49,7 +49,20 @@ public sealed class WorldStore
                 return new WorldResult(WorldError.Duplicate, duplicate, null, "overlapping identical value");
             }
 
-            WorldClaim stored = claim with { Status = ClaimStatus.Active, Version = Math.Max(1, claim.Version) };
+            if (claim.DerivedFrom.Any(id =>
+                !_claims.TryGetValue(id, out WorldClaim? parent)
+                || parent.Scope != claim.Scope
+                || parent.Status == ClaimStatus.Deleted))
+            {
+                return Error(WorldError.InvalidRequest, "derived-from parent is missing, out of scope or deleted");
+            }
+
+            WorldClaim stored = claim with
+            {
+                Status = ClaimStatus.Active,
+                Version = Math.Max(1, claim.Version),
+                CreatedAt = claim.CreatedAt == default ? now : claim.CreatedAt,
+            };
             _claims.Add(stored.ClaimId, stored);
             return new WorldResult(WorldError.None, stored, null, "stored");
         }
@@ -126,6 +139,11 @@ public sealed class WorldStore
                 return Error(WorldError.NotFound, "claim is deleted");
             }
 
+            if (now <= claim.ValidFrom)
+            {
+                return Error(WorldError.InvalidRequest, "supersede time is not after the claim start");
+            }
+
             WorldClaim superseded = claim with
             {
                 Status = ClaimStatus.Superseded,
@@ -159,9 +177,18 @@ public sealed class WorldStore
                 changed = false;
                 foreach (WorldClaim claim in _claims.Values.ToArray())
                 {
-                    if (claim.Status == ClaimStatus.Deleted
-                        || !claim.DerivedFrom.Any(deleted.Contains))
+                    if (!claim.DerivedFrom.Any(deleted.Contains))
                     {
+                        continue;
+                    }
+
+                    if (claim.Status == ClaimStatus.Deleted)
+                    {
+                        if (deleted.Add(claim.ClaimId))
+                        {
+                            changed = true;
+                        }
+
                         continue;
                     }
 
@@ -226,6 +253,7 @@ public sealed class WorldStore
         && claim.Source.ObservedAt != default
         && claim.DerivedFrom is not null
         && claim.DerivedFrom.Count <= 32
+        && claim.DerivedFrom.Distinct().Count() == claim.DerivedFrom.Count
         && claim.DerivedFrom.All(id => id != Guid.Empty && id != claim.ClaimId);
 
     private static bool ValidateFileEvent(WorldFileEvent fileEvent) =>
