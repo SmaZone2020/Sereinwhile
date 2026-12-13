@@ -148,6 +148,7 @@ Environment: Windows, Docker Engine 29.7.2, Docker Compose v5.5.0, .NET SDK
 | `node tests/contracts/SW-0032/runner.mjs` | Passed all non-Docker and Docker checks: fail-closed bind policy, Compose definition, clean startup health, real Web page, roster boundary, memory write/recall/exclusion/deletion/supersession and restart persistence, the opt-in Dreaming loop derived summary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, version-1 demo status repair with an operator-pause preservation control, browser request-field rejection and isolated cleanup. |
 | `$env:SEREINWHILE_SOAK_SECONDS='300'; node tests/contracts/SW-0032/runner.mjs` | All checks passed, then the isolated stack stayed healthy for 300 seconds with the 2-second Dreaming loop enabled; the project resources were removed. |
 | `$env:SEREINWHILE_SOAK_SECONDS='1800'; node tests/contracts/SW-0032/runner.mjs` | All checks passed, then the isolated stack stayed healthy for 1,800 seconds with the 2-second Dreaming loop enabled; the project resources were removed. |
+| `$env:SEREINWHILE_SOAK_SECONDS='7200'; node tests/contracts/SW-0032/runner.mjs` | All checks passed, then the isolated stack stayed healthy for 7,200 seconds with the 2-second Dreaming loop enabled; five chat turns during the soak passed with validated usage; the project resources were removed. |
 | `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` | 15 checks passed. |
 | `docker compose up -d --build --wait` | The default stack served `/api/health` with `{"status":"ok"}` and the real page with title `Sereinwhile` at `http://127.0.0.1:5217/`. The roster contained the four demo Agents and the revoked seed. |
 | `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` | Passed with 0 warnings and 0 errors; Persistence and dependencies built transitively. |
@@ -162,9 +163,9 @@ Environment: Windows, Docker Engine 29.7.2, Docker Compose v5.5.0, .NET SDK
 
 Not Run: live provider or paid call, host authentication/TLS/origin-CSRF or
 multi-user authorization, native MAUI/WebView, real OS IME/keyboard, screen
-reader, high-contrast or 200% zoom, multi-node budget coordination, multi-hour
-soak or benchmark. A 300-second soak passed; it is not a substitute for a
-multi-hour or device soak. Manual visual browser inspection was not performed by the agent; the
+reader, high-contrast or 200% zoom, multi-node budget coordination, native/device
+soak or benchmark. A 7,200-second container soak passed; it is not a substitute
+for a device or multi-node soak. Manual visual browser inspection was not performed by the agent; the
 default stack was started for user inspection at `http://127.0.0.1:5217/`. Stop
 it with `docker compose down`.
 

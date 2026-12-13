@@ -164,7 +164,7 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Opt-in allowed public sources, stop on no value/budget; verifiable discoveries.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Exploration](src/Sereinwhile.Exploration/Sereinwhile.Exploration.csproj): explicit topic opt-in, source id/class/host allowlists, HTTPS-only public URLs without credentials, SHA-256 evidence hashes, future-dated-evidence rejection, source/discovery/deadline budgets, content-hash/URL dedupe, confidence filtering, expiry and typed cancellation/source-failure stops. [The SW-0014 fixture](tests/contracts/SW-0014/README.md) passed five check groups (opt-in/verifiable discoveries, dedupe/quality, budgets/deadline, policy/evidence, cancellation/failure). Added [Sereinwhile.Exploration.Postgres](src/Sereinwhile.Exploration.Postgres/Sereinwhile.Exploration.Postgres.csproj): durable discovery rows with owner/Agent/topic scope, URL/id dedupe, deterministic ordering, restart persistence and pre-insert validation. [The PostgreSQL fixture](tests/contracts/SW-0014-postgres/README.md) passed four groups (save/order/restart, dedupe/replay, scope/validation, engine round trip with stored known discoveries). Release builds and formats passed; no HTTP/search/RSS adapter, ranking, scheduler or Host/API/UI is claimed; the injected source is a read-only boundary and the caller owns access policy.
-- Commit: `b075383`; boundary hardening `a2aa08a`; durable Radar `14b6dcd`; the same commit also carries SW-0015.
+- Commit: `b075383`; boundary hardening `a2aa08a`; durable Radar `14b6dcd`; evidence validation/round trip `24596ea`; the same commit also carries SW-0015.
 
 ## SW-0015 — Proactive communication and Inbox
 - Milestone: v0.3
@@ -255,26 +255,26 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 - [x] Implementation
 - [x] Acceptance: Isolated evaluation, reviewed drafts, no automatic install or rule change.
 - Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Evolution](src/Sereinwhile.Evolution/Sereinwhile.Evolution.csproj): draft proposals with kind/rationale/source hash, explicit reviewer approve/reject, idempotent revocation, approved-proposal gating for isolated experiments, running/completed/aborted experiment records with metrics, and scope isolation. There is no apply/install method; completing an experiment leaves the proposal Approved. [The SW-0023 fixture](tests/contracts/SW-0023/README.md) passed four groups. Added [Sereinwhile.Evolution.Postgres](src/Sereinwhile.Evolution.Postgres/Sereinwhile.Evolution.Postgres.csproj): durable proposal and experiment rows with row-locked transitions, approval gating, idempotent revocation, restart persistence and scope isolation. [The PostgreSQL fixture](tests/contracts/SW-0023-postgres/README.md) passed four groups (proposal review/restart, experiment gating/lifecycle, scope/validation, proposal-lock serialization). Release builds and formats passed; no evaluator/sandbox, automatic apply, Host/API or UI is claimed.
-- Commit: `71ca5f5` (in-memory evolution core; the same commit also carries the quality gate), `823f30b` (durable PostgreSQL store).
+- Commit: `71ca5f5` (in-memory evolution core; the same commit also carries the quality gate), `823f30b` (durable PostgreSQL store), `24596ea` (lock contention test).
 
 ## SW-0024 — Platform packaging and soak
 - Milestone: v0.9
 - Priority: P0
-- Status: Review (Docker/quality evidence and 300s/1800s soaks exist; native matrix, multi-hour soak and privacy/license review not run)
+- Status: Review (Docker/quality evidence and 300s/1800s/7200s soaks exist; native matrix, privacy and license review not run)
 - Dependencies: SW-0018, SW-0023
 - [ ] Implementation
 - [ ] Acceptance: Native matrix, recovery, long-run tests, privacy and license review.
-- Evidence: 2026-12-13. `node tests/contracts/SW-0032/runner.mjs` passed twice on Docker Engine 29.7.2 / Compose v5.5.0: fail-closed bind policy, isolated Compose networking/volumes, clean startup health, real Web page, roster boundary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, browser request-field rejection, demo status repair and isolated cleanup. The opt-in soak then passed for 300 seconds and for 1,800 seconds with the 2-second Dreaming loop enabled; each run removed only its isolated project resources. An earlier soak attempt hit a transient Docker build failure; a direct `docker build` and `docker compose build` both passed before the successful runs. Not Run: real Windows/Android native matrix, multi-hour soak, crash/restart under sustained load, privacy review and license review. This is an operational/platform task, not a new backend slice; no completion is claimed.
+- Evidence: 2026-12-13. `node tests/contracts/SW-0032/runner.mjs` passed twice on Docker Engine 29.7.2 / Compose v5.5.0: fail-closed bind policy, isolated Compose networking/volumes, clean startup health, real Web page, roster boundary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, browser request-field rejection, demo status repair and isolated cleanup. The opt-in soak then passed for 300 seconds, 1,800 seconds and 7,200 seconds with the 2-second Dreaming loop enabled; each run removed only its isolated project resources. During the 7,200-second run, five consecutive chat turns also passed with validated usage (12/8, 28 units each). An earlier soak attempt hit a transient Docker build failure; a direct `docker build` and `docker compose build` both passed before the successful runs. Not Run: real Windows/Android native matrix, device soak, crash/restart under sustained load, privacy review and license review. This is an operational/platform task, not a new backend slice; no completion is claimed.
 - Commit: `7246246` (opt-in soak runner), `7798d8c` (300s/1800s evidence). Docker evidence otherwise remains in the SW-0032 slice.
 
 ## SW-0025 — Release readiness
 - Milestone: v1.0
 - Priority: P0
-- Status: Blocked (release/tag requires explicit user authorization; native/soak evidence incomplete)
+- Status: Blocked (release/tag requires explicit user authorization; native/accessibility/privacy evidence incomplete)
 - Dependencies: SW-0024
 - [ ] Implementation
 - [ ] Acceptance: Document gates, accessibility and benchmark evidence; tag/release explicitly approved.
-- Evidence: The repository quality gate, CHANGELOG and TODO are the current readiness record. Not Run: native packaging, long-run soak, accessibility evidence, release notes sign-off, tag/release. No tag, release or push is authorized in this shift.
+- Evidence: The repository quality gate, CHANGELOG and TODO are the current readiness record. A 7,200-second container soak passed. Not Run: native packaging, accessibility evidence, privacy/benchmark sign-off, release notes approval and tag/release. No tag, release or push is authorized in this shift.
 - Commit: None; no release action.
 
 ## SW-0026 — Commons and optional cloud

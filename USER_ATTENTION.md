@@ -1,6 +1,6 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-13 02:56 Beijing (UTC+8)
+Last updated: 2026-12-13 16:00 Beijing (UTC+8)
 Operator: autonomous OpenCode session
 
 This file is the human handoff for the unattended shift. It lists what has been
@@ -44,6 +44,48 @@ and browser), SW-0013, SW-0031, SW-0032 Docker and SW-0036. Residual windows
 (the settlement-to-draft write, silent draft-save failure, startup-only recovery
 and conflict-draft retention) are documented. The integration branch remains on
 decision B; merging the experimental branch is a separate review decision.
+
+## Backend completion (12:00-18:00 shift)
+
+The remaining backend vertical slices are implemented as deterministic,
+injected-boundary libraries, with durable PostgreSQL adapters where noted. They
+are committed locally; none is a UI page, a release, or a production claim.
+
+- Cognitive kernel (`Sereinwhile.Cognition`): four worker boundaries, optimistic
+  blackboard, idempotent events, proposal validation and an execution-grant
+  boundary.
+- Motivation (`Sereinwhile.Motivation`): seven bounded drives, virtual-clock
+  decay, verified satisfaction, deterministic scoring and Rest.
+- Durable scheduler (`Sereinwhile.Scheduler`): PostgreSQL lease/checkpoint
+  engine with idempotent wake keys, pause/budget gates and expired-lease
+  takeover; a Host-side Dreaming loop uses it.
+- Durable outbox (`Sereinwhile.Outbox`): idempotent producer and transactional
+  consumer with receipts/effects/acks.
+- Memory (`Sereinwhile.Memory`, `.Postgres`, `.Worker`): facts, retrieval,
+  Dreaming consolidation, a one-pass worker and a loopback Host memory API;
+  chat turns can receive bounded recalled context.
+- Radar/Inbox, workspace authorization, bounded tasks and tool approvals, MCP
+  stdio plus reviewed skills, temporal world model, profile/plugin lifecycle,
+  mind/journal/prompt studio and evolution/lab. Radar has a durable discovery
+  projection; Inbox, mind and evolution remain in-memory.
+- Durable task, world, profile, Radar and evolution adapters: `Tasks.Postgres`
+  (version-guarded aggregate, owner-bound approvals), `WorldModel.Postgres`
+  (scoped advisory lock, derived-parent checks, recursive derived deletion),
+  `Profile.Postgres` (atomic fact versioning, row-locked plugin transitions,
+  approved hash/protocol), `Exploration.Postgres` (scoped URL/id dedupe and
+  ordered listing) and `Evolution.Postgres` (row-locked proposal/experiment
+  transitions). Each has a disposable-PostgreSQL fixture with restart coverage.
+- Verification: `node scripts/quality.mjs` passes; the full deterministic
+  fixture matrix passes, including six disposable-PostgreSQL adapter runners
+  (memory, tasks, world, profile, Radar, evolution); the SW-0017 runner and the
+  40-case browser matrix pass at HEAD; the SW-0032 Docker composition passed
+  300s, 1,800s and 7,200s soaks with the Dreaming loop, and five live chat turns
+  during the 7,200s soak passed with validated usage.
+
+Not implemented: Host authentication/TLS/CSRF/rate limiting beyond loopback,
+browser-side task/profile/world/admin pages, native device validation, signed
+plugin manifests, a network Radar adapter and a file watcher. Host auth still
+requires your identity-provider decision.
 
 ## Verification passed on the integration branch
 
@@ -167,8 +209,12 @@ These are the highest-priority correctness issues, not UI polish:
    grants and hard budgets, plus a read-only `recovery` report for held
    reservations and unfinalized turns. There is still no browser-side Agent
    management UI or HTTP admin endpoint.
-6. **Open, design-only: outbox, scheduler, cognitive workers, memory,
-   exploration and tools.** No autonomous cognitive loop is implemented.
+6. **Library-level backend slices are implemented; some Host integration is
+   still absent.** Outbox, scheduler, cognitive workers, memory, exploration,
+   tools, tasks, world and profile now have deterministic cores; memory/chat/
+   Dreaming have loopback Host wiring. Tasks, world and profile are durable
+   adapters without Host HTTP endpoints, and Radar/Inbox still lack network and
+   durable integration. No autonomous execution or tool invocation runs.
 
 ## Telegram bridge
 
