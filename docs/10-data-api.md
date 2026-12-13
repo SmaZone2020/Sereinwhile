@@ -1,5 +1,7 @@
 # 10 · 数据模型与接口草案
 
+> 说明：本文是长期设计档案中的 API 草案，不是当前可执行契约。当前实现使用无版本前缀的 `/api`、SSE 和单 owner loopback 边界；请以 [API 契约](architecture/API_CONTRACT.md)、[数据库结构](architecture/DATABASE_SCHEMA.md) 和代码为准。本文中的 `/api/v1`、SignalR、分页、Marten/outbox 等尚未实现。
+
 PostgreSQL 为唯一主要事实来源。以下为逻辑契约，非最终迁移脚本。数据库模式、EF Core 与 Marten 事务整合在 Phase 0 验证。
 
 | 聚合/表 | 关键字段/约束 |
