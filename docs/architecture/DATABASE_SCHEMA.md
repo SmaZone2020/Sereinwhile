@@ -1,0 +1,491 @@
+# Database Schema
+
+Status: current on `feature/SW-0034-integration`, HEAD `5c6af03`.
+
+Owner: `Sereinwhile.Persistence`, through `AgentControlDbContext`. Source of truth:
+
+- `src/Sereinwhile.Persistence/AgentControlDbContext.cs` (mapping, constraints, indexes)
+- `src/Sereinwhile.Persistence/Rows.cs` (CLR types and nullability)
+- `src/Sereinwhile.Persistence/Migrations/*.cs`, including `AgentControlDbContextModelSnapshot.cs`
+- `src/Sereinwhile.Persistence/AgentControlStore.cs` and `AgentControlDbContextFactory.cs` (migration-history pinning)
+
+This document describes the schema the migrations actually create. If this document and the code disagree, the code wins.
+
+## 1. Scope and ownership
+
+- One PostgreSQL database per Host deployment. The control plane, the budget ledger and chat share that database and one EF Core model.
+- All application tables live in schema `sereinwhile`. EF Core migrations create the schema (`InitialAgentControlPlane` calls `EnsureSchema`).
+- EF migration history is pinned to `public."__EFMigrationsHistory"` by `MigrationsHistoryTable("__EFMigrationsHistory", "public")` in `AgentControlStore` and `AgentControlDbContextFactory`. It is the only object the context expects outside `sereinwhile`.
+- `AgentControlDbContext` is the only relational writer (ADR-0006). No other adapter writes these tables.
+- Twelve tables exist. No outbox table, outbox consumer, projection or event table is part of this model yet. `src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql` is the SW-0008 test spike and is not applied by EF Core; do not treat it as part of this schema.
+- The ownership/tenant key is `owner_user_id` (text) on every table except `budget_usage_receipt`, which is scoped only through its `reservation_id`. There is no separate `tenant` table. Agent scope is the pair `(owner_user_id, agent_id)`; conversation scope is `(owner_user_id, agent_id, conversation_id)`.
+- Enum-like values are stored as text and constrained by `CHECK` constraints. Timestamps are `timestamp with time zone` (`timestamptz`) and are written as UTC.
+- Column type shorthand below: `text`, `uuid`, `bigint`, `integer`, `boolean`, `timestamptz`, `varchar(n)`.
+
+## 2. Table catalogue
+
+### Summary
+
+| Purpose | Tables | Primary key |
+| --- | --- | --- |
+| Control plane | `agent_instance`, `agent_grant`, `agent_budget_allocation`, `agent_command_receipt`, `agent_audit_event` | composite keys, except audit |
+| Budget ledger | `budget_partition`, `budget_reservation`, `budget_usage_receipt` | partition composite, reservation id, receipt = reservation id |
+| Chat | `conversation`, `chat_message`, `chat_message_source`, `chat_turn` | composite, except turn |
+
+Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`.
+
+Every table except `budget_usage_receipt` carries `owner_user_id`. Where it is part of the primary key it is shown as the first key column. `budget_reservation`, `budget_usage_receipt` and `chat_turn` have single-column primary keys; `budget_reservation` and `chat_turn` still carry `owner_user_id` and are scoped by their composite foreign key, while `budget_usage_receipt` is reachable only through `reservation_id`.
+
+### 2.1 Control plane
+
+#### `sereinwhile.agent_instance`
+
+Purpose: one registered Agent under one owner. Holds model routing names and the state/version guard.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | ownership key |
+| `agent_id` | uuid | no | |
+| `name` | text | no | |
+| `status` | text | no | `Paused`, `Available`, `Revoked` |
+| `version` | bigint | no | optimistic guard |
+| `policy_version` | integer | no | |
+| `model_provider` | text | no | provider name, not a credential |
+| `model_id` | text | no | |
+| `secret_key_name` | text | no | name/reference only, never the secret |
+| `created_at` | timestamptz | no | |
+| `updated_at` | timestamptz | no | |
+
+- Primary key: `(owner_user_id, agent_id)`.
+- Foreign keys: none.
+- Checks: `status IN ('Paused','Available','Revoked')`; `version >= 1`; `policy_version >= 1`.
+- Indexes: primary key only.
+
+#### `sereinwhile.agent_grant`
+
+Purpose: capability/operation grant with scope, expiry, approval mode and revocation flag.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `grant_id` | text | no | |
+| `capability` | text | no | |
+| `operation` | text | no | |
+| `purpose` | text | no | |
+| `scope_kind` | text | no | `global`, `scope`, `exact`, `prefix` |
+| `scope_id` | text | yes | |
+| `scope_path` | text | yes | |
+| `expires_at` | timestamptz | no | |
+| `approval_mode` | text | no | `None`, `PerOperation`, `PreApproved` |
+| `policy_version` | integer | no | |
+| `revoked` | boolean | no | |
+| `registered_at` | timestamptz | no | |
+
+- Primary key: `(owner_user_id, agent_id, grant_id)`.
+- Foreign key: `(owner_user_id, agent_id)` -> `agent_instance` (`ON DELETE CASCADE`).
+- Checks: `scope_kind` set above; `approval_mode` set above; `policy_version >= 1`.
+- Indexes: primary key only. No uniqueness on `(owner, agent, capability, operation)`; the grant id is the identity.
+
+#### `sereinwhile.agent_budget_allocation`
+
+Purpose: configured per-category budget limit. The durable counters live in `budget_partition`, not here.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `category` | text | no | `UserInteraction`, `Background`, `Maintenance`, `AuthorizedTask` |
+| `limit_units` | bigint | no | |
+
+- Primary key: `(owner_user_id, agent_id, category)`.
+- Foreign key: `(owner_user_id, agent_id)` -> `agent_instance` (`ON DELETE CASCADE`).
+- Checks: category set above; `limit_units >= 0`.
+- Indexes: primary key only.
+
+#### `sereinwhile.agent_command_receipt`
+
+Purpose: durable idempotency receipt for a control-plane command.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `command_id` | text | no | |
+| `command_type` | text | no | |
+| `payload_hash` | text | no | |
+| `result_version` | bigint | no | |
+| `recorded_at` | timestamptz | no | |
+
+- Primary key: `(owner_user_id, agent_id, command_id)`. This composite is the receipt key: a command id can repeat across owners and Agents but not within one Agent.
+- Foreign key: `(owner_user_id, agent_id)` -> `agent_instance` (`ON DELETE CASCADE`).
+- Checks: none.
+- Indexes: primary key only.
+
+#### `sereinwhile.agent_audit_event`
+
+Purpose: append-only audit of control-plane actions and outcomes. No update/delete path is modelled.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `audit_id` | text | no | |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `occurred_at` | timestamptz | no | |
+| `action` | text | no | |
+| `outcome` | text | no | |
+| `policy_error` | text | no | empty text when none |
+| `version` | bigint | no | |
+| `capability` | text | yes | |
+| `operation` | text | yes | |
+| `grant_id` | text | yes | |
+| `request_id` | text | yes | |
+| `amount_units` | bigint | no | |
+
+- Primary key: `audit_id`. The id is an opaque string, not a database default.
+- Foreign key: `(owner_user_id, agent_id)` -> `agent_instance` (`ON DELETE CASCADE`).
+- Checks: none.
+- Indexes: `(owner_user_id, agent_id, occurred_at)` for owner/Agent time queries.
+
+### 2.2 Budget ledger
+
+#### `sereinwhile.budget_partition`
+
+Purpose: authoritative hard-budget partition counters. Counters survive restart and are not rebuilt from allocation.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `category` | text | no | same four categories |
+| `limit_units` | bigint | no | |
+| `settled_actual_units` | bigint | no | |
+| `reserved_units` | bigint | no | |
+| `version` | bigint | no | optimistic guard |
+
+- Primary key: `(owner_user_id, agent_id, category)`.
+- Foreign key: `(owner_user_id, agent_id, category)` -> `agent_budget_allocation` (`ON DELETE CASCADE`). One partition per allocation.
+- Checks: category set above; `limit_units >= 0`; `settled_actual_units >= 0`; `reserved_units >= 0`; `settled_actual_units + reserved_units <= limit_units`; `version >= 1`.
+- Indexes: primary key only.
+
+#### `sereinwhile.budget_reservation`
+
+Purpose: durable reservation that allows settlement after restart. Stores identifiers, usage, prices and state; never a prompt body, credential or approval secret.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `reservation_id` | text | no | |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `category` | text | no | |
+| `authorization_ticket_id` | text | no | reference only |
+| `grant_id` | text | no | reference only, not an FK |
+| `request_id` | text | no | |
+| `capability` | text | no | |
+| `operation` | text | no | |
+| `purpose` | text | no | |
+| `scope_kind` | text | no | `global`, `scope`, `exact`, `prefix` |
+| `scope_id` | text | yes | |
+| `scope_path` | text | yes | |
+| `approval_mode` | text | no | `None`, `PerOperation`, `PreApproved` |
+| `policy_version` | integer | no | |
+| `reserved_units` | bigint | no | upper bound |
+| `actual_units` | bigint | yes | set only when settled |
+| `state` | text | no | `Active`, `Settled`, `Released`, `Expired` |
+| `execution_started` | boolean | no | |
+| `execution_started_at` | timestamptz | yes | |
+| `permit_id` | text | yes | |
+| `created_at` | timestamptz | no | |
+| `expires_at` | timestamptz | no | |
+| `settled_at` | timestamptz | yes | |
+| `idempotency_key` | text | no | |
+| `input_price_units_per_million_tokens` | bigint | yes | price snapshot |
+| `output_price_units_per_million_tokens` | bigint | yes | price snapshot |
+
+- Primary key: `reservation_id`.
+- Foreign key: `(owner_user_id, agent_id, category)` -> `budget_partition` (`ON DELETE CASCADE`).
+- Checks:
+  - `category` and `scope_kind` and `approval_mode` value sets above; `policy_version >= 1`.
+  - `reserved_units > 0`.
+  - `actual_units IS NULL OR actual_units >= 0`.
+  - `expires_at >= created_at`.
+  - Started consistency: `execution_started` iff both `execution_started_at` and `permit_id` are non-null.
+  - Settlement consistency: `state = 'Settled'` iff `actual_units` and `settled_at` are non-null. Non-settled rows must keep both null.
+  - `state IN ('Active','Settled') OR NOT execution_started`: `Released` and `Expired` are allowed only before execution starts.
+  - Price snapshot: both price columns are null, or both non-null, non-negative, and at least one is greater than zero.
+- Indexes:
+  - Unique `(owner_user_id, agent_id, category, idempotency_key)`: one reservation per key per partition.
+  - Non-unique `(owner_user_id, agent_id, category)` for the partition/FK lookup.
+
+#### `sereinwhile.budget_usage_receipt`
+
+Purpose: provider-validated usage for a reservation, written before settlement. One row per reservation.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `reservation_id` | text | no | |
+| `input_tokens` | integer | no | |
+| `output_tokens` | integer | no | |
+| `actual_units` | bigint | no | |
+| `recorded_at` | timestamptz | no | |
+
+- Primary key: `reservation_id`, which is also the foreign key. This enforces at most one receipt per reservation.
+- Foreign key: `reservation_id` -> `budget_reservation` (`ON DELETE CASCADE`).
+- Ownership: no `owner_user_id` column; owner/Agent scope comes from the reservation.
+- Checks: `input_tokens >= 0`; `output_tokens >= 0`; `actual_units >= 0`.
+- Indexes: primary key only.
+
+### 2.3 Chat
+
+#### `sereinwhile.conversation`
+
+Purpose: one owner- and Agent-scoped conversation.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `conversation_id` | uuid | no | |
+| `title` | varchar(120) | no | non-empty |
+| `created_at` | timestamptz | no | |
+| `updated_at` | timestamptz | no | |
+
+- Primary key: `(owner_user_id, agent_id, conversation_id)`.
+- Foreign key: `(owner_user_id, agent_id)` -> `agent_instance` (`ON DELETE CASCADE`).
+- Checks: `char_length(title) > 0`. Maximum length is the column type, not a check.
+- Indexes:
+  - Unique `(owner_user_id, conversation_id)`: a conversation id resolves within one owner across Agents.
+  - `(owner_user_id, agent_id, updated_at)` for the conversation list.
+
+#### `sereinwhile.chat_message`
+
+Purpose: user and assistant message content, plus display ordering.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `conversation_id` | uuid | no | |
+| `message_id` | uuid | no | |
+| `role` | text | no | `User`, `Assistant` |
+| `content` | text | no | message body |
+| `created_at` | timestamptz | no | |
+| `sequence` | bigint | no | `GENERATED ALWAYS AS IDENTITY` |
+
+- Primary key: `(owner_user_id, agent_id, conversation_id, message_id)`.
+- Foreign key: `(owner_user_id, agent_id, conversation_id)` -> `conversation` (`ON DELETE CASCADE`).
+- Checks: `role IN ('User','Assistant')`.
+- Indexes: unique `(owner_user_id, conversation_id, sequence)`. The identity column gives a database-assigned order; the unique index makes it unambiguous per conversation.
+- `content` has no database length limit.
+
+#### `sereinwhile.chat_message_source`
+
+Purpose: optional source references attached to an assistant message, in ordinal order.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `conversation_id` | uuid | no | |
+| `message_id` | uuid | no | |
+| `ordinal` | integer | no | position |
+| `title` | varchar(300) | no | |
+| `url` | varchar(2048) | no | |
+| `snippet` | varchar(500) | yes | |
+
+- Primary key: `(owner_user_id, agent_id, conversation_id, message_id, ordinal)`.
+- Foreign key: `(owner_user_id, agent_id, conversation_id, message_id)` -> `chat_message` (`ON DELETE CASCADE`).
+- Checks: none. Length limits come from the column types.
+- Indexes: primary key only (its prefix covers the FK).
+
+#### `sereinwhile.chat_turn`
+
+Purpose: one send attempt, its idempotency key, terminal status, durable budget linkage and final usage.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `turn_id` | uuid | no | |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `conversation_id` | uuid | no | |
+| `idempotency_key` | varchar(128) | no | |
+| `user_message_id` | uuid | no | application-checked, not an FK |
+| `assistant_message_id` | uuid | yes | application-checked, not an FK |
+| `status` | text | no | `Pending`, `Completed`, `Failed`, `Cancelled` |
+| `error` | text | no | non-empty; `None` when no error |
+| `reservation_id` | text | yes | application-checked, not an FK |
+| `reservation_retained` | boolean | no | whether budget may still be held |
+| `input_tokens` | integer | yes | |
+| `output_tokens` | integer | yes | |
+| `actual_units` | bigint | yes | |
+| `created_at` | timestamptz | no | |
+| `updated_at` | timestamptz | no | |
+
+- Primary key: `turn_id`.
+- Foreign key: `(owner_user_id, agent_id, conversation_id)` -> `conversation` (`ON DELETE CASCADE`).
+- Checks:
+  - `status` set above.
+  - `char_length(error) > 0`; the column is never null and never empty.
+  - Every non-null token/unit value is `>= 0`.
+  - Completed consistency: `status = 'Completed'` iff `assistant_message_id`, `input_tokens`, `output_tokens` and `actual_units` are all non-null. Non-completed turns must keep `assistant_message_id` null; their token/unit columns may be null.
+- Indexes:
+  - Unique `(owner_user_id, conversation_id, idempotency_key)`.
+  - `(owner_user_id, agent_id, conversation_id)` for the FK and Agent-scoped lookups.
+  - `(owner_user_id, conversation_id, created_at)` for history and stale sweeps.
+  - Partial unique `chat_turn_one_pending_uidx` on `(owner_user_id, conversation_id)` with `WHERE status = 'Pending'`: at most one Pending turn per owner and conversation. This is the durable serialization guard.
+
+## 3. Invariants
+
+- One Pending turn per `(owner_user_id, conversation_id)`. The partial unique index enforces it; the application additionally serializes turn starts with `pg_advisory_xact_lock(hashtextextended('<owner>:<conversation>', 0))` inside the begin transaction.
+- A Completed turn always has an assistant message id and complete usage. A non-completed turn never has an assistant message id. Failure status never carries a partial completion.
+- A reservation is Settled iff it has both `actual_units` and `settled_at`; other states keep both null. Released/Expired reservations cannot have started execution. `reserved_units` is a positive upper bound, and `expires_at` cannot precede creation.
+- Partition counters cannot exceed the configured limit: `settled_actual_units + reserved_units <= limit_units`.
+- All token counts and unit amounts that are present are non-negative.
+- Content is split by role: message bodies are in `chat_message.content`, source metadata in `chat_message_source`, turn state and final usage in `chat_turn`. No table stores a prompt, credential or endpoint secret.
+- Cascades:
+  - `agent_instance` -> `agent_grant`, `agent_budget_allocation`, `agent_command_receipt`, `agent_audit_event`, `conversation`.
+  - `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`.
+  - `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`.
+  - Deleting an Agent therefore removes its grants, budgets, ledger rows, receipts, audit rows and chat history in one cascade.
+- Application-checked links that are not foreign keys: `chat_turn.user_message_id`, `chat_turn.assistant_message_id`, `chat_turn.reservation_id`, `budget_reservation.grant_id` and `budget_reservation.authorization_ticket_id`. The store validates owner/Agent/conversation equality before writing; the database does not enforce these references.
+- Idempotency keys:
+  - Control plane: `(owner_user_id, agent_id, command_id)` primary key.
+  - Ledger: unique `(owner_user_id, agent_id, category, idempotency_key)`.
+  - Chat: unique `(owner_user_id, conversation_id, idempotency_key)`.
+
+## 4. Migration order
+
+Migrations are additive and append-only in schema terms. Each migration has a `Down`, but the Host calls `MigrateAsync` (forward) at startup and the Admin CLI exposes a forward migrate command; there is no automatic rollback. The one data-changing migration is `AddPendingTurnUniqueness`, described below.
+
+| Order | Migration id and name | Adds |
+| --- | --- | --- |
+| 1 | `20261212101455_InitialAgentControlPlane` | Schema `sereinwhile`; `agent_instance`, `agent_grant`, `agent_budget_allocation`, `agent_command_receipt`, `agent_audit_event`; audit time index; initial checks and cascades. |
+| 2 | `20261212114001_AddExecutionLedger` | `budget_partition` and `budget_reservation`; partition -> allocation FK; reservation -> partition FK; reservation idempotency unique index and partition lookup index; ledger checks. |
+| 3 | `20261212115626_AddProviderUsageReceipt` | `budget_usage_receipt`; one-to-one FK to `budget_reservation`; non-negative token/unit checks. |
+| 4 | `20261212131119_AddChatConversations` | `conversation`, `chat_message`, `chat_message_source`, `chat_turn`; conversation/message/turn cascades; message sequence identity and unique order index; turn idempotency unique index; turn history index; conversation id unique index. |
+| 5 | `20261212171820_AddPendingTurnUniqueness` | Data repair of duplicate Pending turns, then partial unique index `chat_turn_one_pending_uidx`. |
+
+`AddPendingTurnUniqueness` is not a pure DDL migration. Before creating the index it ranks Pending turns per `(owner_user_id, conversation_id)` by `created_at DESC, turn_id DESC`, keeps the newest, and rewrites older rows to `status = 'Failed'`, `error = 'Interrupted'`, `reservation_retained` = whether the linked reservation is still `Active`, and `updated_at = CURRENT_TIMESTAMP`. The `UPDATE` re-checks `status = 'Pending'` so a concurrent terminal write cannot be overwritten. This is a one-way data repair: `Down` drops only the index and does not restore the rewritten rows.
+
+## 5. Transaction and ownership notes
+
+- Begin turn: `ChatStore.BeginTurnAsync` runs in one transaction and takes the per-conversation advisory transaction lock. It checks the idempotency key, rejects a second Pending turn, inserts the user `chat_message`, inserts the Pending `chat_turn`, updates `conversation.updated_at`, and commits. This commit happens before any provider call.
+- Provider work is outside the database transaction. The model execution path owns its own ledger transactions.
+- Usage receipt: after provider usage is validated, `SaveUsageReceiptAsync` writes `budget_usage_receipt` in its own transaction (it locks the reservation row and requires `execution_started`), then commits.
+- Settlement: `SettleAsync` locks the partition and reservation, applies the counters, and commits in a separate transaction. Receipt and settlement are separate commits; a failure between them is recoverable from the receipt.
+- Complete turn: after settlement succeeds, `CompleteTurnAsync` runs one transaction that inserts the assistant `chat_message` and its sources, conditionally updates the turn from Pending to Completed (the update must affect exactly one row), updates `conversation.updated_at`, and commits.
+- Failure path: `FailTurnAsync` updates only rows still Pending. A concurrent terminal write wins; the fail becomes a no-op. A failed/cancelled turn records whether the reservation may still be held in `reservation_retained`.
+- Settlement and chat completion are not one transaction. A crash after settlement but before completion leaves a settled reservation with a Pending turn; the Host startup sweep (`FailStaleTurnsAsync`) later marks the turn Failed/Interrupted. The unmerged SW-0037 branch in the appendix targets this window; it is not part of this branch.
+- Control-plane commands use one transaction per session: Agent row, command receipt and audit row commit together. Those transactions are separate from chat and ledger transactions.
+- Scoping: every read and write is filtered by `owner_user_id`; chat operations also bind `agent_id` and `conversation_id`, and turn updates include all three. The composite foreign keys prevent a conversation, message, turn or ledger row from referencing another owner's or Agent's parent.
+
+## 6. Operational notes
+
+- Backup/restore is not a substitute for an outbox. No outbox or consumer exists in this model, so restoring a backup can lose commits made after the backup and cannot replay them. Do not describe restore as event delivery.
+- Schema changes are additive. Apply them by starting the Host or by calling `AgentControlStore.MigrateAsync`; do not hand-edit `public."__EFMigrationsHistory"`. Downgrades are not automated, and the `AddPendingTurnUniqueness` row repair is one-way.
+- The ledger tables hold identifiers, scope descriptors, counters, prices and usage only. They must not receive prompts, completions, credentials, connection strings or provider responses.
+- `agent_instance.secret_key_name` is a name/reference, not the secret value. The schema has no secret column.
+- User and assistant text lives in `chat_message.content`; source metadata lives in `chat_message_source`; `chat_turn` holds turn state, error, reservation linkage and usage, not message bodies. Backup, retention and access review must cover the chat tables, because they contain user and assistant text.
+- Audit and receipt tables are append-only by convention and grow without a cleanup job. No partitioning or retention policy is implemented.
+- Counter updates depend on row locks and the `version` columns. Direct SQL edits can violate the check constraints or skew the ledger; use the application paths.
+
+## Appendix: Unmerged SW-0037 extension (not on this branch)
+
+This appendix is not part of `feature/SW-0034-integration` (HEAD `5c6af03`). It documents the experimental table on `feature/SW-0037-p0-atomicity` (migration `20261213013211_AddCompletionDrafts`). Treat it as a separate, unmerged proposal; it is not in this branch's model snapshot and must not be assumed present in a database migrated from this branch.
+
+### `sereinwhile.chat_completion_draft` (SW-0037 only)
+
+Purpose: stage a settled assistant completion before the chat turn is finalized, so Host startup can recover a finalize failure without losing the settled response.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `turn_id` | uuid | no | one draft per turn |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `conversation_id` | uuid | no | |
+| `assistant_message_id` | uuid | no | id to use when completing |
+| `reservation_id` | text | yes | settled reservation id, when known |
+| `content` | text | no | assistant text |
+| `sources_json` | text | no | serialized source list |
+| `input_tokens` | integer | no | |
+| `output_tokens` | integer | no | |
+| `actual_units` | bigint | no | settled cost |
+| `created_at` | timestamptz | no | |
+| `recovered_at` | timestamptz | yes | set when recovery reports a conflict |
+
+- Primary key: `turn_id`. The one-row-per-turn key is also the foreign key.
+- Foreign key: `turn_id` -> `sereinwhile.chat_turn(turn_id)` (`ON DELETE CASCADE`).
+- Checks: `char_length(content) > 0`; `input_tokens >= 0 AND output_tokens >= 0 AND actual_units >= 0`.
+- Index: `IX_chat_completion_draft_created_at` on `created_at` for startup scanning.
+- The owner, Agent and conversation columns are duplicated for scoped recovery checks; the turn foreign key is the authoritative link. There is no foreign key to `chat_message`.
+- Internal only: the table is not exposed by the Host HTTP API and adds no chat request/response field. The branch's Admin CLI `recovery` report gains a draft group for operators; that is an operator command, not the HTTP API.
+- Recovery semantics on that branch: a Pending turn is completed from the draft and the draft removed; a matching Completed turn only loses the draft; Failed/Cancelled or mismatched turns keep the draft, set `recovered_at`, and are reported without overwriting terminal state. If `reservation_id` is present, recovery requires the ledger reservation to be `Settled` or `Released`; otherwise it reports a conflict.
+- The stale-turn sweep is draft-aware: it does not mark a Pending turn Failed while a draft exists, so a transient recovery failure can be retried at the next startup. Draft save is Pending-only and owner/Agent/conversation-scoped.
+- Residual risks on that branch: a crash after settlement commit but before the draft write still leaves a settled orphan with no draft; a draft-save failure is not surfaced separately; and recovery only runs at startup, so a long-running Host cannot self-heal until restarted. Settlement and chat completion remain separate transactions; the draft narrows the window but is not full atomicity.
+
+## How to verify
+
+These commands are for a disposable local database or the local compose stack only. Do not run them against production or authorized data. They read catalog metadata; no Docker or paid service is required to read this document.
+
+With the local compose stack (`compose.yaml`, service `db`, compose-default credentials), from the repository root:
+
+```sh
+docker compose exec db psql -U sereinwhile -d sereinwhile -c '\dt sereinwhile.*'
+```
+
+If `SEREINWHILE_DB_USER`, `SEREINWHILE_DB_NAME` or `SEREINWHILE_DB_PASSWORD` are overridden, use those values. The `db` service publishes no host port, so use `docker compose exec` rather than connecting from the host.
+
+For a disposable local PostgreSQL with a TCP port, the equivalent is:
+
+```sh
+psql -h 127.0.0.1 -U sereinwhile -d sereinwhile -c '\dt sereinwhile.*'
+```
+
+Authenticate with your local `pgpass` or `PGPASSWORD`; no credential is embedded in this document. The compose `db` service publishes no host port, so this form only applies to a separately started instance.
+
+List columns with types and nullability:
+
+```sh
+docker compose exec db psql -U sereinwhile -d sereinwhile -c "
+SELECT table_name, column_name, data_type, is_nullable, column_default
+FROM information_schema.columns
+WHERE table_schema = 'sereinwhile'
+ORDER BY table_name, ordinal_position;"
+```
+
+List checks, primary keys, foreign keys and unique constraints:
+
+```sh
+docker compose exec db psql -U sereinwhile -d sereinwhile -c "
+SELECT conrelid::regclass AS table_name, conname, pg_get_constraintdef(oid) AS definition
+FROM pg_constraint
+WHERE connamespace = 'sereinwhile'::regnamespace
+ORDER BY 1, 2;"
+```
+
+List indexes, including the partial Pending-turn index:
+
+```sh
+docker compose exec db psql -U sereinwhile -d sereinwhile -c "
+SELECT tablename, indexname, indexdef
+FROM pg_indexes
+WHERE schemaname = 'sereinwhile'
+ORDER BY tablename, indexname;"
+```
+
+Check the pinned migration history:
+
+```sh
+docker compose exec db psql -U sereinwhile -d sereinwhile -c 'TABLE public."__EFMigrationsHistory";'
+```
+
+Check the Pending-turn invariant (expect zero rows):
+
+```sh
+docker compose exec db psql -U sereinwhile -d sereinwhile -c "
+SELECT owner_user_id, conversation_id, count(*)
+FROM sereinwhile.chat_turn
+WHERE status = 'Pending'
+GROUP BY 1, 2
+HAVING count(*) > 1;"
+```

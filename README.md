@@ -8,6 +8,7 @@ Current executable slice: the [SW-0032 local Docker composition](tests/contracts
 ## Sections
 - [Product vision](docs/01-product-vision.md) and [requirements](docs/02-product-requirements.md).
 - [Architecture and implementation index](ARCHITECTURE.md); [RFC index](docs/rfc/README.md).
+- Current executable contracts: [HTTP/SSE](docs/architecture/API_CONTRACT.md), [database schema](docs/architecture/DATABASE_SCHEMA.md), [Web client and UI baseline](docs/architecture/WEB_CLIENT.md).
 - [English/Chinese prompt library](prompts/README.md), [Lvy Ma](profiles/lvy-ma/README.md).
 - [Development skills](SKILLS.md), [engineering gates](docs/engineering/DEFINITION_OF_DONE.md).
 - [Research references](research/README.md) and [experiments](research/experiment-plan.md).
