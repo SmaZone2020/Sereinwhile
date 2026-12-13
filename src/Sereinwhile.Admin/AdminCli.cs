@@ -258,17 +258,27 @@ internal static class AdminCli
             }
         }
 
-        await using (var command = new NpgsqlCommand(
-            """
-            SELECT owner_user_id, agent_id, conversation_id, turn_id,
-                   assistant_message_id, created_at, recovered_at
-            FROM sereinwhile.chat_completion_draft
-            WHERE owner_user_id = @owner
-            ORDER BY created_at, turn_id
-            """,
+        bool hasDraftTable;
+        await using (var check = new NpgsqlCommand(
+            "SELECT to_regclass('sereinwhile.chat_completion_draft') IS NOT NULL",
             connection,
             transaction))
         {
+            hasDraftTable = (bool)(await check.ExecuteScalarAsync().ConfigureAwait(false) ?? false);
+        }
+
+        if (hasDraftTable)
+        {
+            await using var command = new NpgsqlCommand(
+                """
+                SELECT owner_user_id, agent_id, conversation_id, turn_id,
+                       assistant_message_id, created_at, recovered_at
+                FROM sereinwhile.chat_completion_draft
+                WHERE owner_user_id = @owner
+                ORDER BY created_at, turn_id
+                """,
+                connection,
+                transaction);
             command.Parameters.AddWithValue("owner", config.OwnerUserId);
             await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
             while (await reader.ReadAsync().ConfigureAwait(false))

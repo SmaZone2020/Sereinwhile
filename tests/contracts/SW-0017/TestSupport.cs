@@ -227,9 +227,9 @@ internal sealed class ReservationRecordingFailureStore(IChatStore inner) : IChat
             cancellationToken);
 
     public Task DeleteCompletionDraftAsync(
-        Guid turnId,
+        ChatTurnRecord turn,
         CancellationToken cancellationToken = default) =>
-        _inner.DeleteCompletionDraftAsync(turnId, cancellationToken);
+        _inner.DeleteCompletionDraftAsync(turn, cancellationToken);
 
     public Task<CompletionRecoveryResult> RecoverCompletionDraftsAsync(
         CancellationToken cancellationToken = default) =>
@@ -361,9 +361,9 @@ internal sealed class DelayedBeginTurnStore(IChatStore inner) : IChatStore
             cancellationToken);
 
     public Task DeleteCompletionDraftAsync(
-        Guid turnId,
+        ChatTurnRecord turn,
         CancellationToken cancellationToken = default) =>
-        _inner.DeleteCompletionDraftAsync(turnId, cancellationToken);
+        _inner.DeleteCompletionDraftAsync(turn, cancellationToken);
 
     public Task<CompletionRecoveryResult> RecoverCompletionDraftsAsync(
         CancellationToken cancellationToken = default) =>

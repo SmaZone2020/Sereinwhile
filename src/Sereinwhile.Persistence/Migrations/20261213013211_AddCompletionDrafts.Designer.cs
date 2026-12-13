@@ -12,7 +12,7 @@ using Sereinwhile.Persistence;
 namespace Sereinwhile.Persistence.Migrations
 {
     [DbContext(typeof(AgentControlDbContext))]
-    [Migration("20261213011101_AddCompletionDrafts")]
+    [Migration("20261213013211_AddCompletionDrafts")]
     partial class AddCompletionDrafts
     {
         /// <inheritdoc />
@@ -580,6 +580,10 @@ namespace Sereinwhile.Persistence.Migrations
                     b.Property<DateTimeOffset?>("RecoveredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("recovered_at");
+
+                    b.Property<string>("ReservationId")
+                        .HasColumnType("text")
+                        .HasColumnName("reservation_id");
 
                     b.Property<string>("SourcesJson")
                         .IsRequired()

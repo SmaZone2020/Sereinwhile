@@ -914,7 +914,7 @@ public sealed class ChatService
                 try
                 {
                     await _chat
-                        .DeleteCompletionDraftAsync(turn.TurnId, CancellationToken.None)
+                        .DeleteCompletionDraftAsync(turn, CancellationToken.None)
                         .ConfigureAwait(false);
                 }
                 catch (ChatStoreException)

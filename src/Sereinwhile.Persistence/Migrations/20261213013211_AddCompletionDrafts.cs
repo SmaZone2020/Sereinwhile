@@ -21,6 +21,7 @@ namespace Sereinwhile.Persistence.Migrations
                     agent_id = table.Column<Guid>(type: "uuid", nullable: false),
                     conversation_id = table.Column<Guid>(type: "uuid", nullable: false),
                     assistant_message_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    reservation_id = table.Column<string>(type: "text", nullable: true),
                     content = table.Column<string>(type: "text", nullable: false),
                     sources_json = table.Column<string>(type: "text", nullable: false),
                     input_tokens = table.Column<int>(type: "integer", nullable: false),

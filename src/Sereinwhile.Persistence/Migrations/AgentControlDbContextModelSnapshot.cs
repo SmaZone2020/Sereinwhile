@@ -578,6 +578,10 @@ namespace Sereinwhile.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("recovered_at");
 
+                    b.Property<string>("ReservationId")
+                        .HasColumnType("text")
+                        .HasColumnName("reservation_id");
+
                     b.Property<string>("SourcesJson")
                         .IsRequired()
                         .HasColumnType("text")

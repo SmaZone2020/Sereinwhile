@@ -574,6 +574,11 @@ public sealed class ChatStore : IChatStore
                     updated_at = {now}
                 WHERE turn.status = {ChatTurnStatus.Pending.ToString()}
                   AND turn.created_at < {olderThan}
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM sereinwhile.chat_completion_draft AS draft
+                      WHERE draft.turn_id = turn.turn_id
+                  )
                 """,
                 cancellationToken);
         }, cancellationToken);
@@ -601,10 +606,16 @@ public sealed class ChatStore : IChatStore
 
             ChatTurnRow? turnRow = await context.ChatTurns
                 .AsNoTracking()
-                .SingleOrDefaultAsync(row => row.TurnId == turn.TurnId, cancellationToken);
+                .SingleOrDefaultAsync(
+                    row => row.TurnId == turn.TurnId
+                        && row.OwnerUserId == turn.OwnerUserId
+                        && row.AgentId == turn.AgentId
+                        && row.ConversationId == turn.ConversationId
+                        && row.Status == ChatTurnStatus.Pending.ToString(),
+                    cancellationToken);
             if (turnRow is null)
             {
-                throw new ChatStoreException("The chat turn was not found.");
+                throw new ChatStoreException("The chat turn was not found or is not pending.");
             }
 
             string sourcesJson = JsonSerializer.Serialize(assistantMessage.Sources);
@@ -619,6 +630,7 @@ public sealed class ChatStore : IChatStore
                     AgentId = turn.AgentId,
                     ConversationId = turn.ConversationId,
                     AssistantMessageId = assistantMessage.MessageId,
+                    ReservationId = turn.ReservationId,
                     Content = assistantMessage.Content,
                     SourcesJson = sourcesJson,
                     InputTokens = usage.InputTokens,
@@ -629,6 +641,7 @@ public sealed class ChatStore : IChatStore
                 await context.SaveChangesAsync(cancellationToken);
             }
             else if (existing.AssistantMessageId != assistantMessage.MessageId
+                || existing.ReservationId != turn.ReservationId
                 || existing.Content != assistantMessage.Content
                 || existing.SourcesJson != sourcesJson
                 || existing.InputTokens != usage.InputTokens
@@ -643,12 +656,15 @@ public sealed class ChatStore : IChatStore
         }, cancellationToken);
 
     public Task DeleteCompletionDraftAsync(
-        Guid turnId,
+        ChatTurnRecord turn,
         CancellationToken cancellationToken = default) =>
         RunTransactionAsync<object?>(async context =>
         {
             await context.CompletionDrafts
-                .Where(row => row.TurnId == turnId)
+                .Where(row => row.TurnId == turn.TurnId
+                    && row.OwnerUserId == turn.OwnerUserId
+                    && row.AgentId == turn.AgentId
+                    && row.ConversationId == turn.ConversationId)
                 .ExecuteDeleteAsync(cancellationToken);
             return null;
         }, cancellationToken);
@@ -659,6 +675,7 @@ public sealed class ChatStore : IChatStore
         List<ChatCompletionDraftRow> drafts = await RunAsync(
             context => context.CompletionDrafts
                 .AsNoTracking()
+                .Where(row => row.RecoveredAt == null)
                 .OrderBy(row => row.CreatedAt)
                 .ThenBy(row => row.TurnId)
                 .ToListAsync(cancellationToken),
@@ -691,7 +708,7 @@ public sealed class ChatStore : IChatStore
                 {
                     try
                     {
-                        await DeleteCompletionDraftAsync(draft.TurnId, cancellationToken).ConfigureAwait(false);
+                        await DeleteCompletionDraftAsync(MapTurn(turn), cancellationToken).ConfigureAwait(false);
                         removed.Add(draft.TurnId);
                     }
                     catch (ChatStoreException)
@@ -715,9 +732,26 @@ public sealed class ChatStore : IChatStore
                 continue;
             }
 
+            if (draft.ReservationId is not null)
+            {
+                string? reservationState = await RunAsync(
+                    context => context.BudgetReservations
+                        .AsNoTracking()
+                        .Where(row => row.ReservationId == draft.ReservationId)
+                        .Select(row => row.State)
+                        .SingleOrDefaultAsync(cancellationToken),
+                    cancellationToken);
+                if (reservationState is not ("Settled" or "Released"))
+                {
+                    conflicts.Add(draft.TurnId);
+                    await TryMarkRecoveredAsync(draft.TurnId, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+            }
+
             if (!TryDeserializeSources(draft.SourcesJson, out IReadOnlyList<ChatSourceReference> sources))
             {
-                failed.Add(draft.TurnId);
+                conflicts.Add(draft.TurnId);
                 await TryMarkRecoveredAsync(draft.TurnId, cancellationToken).ConfigureAwait(false);
                 continue;
             }
@@ -743,7 +777,7 @@ public sealed class ChatStore : IChatStore
                 recovered.Add(draft.TurnId);
                 try
                 {
-                    await DeleteCompletionDraftAsync(draft.TurnId, cancellationToken).ConfigureAwait(false);
+                    await DeleteCompletionDraftAsync(MapTurn(turn), cancellationToken).ConfigureAwait(false);
                 }
                 catch (ChatStoreException)
                 {
@@ -752,13 +786,13 @@ public sealed class ChatStore : IChatStore
             }
             catch (ChatStoreException)
             {
+                // Transient finalize failure: leave recovered_at null so the next
+                // startup retries. The stale sweep also preserves drafted turns.
                 failed.Add(draft.TurnId);
-                await TryMarkRecoveredAsync(draft.TurnId, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 failed.Add(draft.TurnId);
-                await TryMarkRecoveredAsync(draft.TurnId, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -801,7 +835,32 @@ public sealed class ChatStore : IChatStore
     {
         try
         {
-            sources = JsonSerializer.Deserialize<List<ChatSourceReference>>(json) ?? [];
+            List<ChatSourceReference>? parsed =
+                JsonSerializer.Deserialize<List<ChatSourceReference>>(json);
+            if (parsed is null)
+            {
+                sources = [];
+                return false;
+            }
+
+            var validated = new List<ChatSourceReference>(parsed.Count);
+            foreach (ChatSourceReference source in parsed)
+            {
+                if (!ChatSourceReference.TryCreate(
+                        source.Title,
+                        source.Url,
+                        source.Snippet,
+                        out ChatSourceReference? checkedSource)
+                    || checkedSource is null)
+                {
+                    sources = [];
+                    return false;
+                }
+
+                validated.Add(checkedSource);
+            }
+
+            sources = validated;
             return true;
         }
         catch (JsonException)

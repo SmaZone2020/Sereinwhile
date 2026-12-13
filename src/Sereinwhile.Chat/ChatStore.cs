@@ -130,7 +130,7 @@ public interface IChatStore
         CancellationToken cancellationToken = default);
 
     Task DeleteCompletionDraftAsync(
-        Guid turnId,
+        ChatTurnRecord turn,
         CancellationToken cancellationToken = default);
 
     /// <summary>

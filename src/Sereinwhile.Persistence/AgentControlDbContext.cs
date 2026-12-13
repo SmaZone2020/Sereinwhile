@@ -472,6 +472,7 @@ public sealed class AgentControlDbContext : DbContext
             entity.Property(row => row.AgentId).HasColumnName("agent_id");
             entity.Property(row => row.ConversationId).HasColumnName("conversation_id");
             entity.Property(row => row.AssistantMessageId).HasColumnName("assistant_message_id");
+            entity.Property(row => row.ReservationId).HasColumnName("reservation_id");
             entity.Property(row => row.Content).HasColumnName("content");
             entity.Property(row => row.SourcesJson).HasColumnName("sources_json");
             entity.Property(row => row.InputTokens).HasColumnName("input_tokens");

@@ -293,6 +293,8 @@ internal sealed class ChatCompletionDraftRow
 
     public Guid AssistantMessageId { get; set; }
 
+    public string? ReservationId { get; set; }
+
     public string Content { get; set; } = string.Empty;
 
     public string SourcesJson { get; set; } = "[]";

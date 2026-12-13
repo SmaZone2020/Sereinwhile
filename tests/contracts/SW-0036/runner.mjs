@@ -23,6 +23,7 @@ const CLI_PROJECT = join(ROOT, "src", "Sereinwhile.Admin", "Sereinwhile.Admin.cs
 const OWNER = "owner-sw0036";
 const DATABASE = "sereinwhile_admin_check";
 const EMPTY_DATABASE = "sereinwhile_admin_empty";
+const PREVIOUS_DATABASE = "sereinwhile_admin_previous";
 const CREDENTIAL_VALUE = "sw0036-credential-must-not-appear";
 
 function assert(condition, message) {
@@ -85,14 +86,14 @@ function parseJson(result, label) {
   }
 }
 
-async function psql(cluster, sql) {
+async function psql(cluster, sql, database = DATABASE) {
   const result = await runTool(
     cluster.pgBin.psql,
     [
       "-h", "127.0.0.1",
       "-p", String(cluster.port),
       "-U", cluster.superuser,
-      "-d", DATABASE,
+      "-d", database,
       "-v", "ON_ERROR_STOP=1",
       "-X",
       "-q",
@@ -122,6 +123,7 @@ async function main() {
     started = true;
     await cluster.createDatabase(DATABASE);
     await cluster.createDatabase(EMPTY_DATABASE);
+    await cluster.createDatabase(PREVIOUS_DATABASE);
     env.SEREINWHILE_DATABASE =
       `Host=127.0.0.1;Port=${cluster.port};Database=${DATABASE};`
       + `Username=${cluster.superuser};Password=${cluster.password};`
@@ -174,6 +176,35 @@ async function main() {
     assert(
       unmigrated.stderr.includes("\"StoreUnavailable\""),
       "Recovery reports a typed store-unavailable error on an old schema.",
+    );
+
+    const previousEnv = {
+      ...env,
+      SEREINWHILE_DATABASE: env.SEREINWHILE_DATABASE.replace(
+        `Database=${DATABASE};`,
+        `Database=${PREVIOUS_DATABASE};`,
+      ),
+    };
+    const migratedPrevious = await runCli(["list"], previousEnv);
+    assert(
+      migratedPrevious.stdout.includes("No Agents."),
+      "The previous-schema fixture migrates cleanly.",
+    );
+    await psql(
+      cluster,
+      "DROP TABLE sereinwhile.chat_completion_draft",
+      PREVIOUS_DATABASE,
+    );
+    const previous = parseJson(
+      await runCli(["recovery"], previousEnv),
+      "recovery previous schema",
+    );
+    assert(
+      previous.heldReservations.length === 0
+        && previous.unfinalizedTurns.length === 0
+        && previous.settledWithoutCompletedChatTurn.length === 0
+        && previous.pendingCompletionDrafts.length === 0,
+      "Recovery tolerates a database without the completion-draft table.",
     );
 
     const agentId = crypto.randomUUID();
