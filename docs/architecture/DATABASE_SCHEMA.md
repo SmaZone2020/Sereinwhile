@@ -35,6 +35,7 @@ This document describes the schema the migrations actually create. If this docum
 | Memory adapter | `memory_fact`, `memory_derived_from` | fact composite; derived composite with FK |
 | Task adapter | `task`, `task_step`, `task_checkpoint`, `task_approval` | task id; children composite with FK |
 | World adapter | `world_claim`, `world_derived_from` | scope+claim composite; derived composite with FK |
+| Profile adapter | `profile_persona`, `profile_fact`, `profile_plugin` | owner/Agent keys |
 
 Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`.
 
@@ -587,6 +588,67 @@ Purpose: provenance links from a derived claim to its source claims.
 - Primary key: `(owner_user_id, agent_id, project_id, claim_id, derived_from)`.
 - Foreign key to `world_claim` with `ON DELETE CASCADE`.
 - Deletion uses a recursive CTE over this table to mark derived claims deleted.
+
+### Profile adapter tables
+
+These tables are created by
+`src/Sereinwhile.Profile.Postgres/Sql/0001-profile.sql`. The script is embedded
+and idempotent; the SW-0021 PostgreSQL runner applies it and the fixture proves
+reapplication. They are not created by EF Core.
+
+#### `sereinwhile.profile_persona`
+
+Purpose: the active style-only persona for one owner/Agent.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `persona_id` | uuid | no | |
+| `name` | text | no | bounded by the adapter |
+| `tone` | text | no | bounded by the adapter |
+| `instructions` | text[] | no | at most 32 entries |
+| `requested_permissions` | text[] | no | must be a subset of owner permissions |
+| `approved_by` | text | no | actor reference, not a credential |
+| `activated_at` | timestamptz | no | |
+| `version` | bigint | no | matches the runtime and restarts at 1 on replacement |
+
+- Primary key: `(owner_user_id, agent_id)`.
+
+#### `sereinwhile.profile_fact`
+
+Purpose: versioned scoped profile facts.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `fact_key` | text | no | bounded by the adapter |
+| `value` | text | no | at most 2,000 characters |
+| `source` | text | no | short source label |
+| `updated_at` | timestamptz | no | |
+| `version` | bigint | no | incremented by the atomic upsert |
+
+- Primary key: `(owner_user_id, agent_id, fact_key)`.
+
+#### `sereinwhile.profile_plugin`
+
+Purpose: reviewed plugin installation and its one-way lifecycle.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | |
+| `agent_id` | uuid | no | |
+| `plugin_id` | uuid | no | |
+| `plugin_version` | text | no | manifest version |
+| `capabilities` | text[] | no | owner-approved and manifest-declared |
+| `state` | text | no | `Installed`, `Enabled`, `Disabled`, `Revoked` |
+| `updated_at` | timestamptz | no | |
+| `revision` | bigint | no | incremented by each transition |
+
+- Primary key: `(owner_user_id, agent_id, plugin_id)`.
+- State transitions lock the row `FOR UPDATE`; revocation is one-way and
+  idempotent.
 
 ## 3. Invariants
 
