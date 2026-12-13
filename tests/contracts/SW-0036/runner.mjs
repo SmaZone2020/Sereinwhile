@@ -143,13 +143,15 @@ async function main() {
     assert(
       Array.isArray(recovery.heldReservations)
         && Array.isArray(recovery.unfinalizedTurns)
-        && Array.isArray(recovery.settledWithoutCompletedChatTurn),
-      "The recovery report exposes the three diagnostic groups.",
+        && Array.isArray(recovery.settledWithoutCompletedChatTurn)
+        && Array.isArray(recovery.pendingCompletionDrafts),
+      "The recovery report exposes the four diagnostic groups.",
     );
     assert(
       recovery.heldReservations.length === 0
         && recovery.unfinalizedTurns.length === 0
-        && recovery.settledWithoutCompletedChatTurn.length === 0,
+        && recovery.settledWithoutCompletedChatTurn.length === 0
+        && recovery.pendingCompletionDrafts.length === 0,
       "The empty database has no recovery findings.",
     );
 
@@ -321,6 +323,16 @@ async function main() {
          'fixture-other-pending', '${crypto.randomUUID()}', NULL, 'Pending',
          'other pending turn', 'sw0036-res-other-active', true,
          NULL, NULL, NULL, now(), now());
+
+      INSERT INTO sereinwhile.chat_completion_draft
+        (turn_id, owner_user_id, agent_id, conversation_id, assistant_message_id,
+         content, sources_json, input_tokens, output_tokens, actual_units,
+         created_at, recovered_at)
+      VALUES
+        ('${pendingTurnId}', '${OWNER}', '${agentId}', '${conversationId}',
+         '${crypto.randomUUID()}', 'staged answer', '[]', 3, 4, 5, now(), NULL),
+        ('${otherPendingTurnId}', '${otherOwner}', '${otherAgentId}', '${otherConversationId}',
+         '${crypto.randomUUID()}', 'other staged answer', '[]', 1, 1, 1, now(), NULL);
       `,
     );
 
@@ -354,6 +366,14 @@ async function main() {
         && !settled.some((row) => row.reservationId === completedReservationId)
         && !settled.some((row) => row.ownerUserId === otherOwner),
       "The recovery report lists settled orphans, flags a completed turn without a stored message, and excludes the completed control and other owner.",
+    );
+    const drafts = populated.pendingCompletionDrafts;
+    assert(
+      drafts.length === 1
+        && drafts[0].turnId === pendingTurnId
+        && drafts[0].assistantMessageId
+        && !drafts.some((row) => row.ownerUserId === otherOwner),
+      "The recovery report lists only the configured owner's pending completion draft.",
     );
     assert(
       !JSON.stringify(populated).includes(CREDENTIAL_VALUE),

@@ -158,6 +158,7 @@ internal static class AdminCli
         var held = new List<HeldReservation>();
         var unfinalized = new List<UnfinalizedTurn>();
         var settledWithoutChat = new List<SettledWithoutChat>();
+        var drafts = new List<PendingCompletionDraft>();
 
         await using var connection = new NpgsqlConnection(config.ConnectionString);
         await connection.OpenAsync().ConfigureAwait(false);
@@ -257,10 +258,38 @@ internal static class AdminCli
             }
         }
 
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT owner_user_id, agent_id, conversation_id, turn_id,
+                   assistant_message_id, created_at, recovered_at
+            FROM sereinwhile.chat_completion_draft
+            WHERE owner_user_id = @owner
+            ORDER BY created_at, turn_id
+            """,
+            connection,
+            transaction))
+        {
+            command.Parameters.AddWithValue("owner", config.OwnerUserId);
+            await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
+            while (await reader.ReadAsync().ConfigureAwait(false))
+            {
+                drafts.Add(new PendingCompletionDraft(
+                    reader.GetString(0),
+                    reader.GetFieldValue<Guid>(1),
+                    reader.GetFieldValue<Guid>(2),
+                    reader.GetFieldValue<Guid>(3),
+                    reader.GetFieldValue<Guid>(4),
+                    reader.GetFieldValue<DateTimeOffset>(5),
+                    reader.IsDBNull(6)
+                        ? null
+                        : reader.GetFieldValue<DateTimeOffset>(6)));
+            }
+        }
+
         await transaction.CommitAsync().ConfigureAwait(false);
         Console.WriteLine(
             JsonSerializer.Serialize(
-                new RecoveryReport(held, unfinalized, settledWithoutChat),
+                new RecoveryReport(held, unfinalized, settledWithoutChat, drafts),
                 JsonOptions));
         return 0;
     }
@@ -581,14 +610,25 @@ internal static class AdminCli
             The CLI never prints the credential and does not call a model provider.
 
             recovery lists active budget reservations, non-completed chat turns with
-            a reservation id, and settled reservations without a completed chat turn.
+            a reservation id, settled reservations without a completed chat turn,
+            and pending completion drafts.
             """);
     }
 
     private sealed record RecoveryReport(
         IReadOnlyList<HeldReservation> HeldReservations,
         IReadOnlyList<UnfinalizedTurn> UnfinalizedTurns,
-        IReadOnlyList<SettledWithoutChat> SettledWithoutCompletedChatTurn);
+        IReadOnlyList<SettledWithoutChat> SettledWithoutCompletedChatTurn,
+        IReadOnlyList<PendingCompletionDraft> PendingCompletionDrafts);
+
+    private sealed record PendingCompletionDraft(
+        string OwnerUserId,
+        Guid AgentId,
+        Guid ConversationId,
+        Guid TurnId,
+        Guid AssistantMessageId,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset? RecoveredAt);
 
     private sealed record HeldReservation(
         string OwnerUserId,

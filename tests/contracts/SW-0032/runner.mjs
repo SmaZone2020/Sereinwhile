@@ -643,6 +643,89 @@ async function checkFailClosed(baseUrl, paused, revoked) {
   pass("the browser cannot select owner, provider endpoint, price or credential");
 }
 
+async function psqlScalar(project, env, sql) {
+  const result = await compose(
+    project,
+    [
+      "exec", "-T", "db", "psql", "-U", env.SEREINWHILE_DB_USER,
+      "-d", env.SEREINWHILE_DB_NAME, "-t", "-A", "-v", "ON_ERROR_STOP=1",
+      "-c", sql,
+    ],
+    env,
+  );
+  assertRun(result, "psql scalar query");
+  return result.stdout.trim();
+}
+
+async function checkStartupDraftRecovery(baseUrl, analyst, project, env) {
+  const owner = env.SEREINWHILE_OWNER_USER_ID;
+  const conversationId = randomUUID();
+  const turnId = randomUUID();
+  const assistantMessageId = randomUUID();
+  const sql = `
+    INSERT INTO sereinwhile.conversation
+      (owner_user_id, agent_id, conversation_id, title, created_at, updated_at)
+    VALUES
+      ('${owner}', '${analyst.agentId}', '${conversationId}',
+       'Draft recovery fixture', now(), now());
+
+    INSERT INTO sereinwhile.chat_turn
+      (turn_id, owner_user_id, agent_id, conversation_id, idempotency_key,
+       user_message_id, assistant_message_id, status, error, reservation_id,
+       reservation_retained, input_tokens, output_tokens, actual_units,
+       created_at, updated_at)
+    VALUES
+      ('${turnId}', '${owner}', '${analyst.agentId}', '${conversationId}',
+       'startup-draft-recovery', '${randomUUID()}', NULL, 'Pending', 'None',
+       NULL, false, NULL, NULL, NULL, now(), now());
+
+    INSERT INTO sereinwhile.chat_completion_draft
+      (turn_id, owner_user_id, agent_id, conversation_id, assistant_message_id,
+       content, sources_json, input_tokens, output_tokens, actual_units,
+       created_at, recovered_at)
+    VALUES
+      ('${turnId}', '${owner}', '${analyst.agentId}', '${conversationId}',
+       '${assistantMessageId}', 'Recovered draft answer', '[]', 2, 3, 5,
+       now(), NULL);
+  `;
+
+  await compose(project, ["stop", "host"], env);
+  const seeded = await compose(
+    project,
+    [
+      "exec", "-T", "db", "psql", "-U", env.SEREINWHILE_DB_USER,
+      "-d", env.SEREINWHILE_DB_NAME, "-v", "ON_ERROR_STOP=1", "-c", sql,
+    ],
+    env,
+  );
+  assertRun(seeded, "seed a startup completion draft");
+  await compose(project, ["start", "host"], env);
+  await waitForHealth(baseUrl, 120_000);
+
+  const status = await psqlScalar(
+    project,
+    env,
+    `SELECT status FROM sereinwhile.chat_turn WHERE turn_id = '${turnId}'`,
+  );
+  assert(status === "Completed", `startup recovery left the turn '${status}'`);
+  const content = await psqlScalar(
+    project,
+    env,
+    `SELECT content FROM sereinwhile.chat_message WHERE message_id = '${assistantMessageId}'`,
+  );
+  assert(
+    content === "Recovered draft answer",
+    `startup recovery stored '${content}' instead of the draft answer`,
+  );
+  const drafts = await psqlScalar(
+    project,
+    env,
+    `SELECT count(*) FROM sereinwhile.chat_completion_draft WHERE turn_id = '${turnId}'`,
+  );
+  assert(drafts === "0", "startup recovery did not remove the completion draft");
+  pass("Host startup recovers a completion draft before serving");
+}
+
 async function checkBootstrapRepair(baseUrl, analyst, project, env) {
   const owner = env.SEREINWHILE_OWNER_USER_ID;
   const user = env.SEREINWHILE_DB_USER;
@@ -857,6 +940,7 @@ async function main() {
 
     const agents = await checkWebAndRoster(baseUrl, demoKey);
     const conversation = await checkChatAndBudget(baseUrl, agents.analyst);
+    await checkStartupDraftRecovery(baseUrl, agents.analyst, project, env);
     await checkRestartResume(baseUrl, conversation, project, env);
     await checkFailClosed(baseUrl, agents.paused, agents.revoked);
     await checkBootstrapRepair(baseUrl, agents.analyst, project, env);

@@ -39,6 +39,8 @@ internal static class SeedChecks
         await StoreGuardsAsync(harness, cancellationToken).ConfigureAwait(false);
         await CompletionInterleaverAsync(harness, cancellationToken).ConfigureAwait(false);
         await FailTurnInterleaverAsync(harness, cancellationToken).ConfigureAwait(false);
+        await CompletionDraftRecoveryAsync(harness, cancellationToken).ConfigureAwait(false);
+        await CompletionDraftEdgeCasesAsync(harness, cancellationToken).ConfigureAwait(false);
         await IsolationAsync(harness, cancellationToken).ConfigureAwait(false);
         await PausedAgentAsync(harness, cancellationToken).ConfigureAwait(false);
         await MissingRouteAsync(harness, cancellationToken).ConfigureAwait(false);
@@ -906,6 +908,292 @@ internal static class SeedChecks
         }
 
         Console.WriteLine("PASS  fail loses the Pending race without overwriting a terminal turn");
+    }
+
+    private static async Task CompletionDraftRecoveryAsync(
+        Harness harness,
+        CancellationToken cancellationToken)
+    {
+        Guid conversationId = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, conversationId);
+        var faulty = new DelayedBeginTurnStore(harness.ChatStore)
+        {
+            BypassBeginGate = true,
+            FailCompletion = true,
+        };
+        var chat = new ChatService(
+            faulty,
+            harness.AgentStore,
+            harness.Control,
+            harness.Execution,
+            harness.Clock,
+            Fixtures.Authorization);
+        int requestsBefore = harness.Handler.Requests;
+        ChatRun failed = await ChatEvents.RunAsync(
+            chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "DRAFT",
+                    "draft-recovery-key"),
+                cancellationToken));
+        Check.Equal(
+            ChatErrorCode.StoreFailure,
+            failed.Failed?.Failure.Code,
+            "The injected completion failure is reported.");
+        Check.True(failed.Completed is null, "The injected failure stores no assistant output.");
+        Check.True(
+            failed.Failed!.Failure.Message.Contains("staged", StringComparison.Ordinal),
+            "The failure reports that the response is durably staged.");
+        Check.True(
+            !failed.Failed.Failure.ReservationRetained,
+            "The settled reservation is not reported as retained.");
+        string? draftReservationId = failed.Failed.Failure.ReservationId;
+        Check.NotNull(draftReservationId, "The staged completion reports its settled reservation.");
+        Check.Equal(
+            "Settled",
+            await ReadReservationStateAsync(
+                harness.ConnectionString,
+                draftReservationId!,
+                cancellationToken),
+            "The staged completion's ledger reservation is settled.");
+        Check.Equal(1, faulty.CompletionAttempts, "The completion attempt reached the fault.");
+
+        ChatTurnRecord? pending = await harness.ChatStore.ReadLatestTurnAsync(
+            Fixtures.Owner,
+            conversationId,
+            cancellationToken);
+        Check.NotNull(pending, "The draft fixture turn exists.");
+        Check.Equal(ChatTurnStatus.Pending, pending!.Status, "The failed completion leaves the turn pending.");
+        Check.Equal(
+            1L,
+            await CountCompletionDraftsAsync(harness.ConnectionString, pending.TurnId, cancellationToken),
+            "The settled completion draft is durable.");
+
+        CompletionRecoveryResult recovery = await harness.ChatStore.RecoverCompletionDraftsAsync(
+            cancellationToken);
+        Check.Equal(1, recovery.Recovered, "Startup recovery completes the draft.");
+        Check.Equal(0, recovery.Failed, "The recovered draft has no failure.");
+        Check.True(
+            recovery.RecoveredTurnIds.Contains(pending.TurnId),
+            "The recovery result names the finalized turn.");
+        Check.Equal(0L, await CountCompletionDraftsAsync(
+            harness.ConnectionString,
+            pending.TurnId,
+            cancellationToken), "Recovery removes the draft.");
+
+        ConversationReadResult read = await harness.Chat.GetConversationAsync(
+            Fixtures.Owner,
+            conversationId,
+            cancellationToken);
+        Check.Equal(2, read.Snapshot?.Messages.Count, "Recovery stores the assistant message.");
+        Check.Equal(
+            ChatTurnStatus.Completed,
+            read.Snapshot?.LastTurn?.Status,
+            "Recovery completes the turn.");
+        Check.Equal(
+            "Synthetic answer.",
+            read.Snapshot?.Messages[1].Content,
+            "Recovery preserves the drafted assistant text.");
+        Check.Equal(
+            1,
+            read.Snapshot!.Messages[1].Sources.Count,
+            "Recovery preserves the drafted source.");
+        Check.Equal(10, read.Snapshot.LastTurn?.InputTokens, "Recovery preserves input usage.");
+        Check.Equal(20, read.Snapshot.LastTurn?.OutputTokens, "Recovery preserves output usage.");
+        Check.True(
+            read.Snapshot.LastTurn?.ActualUnits > 0,
+            "Recovery preserves the settled units.");
+
+        CompletionRecoveryResult second = await harness.ChatStore.RecoverCompletionDraftsAsync(
+            cancellationToken);
+        Check.Equal(0, second.Recovered, "A second recovery is a no-op.");
+        Check.Equal(0, second.Removed, "A second recovery removes nothing.");
+
+        int requestsAfter = harness.Handler.Requests;
+        ChatRun replay = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "DRAFT",
+                    "draft-recovery-key"),
+                cancellationToken));
+        Check.NotNull(replay.Completed, "The recovered turn replays as completed.");
+        Check.Equal(
+            requestsAfter,
+            harness.Handler.Requests,
+            "Replay after recovery makes no provider call.");
+        Console.WriteLine("PASS  completion draft recovery finalizes exactly once");
+    }
+
+    private static async Task CompletionDraftEdgeCasesAsync(
+        Harness harness,
+        CancellationToken cancellationToken)
+    {
+        Guid completedConversation = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, completedConversation);
+        ChatRun completed = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    completedConversation,
+                    Guid.NewGuid(),
+                    "draft-completed",
+                    "draft-completed-key"),
+                cancellationToken));
+        Check.NotNull(completed.Completed, "The completed-draft fixture turn completes.");
+        ChatTurnRecord? completedTurn = await harness.ChatStore.ReadLatestTurnAsync(
+            Fixtures.Owner,
+            completedConversation,
+            cancellationToken);
+        Check.NotNull(completedTurn, "The completed-draft fixture turn exists.");
+        await harness.ChatStore.SaveCompletionDraftAsync(
+            completedTurn!,
+            completed.Completed!.AssistantMessage,
+            completed.Completed.Usage,
+            completed.Completed.ActualUnits,
+            cancellationToken);
+        Check.Equal(
+            1L,
+            await CountCompletionDraftsAsync(
+                harness.ConnectionString,
+                completedTurn!.TurnId,
+                cancellationToken),
+            "The completed-draft fixture stores a leftover draft.");
+
+        CompletionRecoveryResult removed = await harness.ChatStore.RecoverCompletionDraftsAsync(
+            cancellationToken);
+        Check.Equal(1, removed.Removed, "Recovery removes a draft for a completed turn.");
+        Check.Equal(0, removed.Recovered, "A completed turn is not completed twice.");
+        Check.Equal(
+            0L,
+            await CountCompletionDraftsAsync(
+                harness.ConnectionString,
+                completedTurn!.TurnId,
+                cancellationToken),
+            "The completed turn's leftover draft is removed.");
+        ConversationReadResult after = await harness.Chat.GetConversationAsync(
+            Fixtures.Owner,
+            completedConversation,
+            cancellationToken);
+        Check.Equal(2, after.Snapshot?.Messages.Count, "Removing a draft does not duplicate messages.");
+
+        Guid failedConversation = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, failedConversation);
+        DateTimeOffset now = harness.Clock.UtcNow;
+        Guid messageId = Guid.NewGuid();
+        var turn = new ChatTurnRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            failedConversation,
+            messageId,
+            "draft-conflict-key",
+            messageId,
+            null,
+            ChatTurnStatus.Pending,
+            ChatErrorCode.None,
+            null,
+            false,
+            null,
+            null,
+            null,
+            now,
+            now);
+        var userMessage = new ChatMessageRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            failedConversation,
+            messageId,
+            ChatMessageRole.User,
+            "draft conflict",
+            [],
+            now,
+            0);
+        BeginTurnResult began = await harness.ChatStore.BeginTurnAsync(
+            turn,
+            userMessage,
+            cancellationToken);
+        Check.Equal(BeginTurnOutcome.Started, began.Outcome, "The draft-conflict turn starts.");
+        ChatTurnRecord pending = began.Turn
+            ?? throw new CheckFailedException("The draft-conflict turn was not returned.");
+        var assistant = new ChatMessageRecord(
+            Fixtures.Owner,
+            Fixtures.AgentMain,
+            failedConversation,
+            Guid.NewGuid(),
+            ChatMessageRole.Assistant,
+            "draft conflict answer",
+            [],
+            now,
+            0);
+        await harness.ChatStore.SaveCompletionDraftAsync(
+            pending,
+            assistant,
+            new ChatUsage(1, 1),
+            1,
+            cancellationToken);
+        await harness.ChatStore.FailTurnAsync(
+            pending,
+            ChatTurnStatus.Cancelled,
+            ChatErrorCode.Cancelled,
+            null,
+            false,
+            cancellationToken);
+
+        CompletionRecoveryResult conflict = await harness.ChatStore.RecoverCompletionDraftsAsync(
+            cancellationToken);
+        Check.Equal(1, conflict.Conflicts, "A draft for a terminal turn is a conflict.");
+        Check.Equal(0, conflict.Recovered, "A terminal turn is not overwritten by recovery.");
+        Check.Equal(
+            1L,
+            await CountCompletionDraftsAsync(
+                harness.ConnectionString,
+                pending.TurnId,
+                cancellationToken),
+            "A conflicting draft remains for operator review.");
+        Check.True(
+            await DraftMarkedRecoveredAsync(
+                harness.ConnectionString,
+                pending.TurnId,
+                cancellationToken),
+            "A conflicting draft records the recovery attempt.");
+        ChatTurnRecord? terminal = await harness.ChatStore.ReadLatestTurnAsync(
+            Fixtures.Owner,
+            failedConversation,
+            cancellationToken);
+        Check.Equal(
+            ChatTurnStatus.Cancelled,
+            terminal?.Status,
+            "Recovery preserves the terminal turn status.");
+        Console.WriteLine("PASS  completion drafts respect completed and terminal turns");
+    }
+
+    private static async Task<bool> DraftMarkedRecoveredAsync(
+        string connectionString,
+        Guid turnId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT recovered_at IS NOT NULL FROM sereinwhile.chat_completion_draft WHERE turn_id = @turn",
+            connection);
+        command.Parameters.AddWithValue("turn", turnId);
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken) ?? false);
+    }
+
+    private static async Task<long> CountCompletionDraftsAsync(
+        string connectionString,
+        Guid turnId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM sereinwhile.chat_completion_draft WHERE turn_id = @turn",
+            connection);
+        command.Parameters.AddWithValue("turn", turnId);
+        return (long)(await command.ExecuteScalarAsync(cancellationToken) ?? 0L);
     }
 
     private static async Task WaitForChatTurnUpdateWaiterAsync(

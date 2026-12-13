@@ -74,6 +74,17 @@ var app = builder.Build();
 
 await AgentControlStore.MigrateAsync(configuration.ConnectionString);
 var chatStore = app.Services.GetRequiredService<IChatStore>();
+// Recover settled provider completions before the stale-turn sweep. A recovered
+// draft becomes a normal Completed turn; an unrecoverable draft stays for the
+// operator report and must not be overwritten.
+CompletionRecoveryResult recovered = await chatStore.RecoverCompletionDraftsAsync();
+if (recovered.Recovered + recovered.Removed + recovered.Conflicts + recovered.Failed > 0)
+{
+    Console.WriteLine(
+        $"Completion drafts: recovered={recovered.Recovered}, removed={recovered.Removed}, "
+        + $"conflicts={recovered.Conflicts}, failed={recovered.Failed}.");
+}
+
 // The Host is a single local process and has not accepted a request yet, so no
 // pending turn can still be executing. Every pending turn is an orphan left by a
 // stopped process and is marked interrupted without releasing its reservation.

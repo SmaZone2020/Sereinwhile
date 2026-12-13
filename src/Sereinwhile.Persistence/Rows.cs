@@ -277,6 +277,37 @@ internal sealed class ChatMessageSourceRow
     public string? Snippet { get; set; }
 }
 
+/// <summary>
+/// A settled provider completion that has not yet been attached to its chat
+/// turn. It is internal-only and is deleted once the turn is completed.
+/// </summary>
+internal sealed class ChatCompletionDraftRow
+{
+    public Guid TurnId { get; set; }
+
+    public string OwnerUserId { get; set; } = string.Empty;
+
+    public Guid AgentId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public Guid AssistantMessageId { get; set; }
+
+    public string Content { get; set; } = string.Empty;
+
+    public string SourcesJson { get; set; } = "[]";
+
+    public int InputTokens { get; set; }
+
+    public int OutputTokens { get; set; }
+
+    public long ActualUnits { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? RecoveredAt { get; set; }
+}
+
 internal sealed class ChatTurnRow
 {
     public Guid TurnId { get; set; }

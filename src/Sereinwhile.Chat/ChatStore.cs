@@ -25,6 +25,20 @@ public sealed record BeginTurnResult(
     bool PayloadMatches = false);
 
 /// <summary>
+/// Result of replaying durable completion drafts at startup. A recovered draft
+/// became a stored assistant message; a removed draft was already completed; a
+/// conflict needs operator review; a failed draft hit a transient store error.
+/// </summary>
+public sealed record CompletionRecoveryResult(
+    int Recovered,
+    int Removed,
+    int Conflicts,
+    int Failed,
+    IReadOnlyList<Guid> RecoveredTurnIds,
+    IReadOnlyList<Guid> ConflictTurnIds,
+    IReadOnlyList<Guid> FailedTurnIds);
+
+/// <summary>
 /// Owner-scoped conversation and message persistence. Every read and write is
 /// filtered by the owner and Agent, and a cross-owner lookup is reported as not
 /// found so existence is not disclosed. User input commits before provider work;
@@ -101,5 +115,29 @@ public interface IChatStore
     /// </summary>
     Task<int> FailStaleTurnsAsync(
         DateTimeOffset olderThan,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Durably records a settled provider completion before the chat turn is
+    /// finalized. The draft is not visible as a message; startup recovery uses
+    /// it to finish a turn whose completion write failed.
+    /// </summary>
+    Task SaveCompletionDraftAsync(
+        ChatTurnRecord turn,
+        ChatMessageRecord assistantMessage,
+        ChatUsage usage,
+        long actualUnits,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteCompletionDraftAsync(
+        Guid turnId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Replays pending completion drafts. A Pending turn is completed; a matching
+    /// Completed turn only loses its draft; terminal or mismatched turns are
+    /// reported for operator review and are never overwritten.
+    /// </summary>
+    Task<CompletionRecoveryResult> RecoverCompletionDraftsAsync(
         CancellationToken cancellationToken = default);
 }
