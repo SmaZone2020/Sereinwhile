@@ -1,7 +1,8 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-13 02:56 Beijing (UTC+8)
+Last updated: 2026-12-13 09:45 Beijing (UTC+8)
 Operator: autonomous OpenCode session
+Branch: `feature/SW-0037-p0-atomicity` (experimental Option A, not merged)
 
 This file is the human handoff for the unattended shift. It lists what has been
 decided automatically under the instruction "all approvals follow your
@@ -80,10 +81,10 @@ as released or production-ready.
    stale-write guards, recovery scoping and demo status repair. The remaining
    P0 settlement/chat atomicity gap was not half-fixed; it still needs the
    reviewed draft/recovery or shared-transaction design.
-7. **P0 default B applied at 03:00.** No Telegram answer arrived by the stated
-   deadline, so the shift kept the design/risk documentation and did not
-   implement the durable completion draft. The pending question was closed with
-   source `timeout`; a later user answer can still authorize Option A.
+7. **P0 default B applied at 03:00 on the integration branch.** After the user
+   extended the shift by five hours, Option A was implemented on this separate
+   unmerged branch for review. The integration branch still uses B; merging this
+   branch is a separate decision.
 
 ## Things you need to do or decide
 
@@ -112,10 +113,12 @@ as released or production-ready.
 
 These are the highest-priority correctness issues, not UI polish:
 
-1. **Open P0: settlement and chat completion are not atomic.** A settlement can
-   commit and the assistant message can then fail to persist, charging the user
-   without a saved reply. See `P0-ATOMICITY.md`. The new read-only `recovery`
-   report can detect the resulting orphan, but it does not repair it.
+1. **P0 reduced on this branch, residual window open.** This branch adds a
+   durable completion draft and startup recovery, so a finalize failure after
+   settlement can be completed on the next start. A crash between the settlement
+   commit and the draft write still leaves a settled orphan with no draft; the
+   Admin settled-orphan report detects it but does not repair it. Review this
+   branch before merging; the integration branch remains on decision B.
 2. **Resolved in `64d42d7`: stale-turn retention is now ledger-backed.** Host
    startup reads the durable reservation state instead of inferring retention
    from a non-null id.
