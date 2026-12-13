@@ -141,6 +141,17 @@ const steps = [
     ],
   },
   {
+    label: "memory worker release build",
+    command: "dotnet",
+    args: [
+      "build",
+      join(root, "src", "Sereinwhile.Memory.Worker", "Sereinwhile.Memory.Worker.csproj"),
+      "-c",
+      "Release",
+      "--nologo",
+    ],
+  },
+  {
     label: "exploration release build",
     command: "dotnet",
     args: [
@@ -239,7 +250,7 @@ const steps = [
       "--nologo",
     ],
   },
-  ...["Policy", "Cognition", "Motivation", "Scheduler", "Outbox", "Memory", "Memory.Postgres", "Exploration", "Communication", "Workspace", "Tasks", "Tools", "WorldModel", "Profile", "Mind", "Evolution", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
+  ...["Policy", "Cognition", "Motivation", "Scheduler", "Outbox", "Memory", "Memory.Postgres", "Memory.Worker", "Exploration", "Communication", "Workspace", "Tasks", "Tools", "WorldModel", "Profile", "Mind", "Evolution", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Host", "Admin"].map(
     (project) => ({
       label: `${project} format verification`,
       command: "dotnet",

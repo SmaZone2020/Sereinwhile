@@ -24,6 +24,8 @@ SW-0016 also adds deterministic Dreaming consolidation: non-deleted, non-exclude
 
 SW-0016 adds deterministic lexical retrieval over half-open recall: field-weighted term matches (subject/predicate/value), phrase bonus, source confidence, 30-day recency decay, subject/predicate filters, a character budget and stable ordering. It is not a vector/hybrid ranker and is not yet wired to the context engine. [Retrieval evidence](tests/contracts/SW-0016/README.md).
 
+SW-0016 adds a one-pass Dreaming worker: it leases one durable scheduler task, accepts only `dreaming`/`dreaming:*` keys, runs consolidation, completes with a bounded JSON checkpoint and releases a mismatched task. It is not a background Host loop and does not call a model. [Dreaming worker evidence](tests/contracts/SW-0016/README.md).
+
 SW-0016 also adds a PostgreSQL memory adapter: durable `memory_fact`/`memory_derived_from` storage with transactional writes, a per-scope advisory lock, half-open recall, exclusion/supersession, recursive derived deletion and restart persistence. The schema is applied by the runner, not EF or the Host. [PostgreSQL memory evidence](tests/contracts/SW-0016-postgres/README.md).
 
 SW-0016 also adds a PostgreSQL memory adapter: durable `memory_fact`/`memory_derived_from` storage with transactional writes, a per-scope advisory lock, half-open recall, exclusion/supersession, recursive derived deletion and restart persistence. The schema is applied by the disposable-cluster runner, not EF or the Host. [PostgreSQL memory evidence](tests/contracts/SW-0016-postgres/README.md).

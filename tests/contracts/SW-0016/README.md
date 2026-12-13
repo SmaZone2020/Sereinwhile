@@ -4,9 +4,10 @@ This slice adds a deterministic memory library at
 [Sereinwhile.Memory](../../../src/Sereinwhile.Memory/Sereinwhile.Memory.csproj)
 and a console contract fixture here. It covers source provenance, validity
 intervals, conflict detection, temporary exclusion, supersession and recursive
-deletion of derived facts, plus deterministic Dreaming consolidation and lexical
-retrieval. The default store is in-memory; a PostgreSQL adapter has its own
-fixture. It is not yet wired to the Host or context engine.
+deletion of derived facts, plus deterministic Dreaming consolidation, lexical
+retrieval and a one-pass Dreaming scheduler worker. The default store is
+in-memory; a PostgreSQL adapter has its own fixture. It is not yet wired to the
+Host or context engine.
 
 ## What is enforced
 
@@ -34,6 +35,11 @@ fixture. It is not yet wired to the Host or context engine.
   bonus, source confidence and a 30-day recency decay. It supports subject/
   predicate filters, deterministic ordering, `MaxResults` and a character budget.
   It makes no model or vector call.
+- **One-pass Dreaming worker.** `DreamingWorker` leases one durable scheduler
+  task, accepts only `dreaming`/`dreaming:*` keys, runs consolidation and
+  completes with a bounded JSON checkpoint. A mismatched owner/Agent or task key
+  is released, never executed. It does not run a background polling loop; the
+  host must call it and lease expiry remains the crash-recovery path.
 - **No model or external activity.** The library never calls a model, network,
   tool or database; the PostgreSQL adapter is opt-in.
 
@@ -50,8 +56,8 @@ node tests/contracts/SW-0016-postgres/runner.mjs
 git diff --check
 ```
 
-The in-memory fixture prints seven `PASS` groups followed by
-`SW-0016 memory checks passed (7 groups).` The PostgreSQL runner prints five
+The in-memory fixture prints eight `PASS` groups followed by
+`SW-0016 memory checks passed (8 groups).` The PostgreSQL runner prints five
 groups and `SW-0016 PostgreSQL memory checks passed.`
 
 ## Known limits
@@ -63,6 +69,8 @@ groups and `SW-0016 PostgreSQL memory checks passed.`
   create an approval workflow. The caller must decide whether to supersede.
 - Deletion propagation follows explicit `DerivedFrom` links only. There is no
   cache/projection invalidation or external deletion propagation.
-- Dreaming is deterministic library-level consolidation, not a background
-  worker; it has no scheduler/model/host integration.
+- Dreaming is deterministic library-level consolidation, not a model-driven
+  background worker; the one-pass worker is tested with a fake scheduler, while
+  the real PostgreSQL memory and scheduler stores have separate fixtures. There
+  is no Host polling loop or combined restart runner yet.
 - No Host/API/UI, model, tool, network or multi-user authorization is claimed.

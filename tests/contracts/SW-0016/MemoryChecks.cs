@@ -1,4 +1,6 @@
 using Sereinwhile.Memory;
+using Sereinwhile.Memory.Worker;
+using Sereinwhile.Scheduler;
 
 namespace SW0016.MemoryChecks;
 
@@ -431,6 +433,91 @@ internal static class MemoryChecks
                 .ConfigureAwait(false);
             Check.Equal(MemoryError.InvalidRequest, invalidResult.Error, "Invalid retrieval input is rejected.");
         }
+    }
+
+    public static async Task DreamingWorkerAsync()
+    {
+        var store = new InMemoryMemoryStore();
+        MemoryWriteResult first = await store.RememberAsync(
+            Candidate("dream-a", "user.timezone", "is", "UTC", Now.AddHours(-2), Now.AddHours(-1)),
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        MemoryWriteResult second = await store.RememberAsync(
+            Candidate("dream-b", "user.timezone", "is", "PST", Now.AddHours(-1), null),
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(MemoryError.None, first.Error, "The worker source fact is stored.");
+        Check.Equal(MemoryError.None, second.Error, "The second worker source fact is stored.");
+
+        var scheduler = new FakeSchedulerStore();
+        var worker = new DreamingWorker();
+        var options = new DreamingWorkerOptions(
+            Owner,
+            AgentId,
+            "worker-1",
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromSeconds(5),
+            new DreamingOptions(MinFacts: 2, MaxGroups: 4));
+
+        DreamingWorkerResult noWork = await worker.RunOnceAsync(
+            scheduler,
+            store,
+            options,
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(DreamingWorkerError.NoWork, noWork.Error, "An empty scheduler reports no work.");
+
+        scheduler.Enqueue("dreaming:consolidate", Owner, AgentId, Now);
+        DreamingWorkerResult completed = await worker.RunOnceAsync(
+            scheduler,
+            store,
+            options,
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(DreamingWorkerError.None, completed.Error, "The Dreaming task completes.");
+        Check.Equal(1, completed.Run?.Created, "The worker consolidates one summary.");
+        Check.Equal("dreaming:consolidate", completed.Task?.TaskKey, "The leased task is returned.");
+        Check.True(
+            completed.Checkpoint?.Payload.Contains("\"created\":1", StringComparison.Ordinal) == true,
+            "The completion checkpoint records the created count.");
+
+        scheduler.Enqueue("dreaming:consolidate", Owner, AgentId, Now);
+        DreamingWorkerResult repeated = await worker.RunOnceAsync(
+            scheduler,
+            store,
+            options,
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(DreamingWorkerError.None, repeated.Error, "A repeat Dreaming task completes.");
+        Check.Equal(0, repeated.Run?.Created, "A repeat consolidation is idempotent.");
+
+        scheduler.Enqueue("exploration:run", Owner, AgentId, Now);
+        DreamingWorkerResult mismatch = await worker.RunOnceAsync(
+            scheduler,
+            store,
+            options,
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(DreamingWorkerError.TaskMismatch, mismatch.Error, "A non-Dreaming task is not executed.");
+        Check.Equal(1, scheduler.ReleaseCount, "The mismatched task is released.");
+
+        scheduler.Enqueue("dreaming-evil", Owner, AgentId, Now);
+        DreamingWorkerResult prefixOnly = await worker.RunOnceAsync(
+            scheduler,
+            store,
+            options,
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(DreamingWorkerError.TaskMismatch, prefixOnly.Error, "A prefix-only key is not accepted.");
+        Check.Equal(2, scheduler.ReleaseCount, "The prefix-only task is released.");
+
+        DreamingWorkerResult invalid = await worker.RunOnceAsync(
+            scheduler,
+            store,
+            options with { LeaseOwner = "" },
+            Now,
+            CancellationToken.None).ConfigureAwait(false);
+        Check.Equal(DreamingWorkerError.InvalidRequest, invalid.Error, "Invalid worker options are rejected.");
     }
 
     private static MemoryCandidate Candidate(
