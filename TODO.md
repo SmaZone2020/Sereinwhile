@@ -1,6 +1,202 @@
 # TODO — Sereinwhile
 Task status is tracked below. Status: Open / In Progress / Blocked / Review / Done. IDs never reused; update dependencies, acceptance evidence, review status and commit hash only after actual checks. Unplanned discoveries go to Backlog, not the current scope. Document package creation is not a software milestone.
 
+## Open-source product completion program (SW-0053+, active)
+
+Goal: turn the working local backend stack into a self-hostable open-source v0.1
+product and then into the complete cognitive-agent platform described by the
+product vision. UI is beUI-only, with the user-approved superellipse shape
+system and a restrained, high-craft effects direction.
+
+Execution protocol: sequential supervised rounds. At most one implementation
+subagent edits at a time; the supervisor reviews the diff, runs the listed gates,
+updates evidence/TODO/CHANGELOG, commits atomically, then dispatches a fresh
+subagent for the next dependent round. No subagent commits, pushes, tags or
+widens scope. Blocked rounds block their dependents.
+
+- [x] **SW-0053 — Program plan and supervised-round rules.** TODO rounds added;
+  AGENTS.md updated with sequential subagent supervision, beUI-only
+  superellipse implementation rules and effects budget. Commit `a33aa70` is the
+  last backend follow-up; planning docs follow this task.
+
+### Round 1 — Build truth (P0)
+
+- [ ] **SW-0054 — Reproducible clean build and baseline gates.**
+  Fix the beUI registry pin mismatch with a reviewed, pinned vendor/cache path
+  (no unverified third-party files); make a clean `docker compose build` and
+  local Web/MobileWeb build succeed without hand-made image overlays. Add the new
+  backend projects to the quality script. Acceptance: clean build from a fresh
+  context succeeds; `node scripts/quality.mjs` passes or every remaining
+  baseline failure is recorded as a concrete blocker.
+
+### Round 2 — Installable product (P0)
+
+- [ ] **SW-0055 — Onboarding, production profile and packaging.**
+  Non-demo first-run path (create owner/config route/create first Agent safely,
+  or an explicit local bootstrap script), documented Admin CLI workflows, safe
+  default loopback/auth/token/TLS onboarding, backup/upgrade notes, bilingual
+  quickstart README, compose profiles for local vs remote. Acceptance: a fresh
+  volume can be onboarded end-to-end using only documented steps; no real
+  credential is required or printed by tests.
+
+### Round 3 — Durable lifecycle and reliability (P0)
+
+- [ ] **SW-0056 — Ordered migrations, retention and Option A reconciliation.**
+  Replace startup `IF NOT EXISTS`-only schema application with a tracked,
+  ordered migration path for new schemas (keeping existing data), add bounded
+  retention/cleanup for events/outbox/inbox/radar/cognition, and add an operator
+  reconciliation tool for Option A orphans/drafts (owner decision: stay on
+  Option A; do not reopen B/C without new approval). Acceptance: upgrade from a
+  pre-migration volume preserves data; cleanup is idempotent and bounded;
+  reconciliation reports/repairs only approved cases.
+
+### Round 4 — Security and operations (P0)
+
+- [ ] **SW-0057 — Auth-consistent management, audit, limits and health.**
+  Decide and implement the owner-authenticated management path needed by the
+  product UI without adding unauthenticated HTTP admin routes; add structured
+  audit records for tool/radar/watch/admin actions, per-route rate limits,
+  dependency-aware health, outbox/inbox/cognition stats, and safe auth/TLS test
+  coverage. Acceptance: management mutations require the approved auth mode;
+  audit never stores secrets/prompts/reasoning; abuse limits and dependency
+  failures are typed and tested.
+
+### Round 5 — Automated confidence (P0)
+
+- [ ] **SW-0058 — Contract tests, CI and loop soaks.**
+  Add deterministic contract tests/fixtures for the new Host endpoints and
+  services (outbox→inbox projection, Radar feed source offline fixture, MCP
+  execution/tool grants/approvals, file watcher, image/reasoning validation,
+  cognition/motivation persistence, migrations), add them to quality/CI, and
+  run bounded soaks/restart tests for background loops. Acceptance: new
+  features are covered by reproducible automated checks; required gates are
+  green with exact evidence recorded.
+
+### Round 6 — UI foundation (P0)
+
+- [ ] **SW-0060 — beUI and superellipse design foundation.**
+  Re-verify https://beui.dev/llms.txt, registry index and every chosen official
+  component doc/slug/variant/export/license/hash; record the reviewed snapshot.
+  Implement the approved global superellipse token system (`corner-shape:
+  squircle` under `@supports` with approved radius fallback) for buttons,
+  containers/dialogs, inputs and surfaces through documented beUI theme/props/
+  slots without editing component internals. Define desktop/mobile shells,
+  light/dark token mapping, and the restrained effects/motion budget; capture
+  desktop/mobile light/dark baseline screenshots and reduced-motion evidence.
+  Acceptance: no custom visible controls or unapproved libraries; all
+  superellipse uses pass component policy; visual baseline recorded.
+
+### Round 7 — Chat product UI (P0)
+
+- [ ] **SW-0061 — Chat pro UX and image/effort controls.**
+  Add UI for image attachment/preview and persisted image history (requires a
+  bounded backend persistence/API slice if images must survive reload), model
+  reasoning-effort selection from Host capabilities, conversation management,
+  retry/regenerate where safe, citation rendering, long/empty/error/loading and
+  keyboard/IME states. Acceptance: real rendered desktop/mobile light/dark
+  checks, upload validation and budget/usage visibility; no private reasoning
+  exposure.
+
+### Round 8 — Control center UI (P0)
+
+- [ ] **SW-0062 — Agent, model, budget, grants and setup UI.**
+  Onboarding/settings for Agent creation/configuration, provider/model status,
+  pause/resume/revoke, budget visibility and capability grants under the
+  approved auth model; expose clear errors when the host route is not
+  configured. Acceptance: a user can complete the documented MVP setup and
+  pause/revoke flow in the UI; server-side secret handling is unchanged.
+
+### Round 9 — Memory, profile and cognition UI (P1)
+
+- [ ] **SW-0063 — Memory, persona/profile, cognition/motivation views.**
+  Owner UI for remember/recall/exclude/delete facts, persona/style-only
+  replacement and profile facts, cognition status/committed action and
+  opt-in background controls with clear on/off/paused states. Acceptance:
+  permission boundaries are visible; all mutations use owner-scoped endpoints;
+  desktop/mobile states and accessibility checks recorded.
+
+### Round 10 — Tasks, tools and inbox UI (P0)
+
+- [ ] **SW-0064 — Tasks/approvals, tool grants, MCP/skills, Inbox.**
+  Task plan/checkpoint/approval cards, tool grant issue/revoke, MCP tool
+  catalog and reviewed skills read-only catalog, tool execution with approval
+  and result display, durable Inbox list/read lifecycle. Acceptance: approval
+  and grant flows work end-to-end in the UI with no unaudited side effects;
+  approval cards show exact scope; desktop/mobile light/dark tested.
+
+### Round 11 — Knowledge and evolution UI (P1)
+
+- [ ] **SW-0065 — Radar topics/discoveries, World/Living Projects, Evolution/Lab.**
+  Topic opt-in/budget/expiry controls, discovery list and evidence links, World
+  claims/recall/delete, Evolution proposal/experiment review screens and Lab
+  metrics display. Acceptance: opt-in/pause/budget controls are explicit;
+  conflict/empty/loading/error states covered.
+
+### Round 12 — Real autonomy core (P0/P1)
+
+- [ ] **SW-0070 — Model-driven cognition, tool calling and memory extraction.**
+  Turn the deterministic cognitive loop into an opt-in model-driven cycle with
+  strict typed proposals, budgets, grants/approvals, durable motivation
+  snapshots/pending reflections and scheduler integration; add a model tool-call
+  loop with preflight authorization; add reviewed automatic memory extraction
+  from chat with user review/disable controls. Acceptance: default off, mock
+  model tests deterministic, paused/revoked fails closed, no silent external
+  action, private reasoning never logged.
+
+### Round 13 — Plugins and studios (P1)
+
+- [ ] **SW-0071 — Plugin lifecycle, Mind/Prompt Studio, Skill Studio/Lab evaluator.**
+  Owner-authenticated plugin install/enable/disable/revoke APIs and sandbox/
+  manifest review; durable Mind/Journal/Prompt Studio with prompt review/
+  activation into Host prompts; Skill Studio and Lab deterministic evaluator
+  with no auto-apply. Acceptance: no plugin code loads without reviewed
+  manifest/policy; prompt activation is versioned/rollbackable; tests cover
+  denial paths.
+
+### Round 14 — Communication, exploration and workspace depth (P1)
+
+- [ ] **SW-0072 — Proactive channels/policy, richer Radar, workspace operations.**
+  Wire CommunicationPolicy evaluation (quiet hours, daily limits, value
+  threshold, deferral) and at least one explicit local notification channel;
+  add richer reviewed Radar sources/search and per-topic controls; add
+  Workspace read/write/execute authorization-backed operations with real path
+  rechecks and audit (Device Runtime boundary kept separate). Acceptance:
+  background behavior opt-in/budgeted/pausable; workspace escapes denied and
+  tested.
+
+### Round 15 — Native, accessibility and release polish (P1/P2)
+
+- [ ] **SW-0073 — Desktop/mobile native shells, accessibility, i18n, performance.**
+  Native MAUI/WebView packaging and validation where in scope, real OS
+  IME/keyboard/safe-area/touch checks, screen reader/high-contrast/200% zoom,
+  zh-CN/English locale resources, performance/soak budgets. Acceptance:
+  untested platforms explicitly reported; accessibility and localization checks
+  recorded; no release claim for untested platforms.
+
+### Round 16 — Open-source release readiness (P0 final)
+
+- [ ] **SW-0074 — Public release candidate.**
+  Synchronize README/quickstart (bilingual), API_CONTRACT, DATABASE_SCHEMA,
+  USER_ATTENTION, CHANGELOG, SECURITY/CONTRIBUTING/issue templates, licensing/
+  notice alignment (owner has confirmed vivo Sans and Lvy Ma avatar availability;
+  update repo records rather than re-asking); run full gates/browser matrix/
+  soaks; produce versioned container image/release notes. Acceptance: clean
+  checkout builds and passes documented gates; release tag/push/publish happens
+  only after explicit user authorization for those actions.
+
+### Program questions to resolve with the owner
+
+- Management UI auth: add auth-gated owner management HTTP routes (preferred) vs
+  CLI-only settings UI?
+- First open-source scope: single-owner self-hosted (preferred v0.1) vs
+  multi-user/OIDC immediately?
+- Autonomy default: keep all background/model-driven loops default-off with
+  per-Agent UI opt-in (preferred) or enable any by default?
+- Visual direction confirmation and language default (English first with zh-CN
+  localization, or auto-detect)?
+- Push/tag/release authorization timing: local only until release candidate, or
+  explicit authorization at each gate?
+
 ## Final shift wrap-up — 2026-12-14 19:35 Beijing
 
 The extended shift targeted 2026-12-13 18:00 Beijing; the host restarted and this
