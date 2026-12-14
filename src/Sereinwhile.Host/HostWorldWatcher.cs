@@ -310,7 +310,7 @@ public sealed class HostWorldWatcher : BackgroundService
                             extension is null
                             || extension.Length is < 2 or > 16
                             || extension[0] != '.'
-                            || extension.Any(character => !char.IsAsciiLetterOrDigit(character))))))
+                            || extension.Skip(1).Any(character => !char.IsAsciiLetterOrDigit(character))))))
             {
                 throw new InvalidOperationException("The configured world watch entry is invalid.");
             }

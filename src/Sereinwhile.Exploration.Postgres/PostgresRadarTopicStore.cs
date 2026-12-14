@@ -173,15 +173,19 @@ public sealed class PostgresRadarTopicStore : IAsyncDisposable
             }
         }
 
-        await using var select = new NpgsqlCommand(
+        ResearchTopic? topic;
+        await using (var select = new NpgsqlCommand(
             $"{SelectColumns} WHERE owner_user_id = @owner AND agent_id = @agent AND topic_id = @topic",
             connection,
-            transaction);
-        AddScope(select, ownerUserId, agentId, topicId);
-        await using NpgsqlDataReader reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        ResearchTopic? topic = await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
-            ? ReadTopic(reader, ownerUserId, agentId, topicId)
-            : null;
+            transaction))
+        {
+            AddScope(select, ownerUserId, agentId, topicId);
+            await using NpgsqlDataReader reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            topic = await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                ? ReadTopic(reader, ownerUserId, agentId, topicId)
+                : null;
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return topic is null
             ? new RadarTopicResult(RadarTopicError.NotFound)
