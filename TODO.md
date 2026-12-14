@@ -1,6 +1,48 @@
 # TODO — Sereinwhile
 Task status is tracked below. Status: Open / In Progress / Blocked / Review / Done. IDs never reused; update dependencies, acceptance evidence, review status and commit hash only after actual checks. Unplanned discoveries go to Backlog, not the current scope. Document package creation is not a software milestone.
 
+## Final shift wrap-up — 2026-12-14 19:35 Beijing
+
+The extended shift targeted 2026-12-13 18:00 Beijing; the host restarted and this
+wrap-up was completed the next day. No production code changed after the gates
+below and no gate was running at wrap-up.
+
+- Integration branch: `feature/SW-0034-integration`, HEAD `4e57c96`; local
+  `main` remains `cc838e9`. Tracked worktree is clean (untracked local test logs
+  remain). No push, merge to `main`, tag, release or history rewrite.
+- Final commits: `94ba6da` decision-B single-owner token/TLS profile, `23fbe49`
+  ChatGPT/Claude-style desktop/mobile Web chat redesign, `4e57c96` removal of
+  browser debug captures. Unmerged P0 Option A branch:
+  `feature/SW-0037-p0-atomicity` at `756e958`.
+- Verified gates on the final tree: `node scripts/quality.mjs` passed
+  (`quality=0`, `quality-ui.log`); `npm --prefix src/Sereinwhile.MobileWeb run
+  build` and `run verify` passed (44 pinned files); `node
+  tests/contracts/SW-0017/browser.mjs` passed all 40 matrix cases plus
+  interaction, IME, Shift+Enter, keyboard, touch, safe-area, request-boundary
+  and Host-restart resume checks (`matrix-browser-ui2.log`); Docker Compose
+  rebuilt healthy, `/api/health` returned 200 and the real HTTP UI chat passed
+  (`product-ui-final.log`, screenshot `product-http-chat.png` in the autopilot
+  support directory). Earlier full fixture/PostgreSQL matrix, six durable
+  adapters, SW-0017 runner, SW-0032 Docker smoke and 300s/1,800s/7,200s soaks
+  were green.
+- Not Run at wrap-up: Docker/live-stack checks after the host restart (Docker
+  Desktop is not running; the stack is currently stopped and no duplicate gate
+  was started); live paid provider smoke after the UI redesign (UI smoke used
+  the deterministic synthetic provider); native Windows/Android/iOS matrix,
+  real OS IME/keyboard, hardware rotation/safe-area, screen reader,
+  high-contrast/200% zoom, device crash/soak and release packaging;
+  push/merge/tag/release.
+- Remaining P0 risk: on integration, budget settlement and chat completion are
+  not one transaction. Settlement can commit before the assistant message is
+  stored, charging without a saved reply; the read-only Admin `recovery` report
+  detects the orphan but does not repair it (for an ambiguous commit,
+  cross-check the ledger rather than the turn flag). Option A (durable
+  completion draft + startup recovery) exists only on unmerged
+  `feature/SW-0037-p0-atomicity` and still has the settlement-to-draft crash
+  window, silent draft-save failure, startup-only recovery and conflict-draft
+  retention. Integration remains on documented Option B until a reviewed
+  decision merges Option A or adopts a fully atomic Option B/C design.
+
 ## MVP delivery order
 **MVP exit (not yet delivered):** start the local single-user app, create one Agent, configure one provider/model through a host-side secret path, send a message in the Web client, receive a streamed response, resume the persisted conversation after restart, inspect budget/grant state, and pause or revoke the Agent. Every model call must pass the capability and budget gate. Provider credentials never enter the browser or ordinary database records. The first MVP does not enable autonomous external actions, background exploration, or desktop automation. The SW-0032 Docker composition now serves the real local chat, but the full MVP exit still requires host-side Agent/model setup and pause/revoke controls; the old one-button probe is no longer the branch's local run path.
 
