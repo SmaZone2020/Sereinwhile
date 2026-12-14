@@ -1,0 +1,193 @@
+{
+  "documentTitle": "SW-0006 Mobile UX and WebView Spike",
+  "appName": "Sereinwhile",
+  "fixture": "Local fixture",
+  "views": {
+    "home": "Home",
+    "chat": "Chat",
+    "discovery": "Discovery",
+    "more": "More"
+  },
+  "home": {
+    "agent": {
+      "label": "Agent",
+      "value": "Paused",
+      "detail": "No model request is running."
+    },
+    "approvals": {
+      "label": "Approvals",
+      "value": "1 waiting",
+      "detail": "Approval routing is not implemented in this spike."
+    },
+    "discovery": {
+      "label": "Recent discovery",
+      "value": "Local runtime notes",
+      "detail": "Synthetic item; no network request."
+    }
+  },
+  "chat": {
+    "logLabel": "Conversation",
+    "errorTitle": "Older messages did not load.",
+    "errorBody": "This is a local error fixture.",
+    "retry": "Retry",
+    "loading": "Preparing a local loading preview.",
+    "empty": "No messages yet.",
+    "emptyHelp": "Write a message below to test the composer.",
+    "submitted": "No provider connected. The {count}-character draft was not sent.",
+    "stopped": "Local loading preview stopped.",
+    "retried": "Retry simulated locally. No network request was made."
+  },
+  "prompt": {
+    "label": "Message",
+    "placeholder": "Message Sereinwhile",
+    "send": "Send message",
+    "stop": "Stop preview"
+  },
+  "discovery": {
+    "items": [
+      {
+        "title": "Local runtime notes",
+        "source": "Synthetic source A"
+      },
+      {
+        "title": "WebView keyboard checklist",
+        "source": "Synthetic source B"
+      },
+      {
+        "title": "Safe-area measurement notes",
+        "source": "Synthetic source C"
+      }
+    ]
+  },
+  "more": {
+    "provider": {
+      "label": "Provider",
+      "value": "Not connected",
+      "detail": "No model or network request is made by this spike."
+    },
+    "data": {
+      "label": "Data",
+      "value": "Synthetic local fixtures"
+    },
+    "native": {
+      "label": "Native WebView",
+      "value": "Not tested",
+      "detail": "Android WebView, iOS WKWebView and native keyboards were not available."
+    },
+    "theme": {
+      "label": "Theme",
+      "light": "Light",
+      "dark": "Dark"
+    }
+  },
+  "desktop": {
+    "inspectorTitle": "Session",
+    "viewLabel": "View",
+    "viewValue": "Desktop workstation",
+    "stateLabel": "Fixture state",
+    "note": "Desktop and mobile shells share fixtures, not layout or navigation.",
+    "status": "No provider connected · Synthetic local fixtures"
+  },
+  "backToHome": "Back to Home",
+  "primaryNavigation": "Primary",
+  "you": "You",
+  "real": {
+    "documentTitle": "Sereinwhile Chat",
+    "agents": "Agents",
+    "conversations": "Chats",
+    "conversation": "Conversation",
+    "chat": "Chat",
+    "host": "Host",
+    "session": "Session",
+    "newConversation": "New conversation",
+    "creatingConversation": "Creating conversation…",
+    "loadingAgents": "Loading Agents…",
+    "loadingConversations": "Loading conversations…",
+    "loadingConversation": "Loading conversation…",
+    "rosterError": "The Agent roster did not load.",
+    "conversationsError": "The conversation list did not load.",
+    "conversationError": "The conversation did not load.",
+    "noAgents": "No agents yet",
+    "noAgentsHelp": "Create an Agent through the host before chatting. The browser cannot create Agents or select an owner.",
+    "noConversations": "No chats yet",
+    "noConversationsHelp": "Start a new conversation with this Agent.",
+    "noConversationSelected": "Select a conversation or create a new one.",
+    "selectAgent": "Select an Agent.",
+    "selectConversation": "Select a conversation.",
+    "emptyConversation": "How can I help?",
+    "emptyConversationHelp": "Write the first message below.",
+    "logLabel": "Conversation transcript",
+    "you": "You",
+    "assistant": "Agent",
+    "sources": "Sources",
+    "messageLabel": "Message",
+    "prompt": {
+      "label": "Message",
+      "placeholder": "Message Sereinwhile",
+      "send": "Send message",
+      "stop": "Stop response"
+    },
+    "composerHint": "Enter sends · Shift+Enter adds a line",
+    "retry": "Retry",
+    "restoredDraft": "The draft was restored because it was not saved.",
+    "reservationRetained": "Budget remains reserved for an ambiguous provider outcome.",
+    "usageLine": "Usage: {input} input + {output} output tokens · {units} budget units",
+    "usageShort": "{input} input + {output} output tokens",
+    "actualUnitsLine": "{units} budget units settled",
+    "budgetLine": "{available} of {limit} units available",
+    "budgetDetail": "{settled} settled · {reserved} reserved",
+    "status": "Status",
+    "model": "Model",
+    "budget": "Budget",
+    "grants": "Grants",
+    "grantCount": "{count} configured",
+    "lastTurn": "Last turn",
+    "usage": "Usage",
+    "messages": "messages",
+    "messageSingular": "1 message",
+    "messagePlural": "{count} messages",
+    "notAvailable": "Not available",
+    "completed": "Completed",
+    "localShort": "Local host",
+    "localHost": "Local single-user host",
+    "noAgentSelected": "No Agent selected",
+    "footer": "Local-only host · loopback · single owner · no background work",
+    "hostMode": "Host mode",
+    "authentication": "Authentication",
+    "authenticationValue": "Not implemented. The host is loopback-only and resolves one owner from host configuration. Broader exposure requires a separate identity decision.",
+    "agentCount": "{count} configured",
+    "backToAgents": "Back to Agents",
+    "backToConversations": "Back to conversations",
+    "activity": {
+      "sending": "Sending message…",
+      "accepted": "Message saved. Authorizing…",
+      "authorized": "Authorized. Streaming response…",
+      "streaming": "Streaming response…",
+      "stopping": "Stopping…",
+      "completed": "Response complete.",
+      "cancelled": "Stopped. No assistant reply was saved.",
+      "interrupted": "The last turn did not complete. No assistant reply was saved."
+    },
+    "errorCodes": {
+      "InvalidRequest": "The request was invalid.",
+      "AgentNotFound": "The Agent was not found.",
+      "AgentPaused": "This Agent is paused. Resume it on the host before sending.",
+      "AgentRevoked": "This Agent is revoked and cannot run model work.",
+      "ConversationNotFound": "The conversation was not found for this owner.",
+      "ConversationRevoked": "This Agent is revoked; no new conversation can start.",
+      "ContextTooLong": "This conversation is too long for the configured context. Start a new conversation.",
+      "TurnInProgress": "A turn with this request key is already in progress.",
+      "IdempotencyConflict": "The request key conflicts with an existing turn.",
+      "ConfigurationUnavailable": "The host has no trusted route or credential for this Agent model.",
+      "PolicyDenied": "The capability policy denied this request.",
+      "BudgetDenied": "The hard budget denied this request.",
+      "ProviderFailure": "The provider call failed. No assistant reply was saved.",
+      "EmptyResponse": "The provider returned no assistant text. No reply was saved.",
+      "Interrupted": "The stream ended before a validated completion. No assistant reply was saved.",
+      "Cancelled": "The request was cancelled. No assistant reply was saved.",
+      "DeadlineExceeded": "The provider deadline elapsed. No assistant reply was saved.",
+      "StoreFailure": "The local chat store is unavailable.",
+      "Unexpected": "The request failed. No assistant reply was saved."
+    }
+  }
+}

@@ -1,0 +1,139 @@
+import { ArrowLeft } from "@gravity-ui/icons";
+import { Button } from "@/components/motion/button";
+import { ChatView } from "./ChatView";
+import { AgentRoster, ConversationList } from "./WorkspaceLists";
+import type { useChatWorkspace } from "./useChatWorkspace";
+import locale from "../locale.en.json";
+
+type Workspace = ReturnType<typeof useChatWorkspace>;
+
+export type MobileView = "roster" | "conversations" | "chat";
+
+interface RealMobileShellProps {
+  workspace: Workspace;
+  view: MobileView;
+  onViewChange: (view: MobileView) => void;
+}
+
+export function RealMobileShell({
+  workspace,
+  view,
+  onViewChange,
+}: RealMobileShellProps) {
+  const activeAgent = workspace.activeAgent;
+  const conversation = workspace.conversation;
+  const agentName = activeAgent?.name ?? locale.appName;
+  const title =
+    view === "roster"
+      ? locale.real.agents
+      : view === "conversations"
+        ? activeAgent?.name ?? locale.real.conversations
+        : conversation?.title ?? locale.real.chat;
+
+  const backTarget: MobileView | null =
+    view === "chat"
+      ? "conversations"
+      : view === "conversations"
+        ? "roster"
+        : null;
+
+  return (
+    <div
+      className="app-shell flex flex-col bg-background pl-[var(--safe-left)] pr-[var(--safe-right)] text-foreground"
+      data-shell="mobile"
+      data-mode="chat"
+      data-mobile-view={view}
+    >
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 pt-[var(--safe-top)]">
+        {backTarget !== null ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            aria-label={
+              backTarget === "roster"
+                ? locale.real.backToAgents
+                : locale.real.backToConversations
+            }
+            className="size-9 shrink-0 rounded-lg px-0"
+            onClick={() => onViewChange(backTarget)}
+          >
+            <ArrowLeft aria-hidden="true" className="size-5" />
+          </Button>
+        ) : (
+          <span className="w-1 shrink-0" />
+        )}
+        <h1 className="min-w-0 flex-1 truncate font-heading text-lg">
+          {title}
+        </h1>
+      </header>
+
+      <main className="flex min-h-0 flex-1 flex-col">
+        {view === "roster" ? (
+          <div className="scroll-region flex-1 px-2 py-3">
+            <AgentRoster
+              agents={workspace.agents}
+              state={workspace.agentsState}
+              error={workspace.agentsError}
+              selectedAgentId={workspace.selectedAgentId}
+              onSelect={(agentId) => {
+                workspace.selectAgent(agentId);
+                onViewChange("conversations");
+              }}
+            />
+          </div>
+        ) : null}
+
+        {view === "conversations" ? (
+          <div className="flex min-h-0 flex-1 flex-col px-2 py-3">
+            <ConversationList
+              conversations={workspace.conversations}
+              state={workspace.conversationsState}
+              error={workspace.conversationsError}
+              selectedConversationId={workspace.selectedConversationId}
+              creating={workspace.creating}
+              onSelect={(conversationId) => {
+                workspace.selectConversation(conversationId);
+                onViewChange("chat");
+              }}
+              onCreate={() => {
+                void workspace.createConversation().then((created) => {
+                  if (created) {
+                    onViewChange("chat");
+                  }
+                });
+              }}
+            />
+          </div>
+        ) : null}
+
+        {view === "chat" ? (
+          workspace.selectedConversationId === null ? (
+            <p className="px-4 py-4 text-sm text-muted-foreground">
+              {locale.real.selectConversation}
+            </p>
+          ) : (
+            <ChatView
+              variant="mobile"
+              agentName={agentName}
+              conversation={conversation}
+              conversationState={workspace.conversationState}
+              conversationError={workspace.conversationError}
+              pendingUser={workspace.pendingUser}
+              stream={workspace.stream}
+              restoredDraft={workspace.restoredDraft}
+              draftKey={workspace.draftKey}
+              lastTurn={conversation?.lastTurn}
+              canRetry={workspace.lastSentText !== null}
+              onSend={(text) => {
+                void workspace.send(text);
+              }}
+              onStop={workspace.stop}
+              onRetry={workspace.retry}
+            />
+          )
+        ) : null}
+      </main>
+    </div>
+  );
+}

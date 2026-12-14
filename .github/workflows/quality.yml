@@ -41,5 +41,7 @@ jobs:
         run: node scripts/check-pr-commits.mjs
       - name: Restore web dependencies
         run: npm --prefix tests/spikes/SW-0001/web ci --ignore-scripts --no-fund --no-audit
+      - name: Restore mobile web dependencies
+        run: npm --prefix src/Sereinwhile.MobileWeb ci --ignore-scripts --no-fund --no-audit
       - name: Run quality gates
         run: node scripts/quality.mjs

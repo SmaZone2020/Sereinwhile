@@ -1,5 +1,184 @@
 {
-  "status": "empty-until-verified",
+  "status": "verified-slices",
   "source": "https://beui.dev/llms.txt",
-  "components": []
+  "verifiedAt": "2026-12-12",
+  "recheckedAt": "2026-12-12",
+  "sw0017Review": "SW-0017 rechecked https://beui.dev/llms.txt and the official Base Button and Prompt Input docs. The real chat uses only these two documented components plus semantic content HTML. No additional visible component, custom control or vendored file was added.",
+  "policy": "Only components documented by the official beUI index are authorized.",
+  "components": [
+    {
+      "id": "beui-button-base",
+      "name": "Base Button",
+      "installSlug": "@beui/button-base",
+      "variantSlugs": [
+        "button-base"
+      ],
+      "sourceUrls": {
+        "index": "https://beui.dev/llms.txt",
+        "docs": "https://beui.dev/components/motion/button/base.md",
+        "registry": "https://beui.dev/r/button-base",
+        "raw": "https://beui.dev/r/button-base/raw",
+        "theme": "https://beui.dev/theme.css"
+      },
+      "license": "MIT",
+      "licenseUrl": "https://github.com/starc007/ui-components/blob/main/LICENSE",
+      "verifiedExports": [
+        "Button",
+        "ButtonLink"
+      ],
+      "variants": [
+        "primary",
+        "secondary",
+        "ghost",
+        "outline"
+      ],
+      "sizes": [
+        "sm",
+        "md",
+        "lg",
+        "icon"
+      ],
+      "usedBy": [
+        "SW-0003",
+        "SW-0006",
+        "SW-0017"
+      ],
+      "notes": "Only the base variant is vendored. The page's other install slugs are not authorized by this review.",
+      "pins": {
+        "file": "src/Sereinwhile.Web/registry-pins.json",
+        "files": {
+          "components/motion/button/base.tsx": "100830BD4FDE93789CFD291C2E62A31EE8C4AECF83627272CD2D96618088071D",
+          "lib/ease.ts": "094A14FBE767F0E76BB9ABF664EC15ACC118F5B3CEF084CFDB8B95D65806AD8F",
+          "lib/sound.tsx": "5A88C5ADDF1378CB8F523AC40E9E75DC82219002CA037A0D526D9EA67D3BC7CA",
+          "lib/sounds/press.ts": "CDA486EE781E26BF4C79E5D73452522D85783406DA302967FDEEF4C693BD3DD4",
+          "lib/utils.ts": "7C8C3DFC0CDD370D44932828EB067EF771C8FE7996693221D5D4B90AF6D54F2D",
+          "lib/audio-context.ts": "033FA17B5A68E4A909BCABE6259357D9980817BB4258A2AECB05A3721C5053DD",
+          "lib/sounds/engine.ts": "F8B0391E25B1A72D66D120A865B50BA4E33714F1A5E9F8C525A8CF10B63C3A1C",
+          "theme.css": "2F1B46DC7AA2E09B060F3F83F0AC513E54CEEC2A1F8FDE6C5177CC84E4612A84"
+        }
+      }
+    },
+    {
+      "id": "beui-prompt-input",
+      "name": "Prompt Input",
+      "installSlug": "@beui/prompt-input",
+      "variantSlugs": [
+        "prompt-input"
+      ],
+      "sourceUrls": {
+        "index": "https://beui.dev/llms.txt",
+        "docs": "https://beui.dev/components/agents/prompt-input.md",
+        "registry": "https://beui.dev/r/prompt-input",
+        "raw": "https://beui.dev/r/prompt-input/raw",
+        "theme": "https://beui.dev/theme.css"
+      },
+      "license": "MIT",
+      "licenseUrl": "https://github.com/starc007/ui-components/blob/main/LICENSE",
+      "verifiedExports": [
+        "PromptInput",
+        "promptInputMessages"
+      ],
+      "documentedPropsUsed": [
+        "aria-label",
+        "defaultValue",
+        "minRows",
+        "maxRows",
+        "loading",
+        "labels",
+        "onStop",
+        "onSubmit"
+      ],
+      "dependencies": [
+        "@floating-ui/dom",
+        "clsx",
+        "lucide-react",
+        "motion",
+        "react",
+        "react-dom",
+        "tailwind-merge"
+      ],
+      "builtInIcons": {
+        "library": "lucide-react",
+        "version": "1.91.0",
+        "license": "ISC",
+        "exceptionId": "EX-0006-ICON-001",
+        "approval": "Explicit user approval for the official Prompt Input and its built-in icons in the SW-0006 task on 2026-12-12; reused for the SW-0017 real chat composer under the same approval.",
+        "scope": "Send, stop, plus and chevron icons rendered inside Prompt Input only."
+      },
+      "usedBy": [
+        "SW-0006",
+        "SW-0017"
+      ],
+      "notes": "SW-0017 uses the official composer for the real chat path. models, actions, commands and leadingAction are not supplied, so model and slash menus stay hidden; per-Agent model selection is host configuration displayed as text. Transport is the SW-0017 Host API, not the component.",
+      "pins": {
+        "file": "src/Sereinwhile.MobileWeb/registry-pins.json",
+        "files": {
+          "components/agents/prompt-input.tsx": "C9375D1E77C332173F616E0D99C182B0026D916778FC2571F8C9D7F091788286",
+          "components/agents/clip-resize-frame.tsx": "0F329D1299AFDF53EB7AC4F877146208345FCDC9384742E3910A8810E821FBD5",
+          "components/motion/button/index.tsx": "B3942BFAE8C1A2D85F06CDBC9C89EDBBE2F15A976884024C43507066129E1F2E",
+          "components/motion/dropdown-menu.tsx": "D76523796AE12BD56BA4266F280FC05017A6AD187598D4D6E032713F8737D8DA",
+          "components/motion/menu/menu-item-highlight.tsx": "7F6FAC09AD3ACCCB85215373CC066B418C06CDE9AD82900CDB8277ADEC49C76C",
+          "components/motion/tooltip.tsx": "44EA276319D1ACADB7CDF055C1EC804DB3D82DE9E88CC80833631EE4F5AC59BD",
+          "lib/ease.ts": "094A14FBE767F0E76BB9ABF664EC15ACC118F5B3CEF084CFDB8B95D65806AD8F",
+          "lib/hooks/use-row-cursor.ts": "06B084C67BCB6079A92F12BFF3F96C4328FE5FFEC80A1FED499E50102B19C4D3",
+          "lib/i18n.tsx": "5431651A737B19A53B2777FE214C6C6177AE7877919D94750C6C594565946DBA",
+          "lib/utils.ts": "7C8C3DFC0CDD370D44932828EB067EF771C8FE7996693221D5D4B90AF6D54F2D",
+          "components/motion/button/base.tsx": "846D8B787D7CDB5F90B824A4D1917C63696B4AB1D26AE64238A116BB72A4D0D7",
+          "components/motion/button/magnetic.tsx": "864DC7DB0CDA2D8EE9BFF7127706C546632D00F554595C9CE1816E283ACB2A1F",
+          "components/motion/button/metallic.tsx": "F7C434458DFCB76678400A2982845B7BEFB63D526CAD5AA627F830C1B111F39E",
+          "components/motion/button/stateful.tsx": "CCE17D06B917EA4294A612BE4A04D877202E454EC937A57A9EB98519B355EA59",
+          "components/motion/dropdown-menu/context.ts": "8226C05A2FC01B6CC38711697DBC2842BE5CCACFED7490C7A098E0EB8DFEAB63",
+          "components/motion/dropdown-menu/item-base.tsx": "D3344A4DE601DD27128AFA0191AF047B117BB16DE6115AC9D6C83677EDF783D5",
+          "components/motion/dropdown-menu/menu-panel.tsx": "BC435A410C749E9D357B6F1EC5087DEEA515333EE51B8C2E86FF7C3BE2C990E3",
+          "components/motion/dropdown-menu/placement.ts": "06E648F5DFC4A8080D8F3B199C7B5215B61C32D6751EE62A82A210DFE46A0D7F",
+          "components/motion/menu/use-menu-navigation.ts": "3D0E8C177FA23A274E35E21E49B94651CB2AE17B4827D9DCE38783D94F6B921B",
+          "lib/hooks/use-dismiss.ts": "10DC42FB505EB319BBF7479F724DE2D1CA07EAD10A83F5572A2C862EFD28EEE8",
+          "lib/merge-refs.ts": "A6A681DA51421779F0EBCF73334C647A29B8DA3D195C78D885C207408E5DD9D1",
+          "lib/presence-gate.tsx": "3CCE8F1C241B1F81C9707A127A6E39DBBF4633EDF7D76DEC1398E617FD6CA67F",
+          "lib/sound.tsx": "5A88C5ADDF1378CB8F523AC40E9E75DC82219002CA037A0D526D9EA67D3BC7CA",
+          "lib/sounds/close.ts": "7AE440EB3B8022B1D1B7C7A326561BA933FF653BE934C6915C2123F6BF629AC0",
+          "lib/sounds/open.ts": "71BF7894F44501D158CD24E0A00C0388196C19EE65D175F9A51ED98B0B3FFD68",
+          "lib/sounds/select.ts": "9920D9CC8D758229A0C6AABE8116956C94C88CD969C9165BFE345DCB5FC704CA",
+          "components/motion/tooltip/grace.ts": "F49B9C04BDF805F848069C46D9338E53C1EDED472111C2F24278A60BCE3CAC06",
+          "components/motion/tooltip/positioner.tsx": "632C179D251085E938158474A9E4955B1AB9B21E776BDE8A75BA5ABEFCA01B20",
+          "components/motion/tooltip/use-position.ts": "538306A01E8109239EF908F0DF4769FF453DFBF1B8E1C0AF850A12485F56F947",
+          "components/motion/tooltip-surface.tsx": "72917C65C09FD94B61431A3CBE318F10E966C7A0B8D958A258FE1B6C68A90D5B",
+          "lib/hooks/use-hover-gesture.ts": "E5217113119FC0B50F08A819C2F37C0CADBDC5F7A5585235BE94CAEFEA1104CC",
+          "lib/hooks/use-tap-gesture.ts": "EE289422C314A3DE3433D262ADB73F2EAA1EC4953B7FB820A9F5A281D721B606",
+          "lib/sounds/press.ts": "CDA486EE781E26BF4C79E5D73452522D85783406DA302967FDEEF4C693BD3DD4",
+          "components/motion/magnetic.tsx": "F7802AF9BBE57998575F6D9846ECFCCC842F3C682E8FB0958957581DFD9873A3",
+          "components/motion/popover-position.ts": "A31A9DC602243C3966AA1043CFD41DEC5C13DF1A52C847E745C88CBF00CB1F2E",
+          "lib/layers.ts": "B42EF182564769D3247927505E458754C722314AB8CB80D661AED74ED0089CF2",
+          "lib/audio-context.ts": "033FA17B5A68E4A909BCABE6259357D9980817BB4258A2AECB05A3721C5053DD",
+          "lib/sounds/engine.ts": "F8B0391E25B1A72D66D120A865B50BA4E33714F1A5E9F8C525A8CF10B63C3A1C",
+          "lib/touch.ts": "C4409585DEA8227E94734601A813169F1A6EA10109CE08C57F4E8775A34CE5B6",
+          "lib/hooks/use-hover-capable.ts": "E72A0B8B18FD2CC896620A7AEBEA5E25270F3CEA7E95736291C4E532C8FC867A",
+          "components/previews/agents/prompt-input.preview.tsx": "8A03EC3F8AE033E12B14560298198F20D916FC4EB94986E714B26EF8A7024037",
+          "lib/hooks/use-favicon.ts": "9BEBFF4E7A510E0936D02C60A2C0590F370E3AEB4C6B10D8A385EB85054EC7FB",
+          "lib/favicon.ts": "FFDF23B912E14C58113CA7B4749230FFE2F15594FA21811EFA338F05683BCE27",
+          "theme.css": "2F1B46DC7AA2E09B060F3F83F0AC513E54CEEC2A1F8FDE6C5177CC84E4612A84"
+        }
+      }
+    }
+  ],
+  "iconLibraries": [
+    {
+      "id": "gravity-ui-icons",
+      "name": "@gravity-ui/icons",
+      "version": "2.24.1",
+      "license": "MIT",
+      "source": "https://github.com/gravity-ui/icons",
+      "usedFor": "All app-owned navigation, back and status icons.",
+      "approval": "Repository default icon library."
+    },
+    {
+      "id": "lucide-react",
+      "name": "lucide-react",
+      "version": "1.91.0",
+      "license": "ISC",
+      "source": "https://github.com/lucide-icons/lucide",
+      "usedFor": "Official Prompt Input built-in icons only.",
+      "approval": "Explicit user approval in the SW-0006 task on 2026-12-12; see config/component-exceptions.json."
+    }
+  ]
 }

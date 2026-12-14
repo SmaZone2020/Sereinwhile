@@ -1,6 +1,69 @@
 # TODO — Sereinwhile
 Task status is tracked below. Status: Open / In Progress / Blocked / Review / Done. IDs never reused; update dependencies, acceptance evidence, review status and commit hash only after actual checks. Unplanned discoveries go to Backlog, not the current scope. Document package creation is not a software milestone.
 
+## Final shift wrap-up — 2026-12-14 19:35 Beijing
+
+The extended shift targeted 2026-12-13 18:00 Beijing; the host restarted and this
+wrap-up was completed the next day. No production code changed after the gates
+below and no gate was running at wrap-up.
+
+- Integration branch: `feature/SW-0034-integration` now includes the merged
+  SW-0037 completion-draft work (`8987c56`), with the draft-save hardening
+  follow-up. Local `main` merge is authorized by the owner and performed after
+  the final gates; nothing is pushed, tagged or released.
+- Final prior commits: `94ba6da` decision-B single-owner token/TLS profile,
+  `23fbe49` ChatGPT/Claude-style desktop/mobile Web chat redesign, `4e57c96`
+  removal of browser debug captures. P0 Option A:
+  `feature/SW-0037-p0-atomicity` merged into integration as `8987c56`.
+- Verified gates on the final tree: `node scripts/quality.mjs` passed
+  (`quality=0`, `quality-ui.log`); `npm --prefix src/Sereinwhile.MobileWeb run
+  build` and `run verify` passed (44 pinned files); `node
+  tests/contracts/SW-0017/browser.mjs` passed all 40 matrix cases plus
+  interaction, IME, Shift+Enter, keyboard, touch, safe-area, request-boundary
+  and Host-restart resume checks (`matrix-browser-ui2.log`); Docker Compose
+  rebuilt healthy, `/api/health` returned 200 and the real HTTP UI chat passed
+  (`product-ui-final.log`, screenshot `product-http-chat.png` in the autopilot
+  support directory). Earlier full fixture/PostgreSQL matrix, six durable
+  adapters, SW-0017 runner, SW-0032 Docker smoke and 300s/1,800s/7,200s soaks
+  were green.
+- Not Run at wrap-up: Docker/live-stack checks after the host restart (Docker
+  Desktop is not running; the stack is currently stopped and no duplicate gate
+  was started); live paid provider smoke after the UI redesign (UI smoke used
+  the deterministic synthetic provider); native Windows/Android/iOS matrix,
+  real OS IME/keyboard, hardware rotation/safe-area, screen reader,
+  high-contrast/200% zoom, device crash/soak and release packaging;
+  push/merge/tag/release.
+- Remaining P0 risk: budget settlement and chat completion are still not one
+  transaction. Option A (durable completion draft + startup recovery) is now
+  merged into integration; it narrows the gap but leaves the settlement-to-draft
+  crash window, startup-only recovery and conflict-draft retention. The
+  read-only Admin `recovery` report detects orphans for operator follow-up but
+  does not repair them. The draft-save failure is recorded and surfaced when
+  direct finalization also fails. See [P0-ATOMICITY.md](P0-ATOMICITY.md).
+
+## MVP delivery order
+**MVP exit (not yet delivered):** start the local single-user app, create one Agent, configure one provider/model through a host-side secret path, send a message in the Web client, receive a streamed response, resume the persisted conversation after restart, inspect budget/grant state, and pause or revoke the Agent. Every model call must pass the capability and budget gate. Provider credentials never enter the browser or ordinary database records. The first MVP does not enable autonomous external actions, background exploration, or desktop automation. The SW-0032 Docker composition now serves the real local chat, but the full MVP exit still requires host-side Agent/model setup and pause/revoke controls; the old one-button probe is no longer the branch's local run path.
+
+**Interaction reference:** [OpenMausBot](https://github.com/milind-soni/OpenMausBot) informs an Agent roster, per-Agent model settings, conversation-first navigation, and visible streaming/activity state. Sereinwhile keeps its own workstation layout, authorized beUI components, runtime boundaries, and server-side secret handling. Inline approval cards and tool activity belong with the later explicitly authorized task/tool flow, not an MVP that has no tool execution.
+
+The first user-facing business flow depends on these tasks, in order:
+
+- [x] SW-0033 define the chat-first MVP scope and delivery order.
+- [x] SW-0001 verify technology versions — Phase 0 evidence only.
+- [x] SW-0002 repository quality gates — local gates only.
+- [x] SW-0003 BeUI/Gravity compatibility — base button compatibility only; no chat UI.
+- [x] SW-0007 English prompt loader and mock model — local loader/mock only; no live provider.
+- [x] SW-0008 database ownership spike — schema/ownership evidence only; no runtime persistence adapter.
+- [x] SW-0009 capability and budget policy — deny-by-default in-memory implementation and synthetic checks. Commit `f7cabdd`.
+- [x] SW-0013 Agent instance and control plane — persist one user's Agent, model/grant configuration, pause/revoke and audit; depends on SW-0008, SW-0009.
+- [x] SW-0031 configured model provider adapter — one user-configured provider/model, streaming, cancellation, usage settlement and secret-safe handling; depends on SW-0007, SW-0009, SW-0013.
+- [x] SW-0004 font/avatar license review — licensing decision recorded; vivo Sans package terms and avatar redistribution remain open gates.
+- [ ] SW-0006 mobile/WebView spike — Web shell complete; native WebView, real OS IME and device safe areas remain Not Run.
+- [x] SW-0017 chat and context — Agent roster, persistent isolated conversations, per-Agent model selection, streamed responses, IME, typed errors, usage and session isolation; depends on SW-0013, SW-0003, SW-0006, SW-0031. Status: Review (implemented and tested; committed locally).
+- [x] SW-0032 Docker application composition — launch the real Host, database and Web client together and verify setup, chat, restart/resume, budget visibility and paused/revoked fail-closed behavior; depends on SW-0013, SW-0017, SW-0031. Status: Review (committed locally; Docker runtime Not Run in the latest recheck).
+
+After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011 motivation engine, SW-0012 durable background scheduler, SW-0016 memory/dreaming, SW-0014 exploration/Radar, SW-0015 proactive communication, SW-0018 Device Runtime/workspace, and SW-0019 tasks/MCP/skills. SW-0005 is required before native desktop workspace access. SW-0020–SW-0026 remain later milestones/backlog.
+
 ## SW-0001 — Verify technology versions
 - Milestone: Phase 0
 - Priority: P0
@@ -35,32 +98,33 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 ## SW-0004 — Font and avatar license review
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Done (licensing decision; vivo/avatar gates open)
 - Dependencies: None
-- [ ] Implementation
-- [ ] Acceptance: Document embedding and distribution rights; no public avatar/font without clearance.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Document embedding and distribution rights; no public avatar/font without clearance.
+- Evidence: 2026-12-12. [Asset license review](docs/design-system/ASSET_LICENSES.md) records the Source Han Serif SIL OFL 1.1 upstream license and Reserved Font Name clause, vivo Sans commercial-use article without package-level binary/conversion terms, and private-only avatar restrictions. Source Han Serif can be distributed under OFL-compliant conditions; no font binary is included. `git ls-files` found only `profiles/lvy-ma/avatar.jpg` and no font binaries; no font or avatar binary was added. Local Markdown link check passed over eight changed documents (33 links); `git diff --check` passed. The Adobe official repository/license and SIL OFL FAQ were verified from primary sources; a direct PowerShell `curl` attempt to GitHub returned HTTP 000 in this environment. The official vivo page responded HTTP 200 but its body was not readable; indexed official-source evidence states commercial use is allowed, while package-specific rights remain unverified. Remaining clearance gates: vivo Sans package terms and avatar redistribution rights. No public release occurred. Not Run: vivo package-term archive, avatar permission.
+- Commit: `git log --diff-filter=A --format=%h -- docs/design-system/ASSET_LICENSES.md`
 
 ## SW-0005 — MAUI desktop window spike
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Done (native window behavior)
 - Dependencies: SW-0001, SW-0003
-- [ ] Implementation
-- [ ] Acceptance: Verify native fallback, drag/no-drag, DPI and controls; user approves any custom visible control before design.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Verify native fallback, drag/no-drag, DPI and controls; user approves any custom visible control before design.
+- Evidence: 2026-12-12, Windows 11 build 26300 x64, .NET SDK 10.0.300 pinned by [tests/spikes/SW-0005/global.json](tests/spikes/SW-0005/global.json), MAUI workloads 10.0.20/10.0.100 (workload set 10.0.301.1), MAUI Controls 10.0.20. [Reproduction and environmental observations](tests/spikes/SW-0005/README.md), [screenshots](tests/spikes/SW-0005/screenshots). From `tests/spikes/SW-0005`, both Release builds passed with zero warnings/errors and both `dotnet format --verify-no-changes` commands passed. Three consecutive native probe runs each reported 33 passed, 0 failed, 1 skipped: default native title bar style, 168 DPI PerMonitorV2, HTCAPTION/HTCLIENT hit tests, actual title-bar drag versus client-area non-drag, and minimize/maximize/restore through `WM_SYSCOMMAND`. The system menu inventory including enabled `SC_CLOSE` passed; the system-menu icon `HTSYSMENU` target is absent in the WinUI 3 native title bar, and the popup was not opened. Topmost/`AttachThreadInput` activation and pre-drag pointer-target checks handled the host's SnapToDefaultButton setting. No custom visible control was needed or added.
+- Commit: `d20d500`
 
 ## SW-0006 — Mobile UX and WebView spike
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Review (web shell; native WebView Not Run)
 - Dependencies: SW-0003
-- [ ] Implementation
-- [ ] Acceptance: Independent mobile shell, keyboard, safe area, touch, light/dark screenshots.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Independent mobile shell, keyboard, safe area, touch, light/dark screenshots.
+- Evidence: 2026-12-12 Windows, Node 24.13.0, npm 11.6.2, Chrome 158.0.8127.108, Python 3.14.5, Playwright 1.62.0. [Reproduction, source/license/hash review and limitations](tests/spikes/SW-0006/README.md); [screenshots](tests/spikes/SW-0006/screenshots). `node prepare.mjs` verified 44 pinned files. `npm audit --audit-level=high` found 0 vulnerabilities. Strict build and `npm run verify` passed. `verify.py` passed 64 matrix cases across mobile 320×640 and 390×844, desktop 1024×768 and 1440×900, light/dark, normal/long/empty/error/loading, plus navigation, composer, Shift+Enter, CJK input, IME composition guard, Retry, Stop, safe-area simulation and 390×430 keyboard simulation. `node scripts/quality.mjs` passed. No standalone Prettier/ESLint configuration exists; strict TypeScript and `git diff --check` were used. Android WebView, iOS WKWebView, native keyboard, real OS IME, rotation and real safe-area insets are Not Run. The official Prompt Input send target is 32×32; app-owned targets are ≥44×44.
+- Commit: `1494a42`
+- Recheck: 2026-12-12, Windows, Node 24.13.0, Chrome 158.0.8127.108, Python 3.14.5, Playwright 1.62.0. The SW-0017 Web client keeps the fixture path behind `?mode=fixture`. `npm --prefix src/Sereinwhile.MobileWeb run preview -- --host 127.0.0.1 --port 4174 --strictPort` followed by `py -3 tests/spikes/SW-0006/verify.py` passed all 64 matrix cases with 0 failures. No native WebView or real OS IME claim is added.
 
 ## SW-0007 — Mock model and prompt loader
 - Milestone: Phase 0
@@ -85,181 +149,183 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 ## SW-0009 — Capability and budget policy
 - Milestone: Phase 0
 - Priority: P0
-- Status: Open
+- Status: Done
 - Dependencies: SW-0007
-- [ ] Implementation
-- [ ] Acceptance: Deny by default, revoke races, budget reserve/settle, no side effects in synthetic tests.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Deny by default; fail-closed typed per-operation approval verification bound to the full grant/request/current time; one ticket per owner/agent/request ID; ticket-first reservation idempotency; malformed, duplicate and failing identifier cases leave no grant, ticket, budget or execution-state leak; settlement requires a successful BeginExecution permit; revoke races, hard budget limits and no side effects in synthetic tests.
+- Evidence: 2026-12-12, Windows, .NET SDK 11.0.101, target net10.0. [Implementation and verification](tests/contracts/SW-0009/README.md). Both Release builds passed with 0 warnings and 0 errors. Both `dotnet format ... --verify-no-changes --no-restore` checks and `git diff --cached --check` passed. `dotnet run --project tests/contracts/SW-0009/PolicyChecks.csproj -c Release --no-build` passed all 6 groups. Regression coverage includes approval replay revalidation, concurrent duplicate request IDs, consumed/expired ticket rejection, forged-ticket non-disclosure, duplicate ticket/reservation/permit IDs, ticket-ID reuse after cleanup, malformed IDs, ticket/reservation time overflow, budget settlement, cancellation, concurrency and revocation races. Budget-version exhaustion is guarded before mutation but not practically exercised. The implementation is in-memory only. No persistent adapter, model/network call, UI, real approval service or external side effect is claimed.
+- Commit: `f7cabdd`
 
 ## SW-0010 — Cognitive kernel vertical slice
-- Milestone: v0.1
+- Milestone: Post-MVP
 - Priority: P0
-- Status: Open
+- Status: Done (library-level deterministic core; persistence/scheduler remain SW-0012)
 - Dependencies: SW-0007, SW-0009
-- [ ] Implementation
-- [ ] Acceptance: Synthetic event -> proposal -> commit/rest; no fake activity, four worker boundaries.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Synthetic event -> proposal -> commit/rest; no fake activity, four worker boundaries.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added `src/Sereinwhile.Cognition` with typed contracts for the subconscious, consciousness, dreaming and execution boundaries; an optimistic in-memory blackboard keyed by owner/Agent, event-id idempotency, bounded proposal validation, an always-eligible Rest outcome, typed stale-version conflicts, an offline-only dreaming boundary and an execution boundary that requires the latest committed `ExecuteAuthorized` action plus a matching unexpired grant. The deterministic rule-based workers are explicitly not an LLM or the motivation engine. The console fixture `tests/contracts/SW-0010` passed six groups: synthetic event wake/Continue commit/replay idempotency; quiet heartbeat with no consciousness call, Rest and no-version-change; stale `VersionConflict` without a write and reread/repropose recovery; worker/proposal boundaries including spoofed source, missing Rest, invalid risk and missing evidence; execution grant refusals, `ExecutionUnavailable` without a handler, one authorized handler call and superseded-commit refusal; invalid event identifiers. Release builds passed with 0 warnings/0 errors and format verification passed for both projects. The full `node scripts/quality.mjs` gate passed, including the new Cognition build and format checks. No model call, tool execution, network, PostgreSQL, outbox, scheduler or UI is claimed; external execution is unavailable without an injected handler. [Implementation and reproduction](tests/contracts/SW-0010/README.md).
+- Commit: `0b3c3a9`
 
 ## SW-0011 — Motivation engine
-- Milestone: v0.1
+- Milestone: Post-MVP
 - Priority: P0
-- Status: Open
+- Status: Done (deterministic in-memory engine; calibration pending)
 - Dependencies: SW-0010
-- [ ] Implementation
-- [ ] Acceptance: Virtual clock, decay/saturation, deterministic scoring and rest; calibrated parameters pending.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Virtual clock, decay/saturation, deterministic scoring and rest; calibrated parameters pending.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Motivation](src/Sereinwhile.Motivation/Sereinwhile.Motivation.csproj): seven bounded drives; virtual-clock decay toward baseline, growth, saturation, bounded event boosts and a configurable offline catch-up cap; only verified satisfaction lowers a drive; deterministic utility scoring with cost/risk/redundancy penalties; hard-denial filtering; always-eligible Rest; tie-breaks by lower cost, continuing research and ordinal proposal id. [The SW-0011 fixture](tests/contracts/SW-0011/README.md) passed five groups: time evolution/catch-up/immutability; scoring/penalties/ties; Rest/threshold/hard denial; parameter/snapshot/assessment validation; repeated determinism. Release builds passed with 0 warnings and 0 errors; format verification passed for both projects. The full `node scripts/quality.mjs` gate passed, including the new Motivation build and format checks. Defaults are illustrative, not calibrated. No model, persistence, scheduler, kernel selector wiring, external side effect or UI is claimed. Known limits: in-memory/stateless, caller-supplied semantic scores, double-precision calculations.
+- Commit: `aa6632e`
 
 ## SW-0012 — Durable scheduler and checkpoint
-- Milestone: v0.2
+- Milestone: Post-MVP
 - Priority: P0
-- Status: Open
+- Status: Done (durable PostgreSQL lease/checkpoint engine; control-plane sync pending)
 - Dependencies: SW-0008, SW-0011
-- [ ] Implementation
-- [ ] Acceptance: Lease, duplicate wake, restart, pause, budget concurrency tests.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Lease, duplicate wake, restart, pause, budget concurrency tests.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0, PostgreSQL 18.6, Npgsql 10.0.4. Added [Sereinwhile.Scheduler](src/Sereinwhile.Scheduler/Sereinwhile.Scheduler.csproj) and [Sql/0001-scheduler.sql](src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql): scheduler-local agent budget/pause, idempotent wake keys, `FOR UPDATE SKIP LOCKED` leases with owner/until/version/attempt, expired-lease takeover, completion/release budget settlement and opaque checkpoints. [The SW-0012 fixture](tests/contracts/SW-0012/README.md) and runner passed a seed phase and a real PostgreSQL restart phase: duplicate wake replay and changed-payload conflict, one lease/duplicate-worker `NoWork`, pause/resume, hard-budget denial, concurrent second-task lease, completion checkpoint, completed-task/checkpoint persistence, expired-lease takeover and reservation reuse, and final completion. The full `node scripts/quality.mjs` gate passed, including the new Scheduler build and format checks. Known limits: the scheduler-local agent status/budget is not synchronized from SW-0013/SW-0031; no max-attempt terminal policy, outbox, multi-node wake, model/tool execution, HTTP or UI is claimed; checkpoint payloads are opaque and must not contain credentials.
+- Commit: `eda26e0`
 
 ## SW-0013 — Agent instance and control plane
-- Milestone: v0.2
+- Milestone: MVP
 - Priority: P0
-- Status: Open
-- Dependencies: SW-0012
-- [ ] Implementation
-- [ ] Acceptance: Isolated state, configure models and grants, pause/revoke, audit, export.
-- Evidence: Not Run
-- Commit: None
+- Status: Done
+- Dependencies: SW-0008, SW-0009
+- [x] Implementation
+- [x] Acceptance: Persist one user-owned Agent with isolated state, provider/model configuration, explicit grants and hard budget allocation; pause/revoke blocks new calls; model work uses a read-only eligibility check that issues no ticket or reservation and performs no provider or network work; audit and export contain no secrets; no background scheduler or external tool execution is required.
+- Evidence: 2026-12-12, Windows, .NET SDK 11.0.101 targeting net10.0, PostgreSQL 18.6. [Implementation and reproduction commands](tests/contracts/SW-0013/README.md). Release builds and format checks passed for Policy, ControlPlane, Persistence and the SW-0013 fixture. The isolated PostgreSQL runner passed migration, isolation, idempotency, concurrency, lifecycle, policy eligibility, secret safety, cancellation, audit/export and real restart-recovery checks. The SW-0009 policy regression fixture passed all 6 groups. Vulnerability checks reported no vulnerable packages for ControlPlane, Persistence or the fixture. Offline install from the pinned web-probe lockfile followed by `node scripts/quality.mjs` passed all repository quality gates. `git diff --cached --check` passed. Tests prove the eligibility result carries no executable ticket or reservation, and the credential-shaped sentinel is rejected through create/configure model selectors without persisted rows, receipts or audit changes. Store-failure classification is covered for provider-wrapped and direct database exceptions. No host identity provider, outbox consumer, budget reservation/execution, provider call, network listener, scheduler, UI or external side effect is claimed. Identity binding and outbox delivery remain in Backlog.
+- Commit: `248021d`
 
 ## SW-0014 — Exploration and Radar
 - Milestone: v0.3
 - Priority: P0
-- Status: Open
+- Status: Done (deterministic Radar library and durable discovery projection; network source adapters pending)
 - Dependencies: SW-0013
-- [ ] Implementation
-- [ ] Acceptance: Opt-in allowed public sources, stop on no value/budget; verifiable discoveries.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Opt-in allowed public sources, stop on no value/budget; verifiable discoveries.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Exploration](src/Sereinwhile.Exploration/Sereinwhile.Exploration.csproj): explicit topic opt-in, source id/class/host allowlists, HTTPS-only public URLs without credentials, SHA-256 evidence hashes, future-dated-evidence rejection, source/discovery/deadline budgets, content-hash/URL dedupe, confidence filtering, expiry and typed cancellation/source-failure stops. [The SW-0014 fixture](tests/contracts/SW-0014/README.md) passed five check groups (opt-in/verifiable discoveries, dedupe/quality, budgets/deadline, policy/evidence, cancellation/failure). Added [Sereinwhile.Exploration.Postgres](src/Sereinwhile.Exploration.Postgres/Sereinwhile.Exploration.Postgres.csproj): durable discovery rows with owner/Agent/topic scope, URL/id dedupe, deterministic ordering, restart persistence and pre-insert validation. [The PostgreSQL fixture](tests/contracts/SW-0014-postgres/README.md) passed four groups (save/order/restart, dedupe/replay, scope/validation, engine round trip with stored known discoveries). Release builds and formats passed; no HTTP/search/RSS adapter, ranking, scheduler or Host/API/UI is claimed; the injected source is a read-only boundary and the caller owns access policy.
+- Commit: `b075383`; boundary hardening `a2aa08a`; durable Radar `14b6dcd`; evidence validation/round trip `24596ea`; the same commit also carries SW-0015.
 
 ## SW-0015 — Proactive communication and Inbox
 - Milestone: v0.3
 - Priority: P0
-- Status: Open
+- Status: Done (deterministic Inbox and delivery engine; durable/API integration pending)
 - Dependencies: SW-0014
-- [ ] Implementation
-- [ ] Acceptance: Quiet hours, suppress, dedupe and actual delivery, no focus theft.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Quiet hours, suppress, dedupe and actual delivery, no focus theft.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Communication](src/Sereinwhile.Communication/Sereinwhile.Communication.csproj): proactive opt-in, the documented value formula, quiet hours in the configured time zone (including midnight wrapping), daily limit, minimum interval, topic mute, expiry, message/dedupe-key replay protection, explicit channel authorization, two-attempt typed retry and delivery receipts. The engine has no focus/open/activate API; delivery only updates the Inbox item and receipt. [The SW-0015 fixture](tests/contracts/SW-0015/README.md) passed five check groups (value/quiet/opt-in/mute, submit/dedupe/expiry, limits, delivery/receipts/retry, validation/no-focus). Release build and format passed for the library and fixture; `node scripts/quality.mjs` includes the Communication build/format gate. Known limits: in-memory/single-process, no PostgreSQL Inbox or receipt table, no external channel adapter, no digest batching, scheduler, model or Host/API/UI.
+- Commit: `b075383`; boundary hardening `a2aa08a`; the same commit also carries SW-0014.
 
 ## SW-0016 — Memory and Dreaming
 - Milestone: v0.3
 - Priority: P0
-- Status: Open
+- Status: Done (core, PostgreSQL adapter, Dreaming, retrieval, one-pass worker, loopback Host memory API, chat context injection and opt-in Host Dreaming loop)
 - Dependencies: SW-0013
-- [ ] Implementation
-- [ ] Acceptance: Source/time/conflict, temporary exclusion, deletion propagation.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Source/time/conflict, temporary exclusion, deletion propagation.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Memory](src/Sereinwhile.Memory/Sereinwhile.Memory.csproj), [Sereinwhile.Memory.Postgres](src/Sereinwhile.Memory.Postgres/Sereinwhile.Memory.Postgres.csproj) and [Sereinwhile.Memory.Worker](src/Sereinwhile.Memory.Worker/Sereinwhile.Memory.Worker.csproj): bounded provenance, half-open validity, conflict/duplicate detection, supersession, exclusion, recursive deletion, owner/Agent scope and deterministic ordering; the PostgreSQL adapter adds transactional writes, a per-scope advisory lock, durable recall/lifecycle and a recursive derived-deletion CTE. In-memory fixture: 8 groups including Dreaming consolidation, lexical retrieval and the one-pass Dreaming worker; PostgreSQL runner: 5 groups including restart persistence. Release builds/formats passed; `node scripts/quality.mjs` includes the memory, PostgreSQL and worker projects. The loopback Host applies the embedded schema at startup, serves owner/Agent-scoped recall/remember/exclude/delete/supersede endpoints and injects bounded lexical memory as a non-persisted system context block into chat turns; the SW-0032 Docker runner and SW-0017 fixture passed these checks including Host-restart persistence and a provider marker proving context receipt; the SW-0036 Admin CLI passed a durable Dreaming task with checkpoint and idempotent repeat; the opt-in Host loop (SEREINWHILE_DREAMING_INTERVAL_SECONDS=2) created a derived summary in the SW-0032 Docker runner. Known limits: no model-driven Dreaming worker, vector/embedding ranker, Host Dreaming loop enabled by default or model call; conflict returns a typed result.
+- Commit: `3a32fe4` (in-memory core), `5ee8a16` (PostgreSQL adapter), `687aaf3` (Dreaming consolidation), `bda7930` (lexical retrieval), `fe52e40` (one-pass Dreaming worker), `17e8761` (Host memory API), `e529b6b` (chat context injection), `596ef03` (Admin dreaming command).
 
 ## SW-0017 — Chat and context
-- Milestone: v0.4
+- Milestone: MVP
 - Priority: P0
-- Status: Open
-- Dependencies: SW-0013, SW-0003, SW-0006
-- [ ] Implementation
-- [ ] Acceptance: Independent views, streaming, IME, citations, context isolation.
-- Evidence: Not Run
-- Commit: None
+- Status: Review (implemented and tested; committed locally)
+- Dependencies: SW-0013, SW-0003, SW-0006, SW-0031
+- [x] Implementation
+- [x] Acceptance: User can select an Agent from the roster, create and resume its isolated persisted conversation after Host restart, send a message and receive a streamed provider response with visible activity; typed loading/error/usage states, IME and context isolation pass interaction tests across desktop and mobile views. Citations are shown when the provider returns source references.
+- Evidence: 2026-12-12, Windows, .NET SDK 11.0.101 targeting net10.0, PostgreSQL 18.6, Node 24.13.0, npm 11.6.2, Chrome 158.0.8127.108, Python 3.14.5, Playwright 1.62.0. [Implementation, boundary, provenance, commands and limits](tests/contracts/SW-0017/README.md); [screenshots](tests/contracts/SW-0017/screenshots). Release builds passed for ControlPlane, ModelProvider, Chat, Persistence, Host and the SW-0017/SW-0013/SW-0031 fixtures with warnings as errors. All nine `dotnet format ... --verify-no-changes --no-restore` checks passed after normalizing the generated migration to LF/UTF-8. `node tests/contracts/SW-0017/runner.mjs` passed roster/idempotent creation, streamed completion with a typed source and validated usage, budget settlement and replay, cross-owner/cross-Agent isolation, paused Agent, missing route, budget denial, malformed/interrupted streams, empty/over-reservation/oversized output, caller cancellation with a held reservation, reservation-linkage failure without provider work, credential scans and real PostgreSQL restart persistence, stale-turn `Interrupted` with and without a durable reservation, idempotent replay and continued conversation. `node tests/contracts/SW-0017/browser.mjs` passed 40 Chrome screenshot/interaction cases plus IME, Shift+Enter, keyboard, touch, safe-area, 390×430 keyboard, reduced motion and no-external-request checks; the Host request boundary rejected owner/endpoint/price/credential fields with 400, exposed none in roster/budget JSON, and a Host-only restart resumed the persisted conversation in desktop light and mobile dark. The SW-0006 fixture matrix was rerun in `?mode=fixture` and passed all 64 cases. Dependency reruns passed: SW-0013 control-plane/restart and SW-0031 provider/ledger/restart. `npm audit --audit-level=high` found 0 vulnerabilities; `npm run verify` verified 44 pinned files; NuGet `--vulnerable --include-transitive` reported 0 vulnerable entries for ControlPlane, ModelProvider, Chat, Persistence, Host and the fixture; `node scripts/quality.mjs` and `git diff --check` passed. The Host is loopback-only, resolves one owner from host configuration, rejects non-loopback binding, and accepts no browser owner/provider/price/credential selection. The credential stays in host environment; scans found no credential in any chat/control/ledger table or provider request body. At the original evidence date, no Docker composition (SW-0032), live provider/paid call, tool execution, scheduler, autonomous action, native WebView/MAUI, real OS IME/keyboard, device safe-area/rotation, screen-reader, high-contrast or 200% zoom run was claimed; the later Recheck records the opt-in live smoke. Not Run at the original evidence date: SW-0032 Docker startup, live provider capability/pricing probe, multi-node budget coordination, soak/benchmark, native platforms and release packaging. The host authentication/identity decision remains required before any broader exposure.
+- Recheck: 2026-12-13, Windows, PostgreSQL 18.6, .NET SDK 11.0.101, Node 24.13.0, Chrome 158.0.8127.108. On `feature/SW-0034-integration`, `node tests/contracts/SW-0017/browser.mjs` passed 40 matrix cases plus interaction checks, the Host request boundary and Host-restart resume against the real Host, built Web client and synthetic provider. The disposable cluster and provider were stopped and removed. This rerun covers the SW-0035 chat changes; no screenshot content change was committed. An optional live smoke on the same branch (`node tests/contracts/SW-0017/live.mjs`) passed against `https://vite.sma.zone/v1/chat/completions` with `deepseek-flash`: roster, conversation, SSE `accepted/started/delta/completed`, reply `LIVE_OK`, usage 38/41, actual cost 2 units, two persisted messages, turn `Completed`, budget settled=2/reserved=0, and no credential in Host output or API responses. The credential was read from the process environment only and was not stored or printed; the smoke is opt-in and not part of CI.
+- UI recheck: 2026-12-13, Windows, Chrome 158.0.8127.108, Playwright 1.62.0. The real Web chat was redesigned into a ChatGPT/Claude-style workspace: a muted navigation sidebar with agent status dots and chats, a centered conversation column, right-aligned user bubbles, assistant rows with inline citations and a borderless composer. The technical inspector, footer, provider/model strings, usage lines, activity text and setup explanations were removed from the visible UI and the two shells keep independent desktop/mobile layouts. The browser matrix was updated for the product layout and passed all 40 cases plus interaction, IME, Shift+Enter, keyboard, touch and safe-area checks; screenshots were regenerated. Only the approved Button and PromptInput controls are used; no new visible control was invented.
+- Commit: `032b2d6`; context injection recheck 2026-12-13 (commit `e529b6b`): `node tests/contracts/SW-0017/runner.mjs` passed seed/restart including bounded memory context injection, and `node tests/contracts/SW-0032/runner.mjs` passed memory API plus a synthetic provider marker proving the chat request contained the recalled fact.
 
 ## SW-0018 — Device Runtime and workspace
 - Milestone: v0.4
 - Priority: P0
-- Status: Open
+- Status: Done (workspace authorization core; OS adapter and device runtime pending)
 - Dependencies: SW-0009, SW-0005
-- [ ] Implementation
-- [ ] Acceptance: Local ACL + scoped grant, revoke/lock/offline, no directory escape.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Local ACL + scoped grant, revoke/lock/offline, no directory escape.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Workspace](src/Sereinwhile.Workspace/Sereinwhile.Workspace.csproj): workspace scope with local ACL prefixes/operations; owner/Agent/workspace-scoped grants; read/write/execute permissions; expiry; idempotent revocation with version; lock/offline states; normalized relative paths with typed denials for rooted, drive/UNC, empty, `.`/`..`, trailing dot/space and invalid-name segments; grant and ACL prefix containment. [The SW-0018 fixture](tests/contracts/SW-0018/README.md) passed four groups (scoped grant/isolation, directory escape, lock/offline/expiry, revocation/invalid requests). Release build and format passed; `node scripts/quality.mjs` includes the Workspace build/format gate. Known limits: no file I/O, symlink/reparse resolution, device runtime, local HTTP endpoint, persistence or UI; the adapter must re-check the resolved OS path.
+- Commit: `5bf1d3a`; the same commit also carries the workspace quality gate.
 
 ## SW-0019 — Tasks, MCP and reviewed skills
 - Milestone: v0.4
 - Priority: P1
-- Status: Open
+- Status: Done (bounded tasks, MCP stdio client, reviewed skills and a durable PostgreSQL task/approval adapter; Host/API and UI pending)
 - Dependencies: SW-0013
-- [ ] Implementation
-- [ ] Acceptance: Bounded task checkpoints, explicit tool grants, invalid output/revocation tests.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Bounded task checkpoints, explicit tool grants, invalid output/revocation tests, and inline approval cards that show the exact proposed scope and let the user approve, reject or revoke before external execution.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Tasks](src/Sereinwhile.Tasks/Sereinwhile.Tasks.csproj): sequential bounded checkpoints with deadline/step/output validation, explicit owner/Agent/tool/prefix/class tool grants with expiry/version/revocation, external-call approval cards carrying the exact `ToolScope`, one-way approve/reject/revoke with expiry, scope matching and task-state denial. Added [Sereinwhile.Tools](src/Sereinwhile.Tools/Sereinwhile.Tools.csproj): a bounded MCP 2024-11-05 stdio client (explicit reviewed tool allowlist, cleared child environment, message/tool/page/schema/argument limits, timeouts and process-tree cleanup) and a hash-pinned reviewed-skill loader. Added [Sereinwhile.Tasks.Postgres](src/Sereinwhile.Tasks.Postgres/Sereinwhile.Tasks.Postgres.csproj) and a transaction-scoped durable service: `ITaskStore` load-modify-save under a per-task advisory lock, version-guarded writes, restart recovery and durable approval decisions. [The SW-0019 fixture](tests/contracts/SW-0019/README.md) now passes eight groups (checkpoints/lifecycle, grants, external approvals, revocation/validation, MCP handshake/pagination/calls, MCP bounds/timeout/environment isolation, reviewed skill pinning/bounds, durable service round trip); [the PostgreSQL fixture](tests/contracts/SW-0019-postgres/README.md) passes five groups (lifecycle/restart, approvals/authorization, concurrent writers, guards/idempotent schema, inconsistent-aggregate validation) on a disposable cluster. Release builds and formats passed; owner-bound approval decisions and fail-closed aggregate validation are included; no Host HTTP surface, local tool execution, HTTP/SSE MCP transport, scheduler/worker execution, sandbox or approval UI is claimed.
+- Commit: `e4fae7e` (tasks/approvals; the same commit also carries the Tasks quality gate), `3bbef48` (MCP stdio client and reviewed-skill loader), `0685ca0` (durable task store), `baae5da` (fail-closed aggregate hardening).
 
 ## SW-0020 — World Model and Living Projects
 - Milestone: v0.5
 - Priority: P1
-- Status: Open
+- Status: Done (temporal world core and durable PostgreSQL projection; file watcher/ranking/UI pending)
 - Dependencies: SW-0016, SW-0018
-- [ ] Implementation
-- [ ] Acceptance: Temporal claims, conflicts, scoped retrieval and file event provenance.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Temporal claims, conflicts, scoped retrieval and file event provenance.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.WorldModel](src/Sereinwhile.WorldModel/Sereinwhile.WorldModel.csproj): owner/Agent/project-scoped temporal claims with validity intervals, source/observed/hash provenance, half-open recall, overlapping-value conflict and duplicate detection, supersession, recursive deletion of derived claims and file-event ingestion with path/hash validation. [The SW-0020 fixture](tests/contracts/SW-0020/README.md) passed five groups (temporal/scope, conflict/duplicate, file provenance, supersession/deletion, validation). Added [Sereinwhile.WorldModel.Postgres](src/Sereinwhile.WorldModel.Postgres/Sereinwhile.WorldModel.Postgres.csproj): durable `world_claim`/`world_derived_from` storage with a per-project scope advisory lock, overlapping-value checks, half-open recall, deterministic ordering, supersession, recursive deletion and restart persistence. [The PostgreSQL fixture](tests/contracts/SW-0020-postgres/README.md) passed six groups with restart assertions (temporal/scope, conflict/duplicate, file provenance, supersession/deletion, validation, concurrent writers); negative checks cover future-date supersession, dangling/duplicate derived links and project isolation. Release builds and formats passed; no file watcher/content parser, ranking/graph projection, Living Project UI, Host/API or model is claimed.
+- Commit: `516f42a` (in-memory world model; the same commit also carries the quality gate), `87e2889` (durable PostgreSQL world store), `be05010` (supersession/derived-parent hardening).
 
 ## SW-0021 — Profile and plugin lifecycle
 - Milestone: v0.6
 - Priority: P1
-- Status: Open
+- Status: Done (persona/profile/plugin core and durable PostgreSQL store; signed manifests/UI pending)
 - Dependencies: SW-0019
-- [ ] Implementation
-- [ ] Acceptance: Replace persona without permissions; reviewed plugin protocol and isolation gate.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Replace persona without permissions; reviewed plugin protocol and isolation gate.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Profile](src/Sereinwhile.Profile/Sereinwhile.Profile.csproj): owner-approved style-only persona replacement with a permission-subset gate; versioned/scoped profile facts; reviewed plugin manifests with an allowed protocol, 64-hex content hash, owner-approved capabilities; install/enable/disable/revoke lifecycle with one-way revocation; capability authorization only for enabled plugins and declared capabilities. [The SW-0021 fixture](tests/contracts/SW-0021/README.md) passed four groups. Added [Sereinwhile.Profile.Postgres](src/Sereinwhile.Profile.Postgres/Sereinwhile.Profile.Postgres.csproj): durable `profile_persona`/`profile_fact`/`profile_plugin` rows, atomic fact versioning, row-locked plugin transitions, restart persistence and the same permission/protocol/capability gates. [The PostgreSQL fixture](tests/contracts/SW-0021-postgres/README.md) passed four groups with restart assertions and owner/Agent isolation; the approved content hash and protocol version are persisted for audit. Release builds and formats passed; no plugin loading/sandbox, signed manifest, UI or Host/API is claimed.
+- Commit: `0810cf6` (profile/plugin core; the same commit also carries the quality gate), `238727e` (durable PostgreSQL profile store), `be05010` (plugin integrity columns).
 
 ## SW-0022 — Mind, Journal and Prompt Studio
 - Milestone: v0.7
 - Priority: P1
-- Status: Open
+- Status: Done (in-memory mind/journal/prompt core; durable studio pending)
 - Dependencies: SW-0016, SW-0017
-- [ ] Implementation
-- [ ] Acceptance: Real state, version diff, controlled editing and rollback.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Real state, version diff, controlled editing and rollback.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Mind](src/Sereinwhile.Mind/Sereinwhile.Mind.csproj): optimistic versioned mind state with history/rollback, scope-bound journal with visibility and log redaction, prompt drafts with SHA-256 hashes, explicit review/activation, supersession, line-level diff and versioned rollback. [The SW-0022 fixture](tests/contracts/SW-0022/README.md) passed five groups. Release build and format passed; no persistence, UI, model call, token counter or Host/API is claimed.
+- Commit: `2aba09d`; the same commit also carries the mind/prompt quality gate.
 
 ## SW-0023 — Evolution, Skill Studio and Lab
 - Milestone: v0.8
 - Priority: P1
-- Status: Open
+- Status: Done (reviewed evolution/lab core and durable PostgreSQL store; isolated evaluator pending)
 - Dependencies: SW-0020, SW-0022
-- [ ] Implementation
-- [ ] Acceptance: Isolated evaluation, reviewed drafts, no automatic install or rule change.
-- Evidence: Not Run
-- Commit: None
+- [x] Implementation
+- [x] Acceptance: Isolated evaluation, reviewed drafts, no automatic install or rule change.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0. Added [Sereinwhile.Evolution](src/Sereinwhile.Evolution/Sereinwhile.Evolution.csproj): draft proposals with kind/rationale/source hash, explicit reviewer approve/reject, idempotent revocation, approved-proposal gating for isolated experiments, running/completed/aborted experiment records with metrics, and scope isolation. There is no apply/install method; completing an experiment leaves the proposal Approved. [The SW-0023 fixture](tests/contracts/SW-0023/README.md) passed four groups. Added [Sereinwhile.Evolution.Postgres](src/Sereinwhile.Evolution.Postgres/Sereinwhile.Evolution.Postgres.csproj): durable proposal and experiment rows with row-locked transitions, approval gating, idempotent revocation, restart persistence and scope isolation. [The PostgreSQL fixture](tests/contracts/SW-0023-postgres/README.md) passed four groups (proposal review/restart, experiment gating/lifecycle, scope/validation, proposal-lock serialization). Release builds and formats passed; no evaluator/sandbox, automatic apply, Host/API or UI is claimed.
+- Commit: `71ca5f5` (in-memory evolution core; the same commit also carries the quality gate), `823f30b` (durable PostgreSQL store), `24596ea` (lock contention test).
 
 ## SW-0024 — Platform packaging and soak
 - Milestone: v0.9
 - Priority: P0
-- Status: Open
+- Status: Review (Docker/quality evidence and 300s/1800s/7200s soaks exist; native matrix and license review remain; the owner waived the privacy/license gate for this local product run)
 - Dependencies: SW-0018, SW-0023
 - [ ] Implementation
 - [ ] Acceptance: Native matrix, recovery, long-run tests, privacy and license review.
-- Evidence: Not Run
-- Commit: None
+- Evidence: 2026-12-13. `node tests/contracts/SW-0032/runner.mjs` passed twice on Docker Engine 29.7.2 / Compose v5.5.0: fail-closed bind policy, isolated Compose networking/volumes, clean startup health, real Web page, roster boundary, streamed text/source/usage, persisted conversation, budget settlement, Host-container restart resume, paused/revoked fail-closed behavior, browser request-field rejection, demo status repair and isolated cleanup. The opt-in soak then passed for 300 seconds, 1,800 seconds and 7,200 seconds with the 2-second Dreaming loop enabled; each run removed only its isolated project resources. During the 7,200-second run, five consecutive chat turns also passed with validated usage (12/8, 28 units each). The remote single-owner profile (decision B) then ran on a local HTTPS stack with a self-signed PFX and access token: `/api/health` was open, `/api/roster` returned 401 without the token and 200 with it, the LAN address served health, the Web page loaded through the native Basic prompt, and an authenticated chat turn completed with usage 12/8 and 28 units. An earlier soak attempt hit a transient Docker build failure; a direct `docker build` and `docker compose build` both passed before the successful runs. Not Run: real Windows/Android native matrix, device soak, crash/restart under sustained load and a formal license review (the owner waived the latter for this local run). This is an operational/platform task, not a new backend slice; no completion is claimed.
+- Commit: `7246246` (opt-in soak runner), `7798d8c` (300s/1800s evidence), `dc1e7b5` (7200s soak and five chat turns). Docker evidence otherwise remains in the SW-0032 slice.
 
 ## SW-0025 — Release readiness
 - Milestone: v1.0
 - Priority: P0
-- Status: Open
+- Status: Blocked (release/tag requires explicit user authorization; native/accessibility/privacy evidence incomplete)
 - Dependencies: SW-0024
 - [ ] Implementation
 - [ ] Acceptance: Document gates, accessibility and benchmark evidence; tag/release explicitly approved.
-- Evidence: Not Run
-- Commit: None
+- Evidence: The repository quality gate, CHANGELOG and TODO are the current readiness record. A 7,200-second container soak passed. Not Run: native packaging, accessibility evidence, privacy/benchmark sign-off, release notes approval and tag/release. No tag, release or push is authorized in this shift.
+- Commit: None; no release action.
 
 ## SW-0026 — Commons and optional cloud
 - Milestone: v2.0
 - Priority: P2
-- Status: Open
+- Status: Blocked (separate product/privacy approval; not part of the local backend MVP)
 - Dependencies: SW-0025
 - [ ] Implementation
 - [ ] Acceptance: Explicit sharing, public-only assets and privacy review; separate product approval.
-- Evidence: Not Run
+- Evidence: No Commons/cloud surface is implemented. This is a later optional product requiring explicit sharing/privacy design, public-asset policy and separate user approval; it is not an implicit part of the local single-owner backend and no data-sharing behavior is claimed.
 - Commit: None
 
 ## SW-0027 — Specify client-to-client application control
@@ -280,7 +346,91 @@ Task status is tracked below. Status: Open / In Progress / Blocked / Review / Do
 - Recheck: 2026-12-12, Windows, .NET SDK 10.0.300. OpenCode Yuxi-AVIC Pro review completed. Flash revised replay validation and interrupted-write handling. From [the fixture](tests/contracts/SW-0028/README.md), `dotnet run --project RemoteControlBoundary.csproj -c Release --no-restore` passed 7 groups including the new cases. `dotnet format RemoteControlBoundary.csproj --verify-no-changes --no-restore` passed. No live integration.
 - Commit: `git log --diff-filter=A --format=%h -- tests/contracts/SW-0028/Program.cs`
 
+## SW-0031 — Configured model provider adapter
+- Milestone: MVP
+- Priority: P0
+- Status: Done (provider adapter, durable ledger and receipt-only recovery)
+- Dependencies: SW-0007, SW-0009, SW-0013
+- [x] Implementation
+- [x] Acceptance: Integrate one user-configured provider/model through a typed adapter; support streaming, deadlines/cancellation and typed failures; keep credentials out of prompts, logs and exports; cover timeout, cancellation, malformed usage and provider errors with synthetic HTTP fixtures; hold one policy session through authorization, budget reservation, `BeginExecution`, provider work, durable provider-validated usage receipt persistence and settlement; settle and recover only from the stored receipt, never caller-constructed usage; prove hard budget usage stays bounded across concurrent requests and process restart with missing receipts leaving the reservation in flight. No live paid call by default.
+- Evidence: 2026-12-12, Windows, .NET SDK 11.0.101 targeting net10.0, PostgreSQL 18.6, Node 24.13.0. [Implementation, design adjustment, transaction boundaries and reproduction](tests/contracts/SW-0031/README.md). Release builds passed with 0 warnings and 0 errors for Policy, ControlPlane, ModelProvider, Persistence and the SW-0031 fixture. All seven `dotnet format ... --verify-no-changes --no-restore` checks and `git diff --check` passed. The disposable-cluster runner passed migrations, policy restore negative cases, synthetic HTTP streaming and usage (including reasoning-only and interleaved `reasoning_content` that is never surfaced as visible answer text), HTTP 500/401, malformed usage, caller cancellation, one-policy-session settlement with audit order, receipt idempotency and conflict, missing-usage retention with no receipt, deadline retention, caller-cancellation retention, six-way concurrent reservation bounding under a 500-unit limit (2 completed, 4 denied), missing-route denial, credential-in-prompt rejection, Agent export/table secret scans, and real PostgreSQL restart recovery: one receipt-backed in-flight reservation settled idempotently from the stored receipt despite a changed route price and the original price snapshot preserved; one receiptless in-flight reservation was refused with typed `UsageReceiptMissing` and remained held. The SW-0009 policy regression passed all 6 groups after the optional restore/checkpoint addition; the SW-0013 control-plane fixture passed its seed groups and restart verification on the same additive migrations. NuGet `--vulnerable --include-transitive` reported no vulnerable packages for Policy, ControlPlane, ModelProvider, Persistence or the fixture. Offline `npm ci` from the pinned web-probe lockfile followed by `node scripts/quality.mjs` passed. No live provider or external network call, paid request, chat UI, Host composition, Docker file, scheduler, tool execution or cognition loop is claimed. Production endpoint, price and credential values remain trusted host configuration; the fixture uses synthetic HTTP and a disposable loopback PostgreSQL cluster. Not Run: live provider capability/pricing probe or paid call, multi-node or multi-database budget coordination, UI/native/desktop checks, soak/benchmark, and Host/Docker/scheduler/tool integration (out of scope).
+- Commit: `500434c`
+
+## SW-0032 — Docker application composition
+- Milestone: MVP
+- Priority: P0
+- Status: Review (implemented and tested; committed locally)
+- Dependencies: SW-0013, SW-0017, SW-0031
+- [x] Implementation
+- [x] Acceptance: A clean local Docker start serves the real Web chat and Host with persistent database state; smoke-test setup, configured mock-provider chat, restart/resume, budget visibility and paused/revoked Agent fail-closed behavior. Bind only to the explicitly configured local interface by default; no live provider call in CI. Browser-side create/pause/revoke controls are not claimed.
+- Evidence: 2026-12-13, Windows, Docker Engine 29.7.2, Docker Compose v5.5.0, .NET SDK 11.0.101 targeting net10.0, Node 24.13.0, npm 11.6.2, PostgreSQL 18.6 container. [Operator guide, design limits and commands](tests/contracts/SW-0032/README.md). A default `docker compose up -d --build` served the real built Web chat and Host at `http://127.0.0.1:5217/`; `/api/health` returned `{"status":"ok"}`, the page title was `Sereinwhile`, and the roster contained the four demo Agents plus the revoked seed. `node tests/contracts/SW-0032/runner.mjs` passed the fail-closed Host bind policy, Compose definition (only the Host port published to `127.0.0.1`; PostgreSQL and provider unpublished; named volume; internal plus host-only edge network), clean startup health, real page, owner-scoped roster without route or credential values, streamed synthetic text/source/usage, persisted conversation, settled budget, resume after a Host-container restart, paused-Agent failure, revoked-Agent failure and browser request-field rejection; it removed only its isolated project's containers, images, networks and named volume. The Docker-unavailable path was exercised with a temporary invalid `DOCKER_HOST`; the runner printed `NOT RUN` and exited 0 without claiming a pass. `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` passed 15 checks. `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` passed with 0 warnings and 0 errors; all `dotnet format ... --verify-no-changes --no-restore` checks passed for Host, Persistence and the fixture. `node scripts/quality.mjs`, `npm --prefix src/Sereinwhile.MobileWeb audit --audit-level=high` (0 vulnerabilities), NuGet `--vulnerable --include-transitive` (no vulnerable packages for Host, Persistence or the fixture), `node tests/contracts/SW-0017/runner.mjs`, `node tests/contracts/SW-0017/browser.mjs` (40 cases plus interaction checks) and `git diff --check` passed. The SW-0017 public chat contracts and default loopback boundary are preserved; the container wildcard bind is an explicit narrow opt-in and Compose publishes to a loopback host interface by default. EF migrations now pin the history table to `public.__EFMigrationsHistory` so a database user named `sereinwhile` cannot move it into the `sereinwhile` schema on a second start. Not Run: live provider or paid call, host authentication/TLS/origin-CSRF or multi-user authorization, native MAUI/WebView, real OS IME/keyboard, screen reader, high-contrast/200% zoom, multi-node budget coordination, soak/benchmark, manual visual browser inspection; the SW-0006 fixture-mode matrix was not rerun in this pass (the real-mode SW-0017 browser matrix passed). The default stack was started for user inspection at `http://127.0.0.1:5217/`; stop it with `docker compose down`.
+- Recheck: 2026-12-13, Windows, .NET SDK 11.0.101, Node 24.13.0. Restored the original `2030-12-31T23:59:59Z` demo grant default to avoid changing the idempotent create payload on an existing volume; documented the expiry-change recovery path. Added LF rules for `*.yaml`, `Dockerfile`, `*.sh` and `*.ps1`; made the non-Docker runner report `Not Run` instead of a pass when the .NET SDK or Compose CLI is missing; passed every interpolated Compose variable explicitly to the definition check. `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` passed with 0 warnings and 0 errors; Host/Persistence format checks passed; `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` passed 15 checks; `node tests/contracts/SW-0032/runner.mjs` passed the non-Docker bind and Compose checks and printed `Not Run` for the Docker runtime phase because Docker Desktop was unavailable; `node scripts/quality.mjs` passed. Not Run: Docker runtime smoke, pause/revoke control actions (only already-paused/revoked seeds are exercised), live provider, host authentication/TLS/origin-CSRF, native MAUI/WebView, real OS IME/keyboard, screen reader, high-contrast/200% zoom, soak/benchmark.
+- Docker recheck: 2026-12-13 01:35, Windows, Docker Engine 29.7.2, Compose v5.5.0. `node tests/contracts/SW-0032/runner.mjs` on `feature/SW-0034-integration` passed the non-Docker checks and the full isolated Docker runtime smoke: clean Compose startup health, real built Web page, owner-scoped roster without route/credential values, budget visibility, streamed synthetic text/source/usage, persisted conversation, settled budget, Host-container restart resume, paused/revoked fail-closed behavior and browser request-field rejection; only the isolated project's containers, network and named volume were removed. This also exercised the SW-0035 migration. The demo bootstrap applies a seed status while the Agent is still at version 1, so a crash after create but before the status write is repaired on the next boot, while a host/user pause, resume or revoke bumps the version and is not overwritten by a later demo restart. The Docker runner now simulates both cases (Paused v1 -> repaired Available; Paused v2 -> preserved). After `b2d1cb9`, `3f981c2` and the version-1/v2 Docker checks, the full isolated Docker smoke passed. The Host restart policy is now `on-failure:5` instead of an infinite loop, and the Host/PostgreSQL stop grace periods are 30 seconds (provider 10 seconds) so in-flight streams get a bounded shutdown window. Not Run: browser screenshot matrix in this pass, pause/revoke control actions (only paused/revoked seeds), live provider, auth/TLS, native WebView/MAUI, real OS IME/keyboard, screen reader, high-contrast/200% zoom, soak/benchmark.
+- Commit: `0954b77`; bootstrap repair `3f981c2`
+
+## SW-0033 — Define the first usable chat MVP
+- Milestone: MVP planning
+- Priority: P0
+- Status: Done
+- Dependencies: SW-0003, SW-0008, SW-0009
+- [x] Implementation
+- [x] Acceptance: Define a user-verifiable MVP exit, order the required Agent/model/chat/Docker slices, record non-goals, and capture the user-provided OpenMausBot interaction reference without copying its implementation.
+- Evidence: 2026-12-12. `TODO.md` now describes the local single-user chat outcome, persisted conversation recovery, host-side secret boundary, capability/budget gate, pause/revoke controls, implementation order, and post-MVP autonomy boundary. It records Agent roster, per-Agent model selection, conversation-first navigation, and visible streaming/activity as reference points. No source UI or feature completion is claimed.
+- Commit: `9809b2e`
+
+## SW-0034 — Integrate the MVP branches
+- Milestone: MVP integration
+- Priority: P0
+- Status: Review (integrated locally; main merge not authorized)
+- Dependencies: SW-0032, SW-0004, SW-0005
+- [x] Implementation
+- [x] Acceptance: Create one integration branch from the committed SW-0032 chat/Docker base; include the SW-0004 licensing decision and the SW-0005 MAUI probe; keep SW-0029 and SW-0030 as archived historical branches rather than merging incompatible Host/preview paths; reconcile TODO/CHANGELOG/README/DECISIONS; run the relevant build and non-Docker contract gates.
+- Evidence: 2026-12-13. Created `feature/SW-0034-integration` from `9ec4f47`; cherry-picked the SW-0004 license decision as `3dfa0e3` and the SW-0005 probe as `d20d500`. SW-0029 and SW-0030 remain on their own branches; neither is merged into this branch. `USER_ATTENTION.md` records the user-facing decisions, pending approvals and Not Run items. Gates: `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` passed with 0 warnings/0 errors; Host and Persistence `dotnet format --verify-no-changes` passed; `dotnet run --project tests/contracts/SW-0032/HostBindChecks.csproj -c Release` passed 15/15; `node tests/contracts/SW-0017/runner.mjs` passed all seed and restart groups; `node tests/contracts/SW-0032/runner.mjs` initially passed the non-Docker bind and Compose checks and printed `Not Run` for Docker runtime because the daemon was unavailable; after Docker Desktop started, the same runner passed the full isolated Docker runtime smoke on this branch (including SW-0035's migration); `node tests/contracts/SW-0017/browser.mjs` passed 40 matrix cases plus the request boundary and Host-restart resume; `node scripts/quality.mjs` passed after adding Host/Admin builds and format checks for the backend projects. Not Run: native WebView/MAUI, live provider, auth/TLS, screen reader/high-contrast/200% zoom.
+- Commit: `0d05848`
+
+## SW-0035 — Serialize chat turns and bind idempotency
+- Milestone: MVP
+- Priority: P0
+- Status: Review (implemented and tested; committed locally)
+- Dependencies: SW-0017
+- [x] Implementation
+- [x] Acceptance: At most one pending turn may exist per conversation; an upgrade from the previous migration cleans pre-existing duplicate Pending turns deterministically before creating the index; the turn lock is acquired before the idempotency lookup; history is rebuilt after the lock so a just-completed turn is in the model context; a second different idempotency key returns `TurnInProgress`; reusing a key with different user text returns `IdempotencyConflict` and makes no provider call; a pending same-key retry reports `UserMessagePersisted=true`; a stale pending turn reports `ReservationRetained` only when the durable budget reservation is actually `Active`; a settled empty completion is not reported as retained; reservation recording rejects missing/non-pending turns; failure and completion use conditional `Pending` updates so a concurrent terminal write wins; the behavior is covered by deterministic PostgreSQL checks.
+- Evidence: 2026-12-13. Added a transaction-scoped PostgreSQL advisory lock and a partial unique index `chat_turn_one_pending_uidx` to serialize turn starts per owner/conversation; added payload binding against the stored user message in `ChatStore.BeginTurnAsync` and the completed-turn replay path; changed startup stale-turn recovery to derive `reservation_retained` from `budget_reservation.state = 'Active'` instead of a non-null id. The migration pre-cleans duplicate Pending turns (newest survives, older rows become `Failed`/`Interrupted` with ledger-derived retention) before creating the index. The lock now precedes the idempotency lookup; `ChatService` re-reads history after `BeginTurn` and excludes the new user message; a settled empty completion reports `ReservationRetained=false`; `RecordReservationAsync` rejects missing/non-pending turns and reservation-id switches; `CompleteTurnAsync` uses a conditional `Pending` update; pending same-key retries report the persisted message and held reservation. `dotnet build src/Sereinwhile.Host/Sereinwhile.Host.csproj -c Release` passed with 0 warnings/0 errors; Chat/Persistence/SW-0017 format checks passed; `node tests/contracts/SW-0017/runner.mjs` passed the upgrade fixture, same-key lock race, post-lock history race (anchor and current input exactly once), store guards including a missing turn, pending/cancelled retry assertions, the empty completion's own Settled ledger check, deterministic row-lock interleavers proving the conditional completion and failure guards, and all seed/restart groups; the SW-0032 Docker runtime smoke passed after the related Host changes, exercising the new migration, and `node tests/contracts/SW-0017/browser.mjs` passed 40 matrix cases plus the request boundary and Host-restart resume. Not Run: live provider, failure injection between settlement commit and chat completion (the open P0).
+- Commit: `64d42d7`; upgrade fix `e5ea585`; concurrency/retention fixes `89b2f6e`, `97fa1b6`, `2dbefbd`, `6830e4e`, `9cf9790`, `a4b505d`
+
+## SW-0036 — Host-side Agent admin CLI
+- Milestone: MVP
+- Priority: P0
+- Status: Review (implemented and tested; committed locally)
+- Dependencies: SW-0013
+- [x] Implementation
+- [x] Acceptance: A host-side CLI can list, create, show, export, audit, configure, pause, resume and revoke one owner's Agents; a read-only `recovery` report runs before migrations, is owner-scoped, uses one repeatable-read snapshot, lists active budget reservations, non-completed turns with a reservation id, and settled reservations without a completed chat turn whose assistant message is stored; the secret key name is never a credential value; budget and grant allocation are explicit; no unauthenticated HTTP admin surface is added; a disposable PostgreSQL fixture proves the happy path, idempotent replay, stale-version rejection, second-owner isolation, the unmigrated-database error and the populated recovery groups.
+- Evidence: 2026-12-13. Added `src/Sereinwhile.Admin` and the `AgentControlService.ListAgentsAsync` read boundary. `dotnet build src/Sereinwhile.Admin/Sereinwhile.Admin.csproj -c Release` passed with 0 warnings/0 errors. `node tests/contracts/SW-0036/runner.mjs` passed with a disposable PostgreSQL 18 cluster: empty roster, empty recovery report, unmigrated database fails closed with `StoreUnavailable` before migration, create (Paused v1), list, show, resume (v2), configure (v3), pause (v4), idempotent pause replay, resume (v5), revoke (v6), export without credential value, audit, stale-version rejection, and a populated recovery fixture (active reservation, pending turn bound to it, settled orphan, completed control with a stored assistant message, a completed turn whose assistant message is missing that must still be reported, and a second owner whose reservation and turn must not leak). The recovery report is read-only and reports the three diagnostic groups; it is not an automatic settlement or repair path. A second available-Agent path now runs `dreaming --agent`: it applies the embedded memory/scheduler schemas, configures the scheduler budget, enqueues a durable task and runs the one-pass worker; the runner passed empty, created (one summary, checkpoint) and idempotent repeat runs. No provider/network call; no credential value printed. Not Run: HTTP admin API, browser UI, live provider.
+- Commit: `b36f2ee`; recovery report `613d385`, populated fixture `95e3c76`/`0d3928d`, scoped isolation `2c3afd9`, dreaming command `596ef03`
+
+## SW-0038 — Durable outbox consumer
+- Milestone: Post-MVP
+- Priority: P0
+- Status: Done (idempotent producer and transactional consumer; EF/Host migration pending)
+- Dependencies: SW-0008
+- [x] Implementation
+- [x] Acceptance: claim with SKIP LOCKED, duplicate delivery dedupe, handler rollback/retry, receipt/effect/ack atomicity and concurrent-consumer tests.
+- Evidence: 2026-12-13, Windows, .NET SDK 11.0.101 targeting net10.0, PostgreSQL 18. Added [Sereinwhile.Outbox](src/Sereinwhile.Outbox/Sereinwhile.Outbox.csproj) over the SW-0008 outbox/receipt/effect SQL: `FOR UPDATE SKIP LOCKED` claims, per-consumer receipts, idempotent projection effects, receipt/effect/ack in one transaction, handler rollback/retry and typed outcomes. Added `PostgresOutboxWriter` and the embedded idempotent schema resource: it validates tenant/event ids, type and bounded JSON, inserts with `ON CONFLICT (event_id) DO NOTHING`, returns the existing envelope for a repeated id and never marks an event processed. The [SW-0038 runner](tests/contracts/SW-0038/README.md) passed producer write/duplicate/validation, processing, redelivery skip without a handler call, handler failure/retry, concurrent consumers and invalid effect keys. `node scripts/quality.mjs` passed, including the Outbox Release build and format checks. Known limits: the schema is SW-0008 test SQL, not an EF migration; the producer commits its outbox insert in its own transaction and no same-transaction state/outbox writer is exposed; no retry scheduler, dead-letter queue, telemetry, HTTP or external handler is claimed; the handler runs inside the transaction and external effects need their own idempotency.
+- Commit: `861ae04` (consumer), `afea3e6` (producer).
+
+## SW-0037 — Durable completion draft and startup recovery
+- Milestone: MVP
+- Priority: P0
+- Status: Review (Option A merged into `feature/SW-0034-integration`; gates passed; local main merge pending)
+- Dependencies: SW-0035
+- [x] Implementation
+- [x] Acceptance: A settled assistant completion is durably staged before the chat turn write; draft save requires a Pending owner/Agent/conversation-matching turn; a finalize failure leaves the turn Pending with the draft intact; the stale sweep preserves drafted turns; Host startup retries transient failures and completes Pending drafts at most once, removes drafts for matching Completed turns, and reports terminal/mismatched/corrupt drafts without overwriting them; a recorded reservation must be Settled/Released; draft sources are revalidated; the Admin report tolerates a previous schema and lists owner-scoped drafts; the residual windows are documented.
+- Evidence: 2026-12-13 implementation; 2026-12-14 integration and hardening. Added `chat_completion_draft` (migration `20261213013211_AddCompletionDrafts`), draft save/delete/recovery store methods, ChatService staging and failure handling, draft-aware stale sweep, Host startup recovery before the sweep, and the Admin draft group. Merged via `8987c56`; the follow-up fix records a draft-save failure as a typed error and surfaces it when direct finalization also fails. On the merged+fixed tree, `node scripts/quality.mjs` passed; `node tests/contracts/SW-0017/runner.mjs` passed including the new failure-injection test and all draft/recovery/restart groups; `node tests/contracts/SW-0017/browser.mjs` passed 40 matrix cases plus interaction, request-boundary and Host-restart resume checks; `node tests/contracts/SW-0036/runner.mjs` passed with the draft report group; `node tests/contracts/SW-0032/runner.mjs` passed with Docker Engine 29.7.2, Compose v5.5.0 and the Host-container startup draft-recovery phase. Residual windows are documented in [P0-ATOMICITY.md](P0-ATOMICITY.md). Not Run: a real process kill between settlement commit and draft write; a live long-running Host recovery trigger.
+- Commit: `227db5a`; review hardening `923139f`; docs `26206c6`; Admin group rename `794f0e1`; integration merge `8987c56`
+
 ## Backlog
+- Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host. SW-0017 is loopback-only and rejects non-loopback binding; broader exposure also needs TLS, origin/CSRF protection, per-route authorization, rate limiting and a multi-user data review.
+- Emit control-plane state changes to the durable outbox/event path once a consumer is authorized; SW-0013 commits state, receipts and audit only.
 - Evaluate embedding/reranking providers; decide exact model/versions.
 - Decide plugin IPC and sandbox after threat review.
 - Determine product logo and Chinese name; verify trademarks.

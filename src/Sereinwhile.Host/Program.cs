@@ -1,0 +1,604 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.FileProviders;
+using Sereinwhile.Chat;
+using Sereinwhile.ControlPlane;
+using Sereinwhile.Host;
+using Sereinwhile.Memory;
+using Sereinwhile.Memory.Postgres;
+using Sereinwhile.ModelProvider;
+using Sereinwhile.Persistence;
+using Sereinwhile.Policy;
+using Sereinwhile.Scheduler;
+
+var configuration = HostConfiguration.Load();
+
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory,
+});
+
+builder.Logging.ClearProviders();
+builder.Logging.AddSimpleConsole(options =>
+{
+    options.SingleLine = true;
+    options.TimestampFormat = "HH:mm:ss ";
+});
+builder.Logging.SetMinimumLevel(LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+
+// Finish in-flight streams before the Compose stop grace (30s) sends SIGKILL.
+builder.Services.Configure<HostOptions>(options =>
+{
+    options.ShutdownTimeout = TimeSpan.FromSeconds(20);
+});
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    options.Limits.MaxRequestBodySize = 1_048_576;
+    IPAddress address = string.Equals(configuration.BindAddress, "localhost", StringComparison.OrdinalIgnoreCase)
+        ? IPAddress.Loopback
+        : IPAddress.Parse(configuration.BindAddress);
+    options.Listen(address, configuration.Port, listen =>
+    {
+        if (configuration.UsesHttps)
+        {
+            listen.UseHttps(configuration.TlsCertPath!, configuration.TlsCertPassword ?? string.Empty);
+        }
+    });
+});
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+});
+
+builder.Services.AddSingleton(configuration);
+builder.Services.AddSingleton(configuration.Authorization);
+builder.Services.AddSingleton<IPolicyClock, SystemPolicyClock>();
+builder.Services.AddSingleton<IPolicyIdGenerator, GuidPolicyIdGenerator>();
+builder.Services.AddSingleton(_ => new AgentControlStore(configuration.ConnectionString));
+builder.Services.AddSingleton<IAgentControlStore>(services => services.GetRequiredService<AgentControlStore>());
+builder.Services.AddSingleton(_ => new ExecutionLedgerStore(configuration.ConnectionString));
+builder.Services.AddSingleton<IExecutionLedgerStore>(services => services.GetRequiredService<ExecutionLedgerStore>());
+builder.Services.AddSingleton<IProviderSecretResolver, EnvironmentProviderSecretResolver>();
+builder.Services.AddSingleton(_ => new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+builder.Services.AddSingleton<IModelProvider>(services =>
+    new OpenAiCompatibleModelProvider(services.GetRequiredService<HttpClient>()));
+builder.Services.AddSingleton<IProviderRouteResolver>(_ =>
+    new ConfiguredProviderRouteResolver(configuration.Route is null ? [] : [configuration.Route]));
+builder.Services.AddSingleton<ModelExecutionService>();
+builder.Services.AddSingleton<AgentControlService>();
+builder.Services.AddSingleton<IChatStore>(_ => new ChatStore(configuration.ConnectionString));
+builder.Services.AddSingleton<ChatService>();
+builder.Services.AddSingleton<IMemoryStore>(_ => new PostgresMemoryStore(configuration.ConnectionString));
+builder.Services.AddSingleton<MemoryRetriever>();
+builder.Services.AddSingleton<IChatContextSource, HostChatContextSource>();
+if (configuration.DreamingIntervalSeconds is not null)
+{
+    builder.Services.AddSingleton<ISchedulerStore>(
+        _ => new PostgresSchedulerStore(configuration.ConnectionString));
+    builder.Services.AddHostedService<DreamingHostedService>();
+}
+
+builder.Services.AddSingleton<HostBootstrap>();
+
+var app = builder.Build();
+
+await AgentControlStore.MigrateAsync(configuration.ConnectionString);
+await MemorySchema.ApplyAsync(configuration.ConnectionString);
+if (configuration.DreamingIntervalSeconds is not null)
+{
+    await SchedulerSchema.ApplyAsync(configuration.ConnectionString);
+}
+var chatStore = app.Services.GetRequiredService<IChatStore>();
+// Recover settled provider completions before the stale-turn sweep. A recovered
+// draft becomes a normal Completed turn; an unrecoverable draft stays for the
+// operator report and must not be overwritten.
+CompletionRecoveryResult recovered = await chatStore.RecoverCompletionDraftsAsync();
+if (recovered.Recovered + recovered.Removed + recovered.Conflicts + recovered.Failed > 0)
+{
+    Console.WriteLine(
+        $"Completion drafts: recovered={recovered.Recovered}, removed={recovered.Removed}, "
+        + $"conflicts={recovered.Conflicts}, failed={recovered.Failed}.");
+}
+
+// The Host is a single local process and has not accepted a request yet, so no
+// pending turn can still be executing. Every pending turn is an orphan left by a
+// stopped process and is marked interrupted without releasing its reservation.
+int stale = await chatStore.FailStaleTurnsAsync(DateTimeOffset.MaxValue);
+if (stale > 0)
+{
+    Console.WriteLine($"Marked {stale} interrupted chat turn(s); their reservations remain held.");
+}
+
+await app.Services.GetRequiredService<HostBootstrap>().RunAsync(configuration);
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    await next();
+});
+
+if (configuration.RequiresAuth)
+{
+    var authLimiter = new AuthFailureLimiter();
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path.Equals("/api/health", StringComparison.Ordinal))
+        {
+            await next();
+            return;
+        }
+
+        if (!HostAccessControl.IsAuthorized(context.Request, configuration.AccessToken!))
+        {
+            if (!authLimiter.TryAcquire(context.Connection.RemoteIpAddress?.ToString()))
+            {
+                context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                await context.Response.WriteAsJsonAsync(
+                    new ApiError("TooManyRequests", "Too many failed authentication attempts."));
+                return;
+            }
+
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.Headers.WWWAuthenticate = "Basic realm=\"Sereinwhile\", charset=\"UTF-8\"";
+            await context.Response.WriteAsJsonAsync(
+                new ApiError("Unauthorized", "A local access token is required."));
+            return;
+        }
+
+        if (HostAccessControl.IsMutating(context.Request) && !HostAccessControl.IsSameOrigin(context.Request))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(
+                new ApiError("OriginRejected", "The request origin is not allowed."));
+            return;
+        }
+
+        await next();
+    });
+}
+
+MapChatEndpoints(app, configuration);
+MapMemoryEndpoints(app, configuration);
+
+string webRoot = Path.IsPathRooted(configuration.WebRoot)
+    ? configuration.WebRoot
+    : Path.Combine(app.Environment.ContentRootPath, configuration.WebRoot);
+if (Directory.Exists(webRoot))
+{
+    var fileProvider = new PhysicalFileProvider(webRoot);
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = fileProvider });
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = fileProvider });
+    app.MapFallbackToFile("index.html", new StaticFileOptions { FileProvider = fileProvider });
+}
+else
+{
+    Console.WriteLine($"Web root not found at {webRoot}; serving API only.");
+}
+
+string bindBoundary = configuration.AllowRemote
+    ? $"remote single-owner profile (token required{(configuration.UsesHttps ? ", TLS" : string.Empty)})"
+    : configuration.AllowContainerBind
+        ? "container bind opt-in active; publish only to a loopback host interface"
+        : "loopback only";
+Console.WriteLine(
+    $"Sereinwhile host listening on {configuration.ListenUrl} ({bindBoundary}, single local owner).");
+Console.WriteLine(
+    configuration.Route is null
+        ? "No trusted provider route is configured; chat requests will fail closed."
+        : "A trusted provider route is configured; credential value is read only at call time.");
+
+await app.RunAsync();
+
+static void MapChatEndpoints(WebApplication app, HostConfiguration configuration)
+{
+    app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
+
+    app.MapGet("/api/host", () =>
+        Results.Ok(new HostDto(
+            "local",
+            configuration.RequiresAuth
+                ? configuration.UsesHttps ? "token-basic-tls" : "token-basic"
+                : "not-implemented-loopback-only",
+            "single-owner")));
+
+    app.MapGet("/api/roster", async (ChatService chat, CancellationToken cancellationToken) =>
+    {
+        ChatAgentListResult result = await chat.ListAgentsAsync(configuration.OwnerUserId, cancellationToken);
+        return result.Succeeded
+            ? Results.Ok(new RosterDto(result.Agents.Select(DtoMapper.FromAgent).ToArray()))
+            : Error(result.Error);
+    });
+
+    app.MapGet(
+        "/api/agents/{agentId:guid}/conversations",
+        async (Guid agentId, ChatService chat, CancellationToken cancellationToken) =>
+        {
+            ConversationListResult result = await chat.ListConversationsAsync(
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            return result.Succeeded
+                ? Results.Ok(result.Conversations.Select(DtoMapper.FromSummary).ToArray())
+                : Error(result.Error);
+        });
+
+    app.MapPost(
+        "/api/agents/{agentId:guid}/conversations",
+        async (
+            Guid agentId,
+            CreateConversationRequest request,
+            ChatService chat,
+            CancellationToken cancellationToken) =>
+        {
+            CreateConversationResult result = await chat.CreateConversationAsync(
+                new CreateConversationCommand(
+                    configuration.OwnerUserId,
+                    agentId,
+                    request.ConversationId,
+                    request.Title),
+                cancellationToken);
+            return result.Succeeded && result.Conversation is not null
+                ? Results.Ok(DtoMapper.FromSnapshot(
+                    new ConversationSnapshot(result.Conversation, [], null)))
+                : Error(result.Error);
+        });
+
+    app.MapGet(
+        "/api/conversations/{conversationId:guid}",
+        async (Guid conversationId, ChatService chat, CancellationToken cancellationToken) =>
+        {
+            ConversationReadResult result = await chat.GetConversationAsync(
+                configuration.OwnerUserId,
+                conversationId,
+                cancellationToken);
+            return result.Found && result.Snapshot is not null
+                ? Results.Ok(DtoMapper.FromSnapshot(result.Snapshot))
+                : Error(result.Error);
+        });
+
+    app.MapGet(
+        "/api/agents/{agentId:guid}/budget",
+        async (Guid agentId, ChatService chat, CancellationToken cancellationToken) =>
+        {
+            ChatBudgetResult result = await chat.GetBudgetAsync(
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            if (!result.Succeeded)
+            {
+                return Error(result.Error);
+            }
+
+            return Results.Ok(new BudgetResponseDto(
+                result.Budget is null ? null : DtoMapper.FromBudget(result.Budget)));
+        });
+
+    app.MapPost(
+        "/api/conversations/{conversationId:guid}/messages",
+        async (
+            HttpContext context,
+            Guid conversationId,
+            SendMessageRequest request,
+            ChatService chat,
+            HostConfiguration options) =>
+        {
+            ConversationReadResult preflight = await chat.GetConversationAsync(
+                options.OwnerUserId,
+                conversationId,
+                context.RequestAborted);
+            if (!preflight.Found)
+            {
+                await WriteErrorAsync(context, preflight.Error);
+                return;
+            }
+
+            context.Response.StatusCode = StatusCodes.Status200OK;
+            context.Response.ContentType = "text/event-stream";
+            context.Response.Headers.CacheControl = "no-cache, no-store";
+            context.Response.Headers["X-Accel-Buffering"] = "no";
+            context.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+
+            var command = new SendMessageCommand(
+                options.OwnerUserId,
+                conversationId,
+                request.MessageId,
+                request.Text,
+                request.IdempotencyKey,
+                options.Deadline,
+                options.MaxOutputTokens);
+            var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+            };
+            try
+            {
+                await foreach (ChatStreamEvent streamEvent in chat.SendAsync(command, context.RequestAborted))
+                {
+                    string json = JsonSerializer.Serialize(ChatEventDto.From(streamEvent), jsonOptions);
+                    await context.Response.WriteAsync($"data: {json}\n\n", context.RequestAborted);
+                    await context.Response.Body.FlushAsync(context.RequestAborted);
+                }
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                // The client stopped or disconnected. ChatService finalizes the
+                // pending turn as cancelled without persisting assistant output.
+            }
+            catch (IOException)
+            {
+                // The response stream closed. The chat iterator was disposed and
+                // finalized the turn without persisting assistant output.
+            }
+        });
+}
+
+static void MapMemoryEndpoints(WebApplication app, HostConfiguration configuration)
+{
+    app.MapGet(
+        "/api/agents/{agentId:guid}/memory",
+        async (
+            Guid agentId,
+            string? query,
+            string? subject,
+            string? predicate,
+            int? limit,
+            int? maxCharacters,
+            DateTimeOffset? at,
+            IMemoryStore memory,
+            MemoryRetriever retriever,
+            AgentControlService control,
+            CancellationToken cancellationToken) =>
+        {
+            IResult? missing = await RequireAgentAsync(
+                control,
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
+            var request = new MemoryRetrievalRequest(
+                configuration.OwnerUserId,
+                agentId,
+                at ?? DateTimeOffset.UtcNow,
+                subject,
+                predicate,
+                query,
+                limit ?? 12,
+                maxCharacters ?? 8_000);
+            MemoryRetrievalResult result = await retriever
+                .RetrieveAsync(memory, request, cancellationToken);
+            return result.Error == MemoryError.None
+                ? Results.Ok(new MemoryRecallDto(
+                    result.Hits.Select(MemoryDtoMapper.FromHit).ToArray(),
+                    result.Considered))
+                : Results.BadRequest(new ApiError(
+                    "InvalidRequest",
+                    result.Detail ?? "The memory query is invalid."));
+        });
+
+    app.MapPost(
+        "/api/agents/{agentId:guid}/memory",
+        async (
+            Guid agentId,
+            RememberMemoryRequest request,
+            IMemoryStore memory,
+            AgentControlService control,
+            CancellationToken cancellationToken) =>
+        {
+            IResult? missing = await RequireAgentAsync(
+                control,
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var candidate = new MemoryCandidate(
+                request.MemoryId ?? Guid.NewGuid(),
+                configuration.OwnerUserId,
+                agentId,
+                request.Subject,
+                request.Predicate,
+                request.Value,
+                request.ValidFrom ?? now,
+                request.ValidUntil,
+                new MemorySource(
+                    request.SourceId,
+                    request.SourceKind,
+                    request.SourceReference,
+                    now,
+                    request.Confidence),
+                request.DerivedFrom);
+            MemoryWriteResult result = await memory.RememberAsync(candidate, now, cancellationToken);
+            return result.Error switch
+            {
+                MemoryError.None when result.Fact is not null =>
+                    Results.Ok(new MemoryWriteDto(MemoryDtoMapper.FromFact(result.Fact), null)),
+                MemoryError.Duplicate when result.Fact is not null =>
+                    Results.Conflict(new MemoryWriteDto(MemoryDtoMapper.FromFact(result.Fact), null)),
+                MemoryError.Conflict when result.Conflict is not null =>
+                    Results.Conflict(new MemoryWriteDto(null, MemoryDtoMapper.FromFact(result.Conflict))),
+                _ => Results.BadRequest(new ApiError("InvalidRequest", "The memory fact is invalid.")),
+            };
+        });
+
+    app.MapPost(
+        "/api/agents/{agentId:guid}/memory/{memoryId:guid}/exclude",
+        async (
+            Guid agentId,
+            Guid memoryId,
+            ExcludeMemoryRequest request,
+            IMemoryStore memory,
+            AgentControlService control,
+            CancellationToken cancellationToken) =>
+        {
+            IResult? missing = await RequireAgentAsync(
+                control,
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
+            MemoryActionResult result = await memory.ExcludeAsync(
+                configuration.OwnerUserId,
+                agentId,
+                memoryId,
+                request.Until,
+                DateTimeOffset.UtcNow,
+                cancellationToken);
+            return MemoryAction(result);
+        });
+
+    app.MapPost(
+        "/api/agents/{agentId:guid}/memory/{memoryId:guid}/delete",
+        async (
+            Guid agentId,
+            Guid memoryId,
+            IMemoryStore memory,
+            AgentControlService control,
+            CancellationToken cancellationToken) =>
+        {
+            IResult? missing = await RequireAgentAsync(
+                control,
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
+            MemoryActionResult result = await memory.DeleteAsync(
+                configuration.OwnerUserId,
+                agentId,
+                memoryId,
+                DateTimeOffset.UtcNow,
+                cancellationToken);
+            return MemoryAction(result);
+        });
+
+    app.MapPost(
+        "/api/agents/{agentId:guid}/memory/{memoryId:guid}/supersede",
+        async (
+            Guid agentId,
+            Guid memoryId,
+            IMemoryStore memory,
+            AgentControlService control,
+            CancellationToken cancellationToken) =>
+        {
+            IResult? missing = await RequireAgentAsync(
+                control,
+                configuration.OwnerUserId,
+                agentId,
+                cancellationToken);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
+            MemoryActionResult result = await memory.SupersedeAsync(
+                configuration.OwnerUserId,
+                agentId,
+                memoryId,
+                DateTimeOffset.UtcNow,
+                cancellationToken);
+            return MemoryAction(result);
+        });
+}
+
+static async Task<IResult?> RequireAgentAsync(
+    AgentControlService control,
+    string ownerUserId,
+    Guid agentId,
+    CancellationToken cancellationToken)
+{
+    AgentReadResult agent = await control.GetAgentAsync(ownerUserId, agentId, cancellationToken);
+    if (agent.Found)
+    {
+        return null;
+    }
+
+    return agent.Error == AgentControlError.StoreFailure
+        ? Results.Json(
+            new ApiError("StoreFailure", "The Agent store is unavailable."),
+            statusCode: StatusCodes.Status503ServiceUnavailable)
+        : Results.NotFound(new ApiError("AgentNotFound", "The Agent was not found."));
+}
+
+static IResult MemoryAction(MemoryActionResult result) =>
+    result.Error switch
+    {
+        MemoryError.None => Results.NoContent(),
+        MemoryError.NotFound => Results.NotFound(
+            new ApiError("NotFound", "The memory fact was not found.")),
+        _ => Results.BadRequest(new ApiError("InvalidRequest", "The memory request is invalid.")),
+    };
+
+static IResult Error(ChatErrorCode error)
+{
+    string message = ErrorMessage(error);
+    return error switch
+    {
+        ChatErrorCode.AgentNotFound or ChatErrorCode.ConversationNotFound =>
+            Results.NotFound(new ApiError(error.ToString(), message)),
+        ChatErrorCode.InvalidRequest or ChatErrorCode.ContextTooLong =>
+            Results.BadRequest(new ApiError(error.ToString(), message)),
+        ChatErrorCode.ConversationRevoked or ChatErrorCode.IdempotencyConflict
+            or ChatErrorCode.TurnInProgress or ChatErrorCode.AgentPaused
+            or ChatErrorCode.AgentRevoked =>
+            Results.Conflict(new ApiError(error.ToString(), message)),
+        ChatErrorCode.StoreFailure =>
+            Results.Json(new ApiError(error.ToString(), message), statusCode: StatusCodes.Status503ServiceUnavailable),
+        ChatErrorCode.Cancelled =>
+            Results.BadRequest(new ApiError(error.ToString(), message)),
+        _ => Results.Json(new ApiError(error.ToString(), message), statusCode: StatusCodes.Status500InternalServerError),
+    };
+}
+
+static async Task WriteErrorAsync(HttpContext context, ChatErrorCode error)
+{
+    IResult result = Error(error);
+    await result.ExecuteAsync(context);
+}
+
+static string ErrorMessage(ChatErrorCode error) => error switch
+{
+    ChatErrorCode.InvalidRequest => "The request is invalid.",
+    ChatErrorCode.AgentNotFound => "The Agent was not found.",
+    ChatErrorCode.AgentPaused => "The Agent is paused.",
+    ChatErrorCode.AgentRevoked => "The Agent is revoked.",
+    ChatErrorCode.ConversationNotFound => "The conversation was not found.",
+    ChatErrorCode.ConversationRevoked => "The Agent is revoked; no new conversation can start.",
+    ChatErrorCode.ContextTooLong => "The conversation is too long for the configured context.",
+    ChatErrorCode.TurnInProgress => "A turn with this request key is already in progress.",
+    ChatErrorCode.IdempotencyConflict => "The request key conflicts with an existing turn.",
+    ChatErrorCode.ConfigurationUnavailable => "The host provider configuration is unavailable.",
+    ChatErrorCode.PolicyDenied => "The capability policy denied the request.",
+    ChatErrorCode.BudgetDenied => "The hard budget denied the request.",
+    ChatErrorCode.ProviderFailure => "The provider call failed.",
+    ChatErrorCode.EmptyResponse => "The provider completed without assistant text.",
+    ChatErrorCode.Interrupted => "The stream ended before a validated completion.",
+    ChatErrorCode.Cancelled => "The request was cancelled.",
+    ChatErrorCode.DeadlineExceeded => "The provider deadline elapsed.",
+    ChatErrorCode.StoreFailure => "The chat store is unavailable.",
+    _ => "The request failed.",
+};

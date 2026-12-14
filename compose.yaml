@@ -1,0 +1,151 @@
+# SW-0032 local application composition.
+#
+# The Host, PostgreSQL and deterministic synthetic provider run on a private
+# Docker network. The provider and database publish no host port. Only the Host
+# port is published, and its default host interface is loopback. The Host binds
+# 0.0.0.0 inside the container only because Docker's port publisher is outside
+# the container; SEREINWHILE_ALLOW_CONTAINER_BIND=1 is the explicit opt-in.
+# The default credentials below are local-only, non-secret demo values.
+
+name: sereinwhile-local
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${SEREINWHILE_DB_NAME:-sereinwhile}
+      POSTGRES_USER: ${SEREINWHILE_DB_USER:-sereinwhile}
+      POSTGRES_PASSWORD: ${SEREINWHILE_DB_PASSWORD:-sereinwhile-local-dev-only}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+    networks:
+      - internal
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 1.0
+    shm_size: 128mb
+    stop_grace_period: 30s
+    logging: *default-logging
+
+  provider:
+    build:
+      context: ./tests/contracts/SW-0032/provider
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      SEREINWHILE_PROVIDER_HOST: "0.0.0.0"
+      SEREINWHILE_PROVIDER_PORT: "8080"
+      SEREINWHILE_PROVIDER_TOKEN: ${SEREINWHILE_DEMO_PROVIDER_KEY:-local-demo-not-a-secret}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    networks:
+      - internal
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 64
+    mem_limit: 128m
+    cpus: 0.5
+    stop_grace_period: 10s
+    logging: *default-logging
+
+  host:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: on-failure:5
+    depends_on:
+      db:
+        condition: service_healthy
+      provider:
+        condition: service_healthy
+    environment:
+      SEREINWHILE_OWNER_USER_ID: ${SEREINWHILE_OWNER_USER_ID:-local-owner}
+      SEREINWHILE_DATABASE: "Host=db;Port=5432;Database=${SEREINWHILE_DB_NAME:-sereinwhile};Username=${SEREINWHILE_DB_USER:-sereinwhile};Password=${SEREINWHILE_DB_PASSWORD:-sereinwhile-local-dev-only};SSL Mode=Disable;Pooling=false;Timeout=15;Command Timeout=30"
+      SEREINWHILE_BIND_ADDRESS: "0.0.0.0"
+      SEREINWHILE_ALLOW_CONTAINER_BIND: "1"
+      SEREINWHILE_ALLOW_REMOTE: ${SEREINWHILE_ALLOW_REMOTE:-0}
+      SEREINWHILE_ACCESS_TOKEN: ${SEREINWHILE_ACCESS_TOKEN:-}
+      SEREINWHILE_TLS_CERT_PATH: ${SEREINWHILE_TLS_CERT_PATH:-}
+      SEREINWHILE_TLS_CERT_PASSWORD: ${SEREINWHILE_TLS_CERT_PASSWORD:-}
+      SEREINWHILE_PORT: "5217"
+      SEREINWHILE_WEB_ROOT: /app/wwwroot
+      SEREINWHILE_PROVIDER: synthetic-openai-compatible
+      SEREINWHILE_MODEL: sereinwhile-synthetic-1
+      SEREINWHILE_SECRET_KEY_NAME: SEREINWHILE_DEMO_PROVIDER_KEY
+      SEREINWHILE_ENDPOINT: http://provider:8080/v1/chat/completions
+      SEREINWHILE_PRICE_INPUT_UNITS_PER_MILLION: "1000000"
+      SEREINWHILE_PRICE_OUTPUT_UNITS_PER_MILLION: "2000000"
+      SEREINWHILE_MAX_OUTPUT_TOKENS: "256"
+      SEREINWHILE_DEADLINE_SECONDS: "60"
+      SEREINWHILE_DREAMING_INTERVAL_SECONDS: ${SEREINWHILE_DREAMING_INTERVAL_SECONDS:-}
+      SEREINWHILE_BOOTSTRAP_SCENARIO: demo
+      SEREINWHILE_DEMO_GRANT_EXPIRY: ${SEREINWHILE_DEMO_GRANT_EXPIRY:-2030-12-31T23:59:59Z}
+      SEREINWHILE_DEMO_INCLUDE_REVOKED: "1"
+      SEREINWHILE_DEMO_PROVIDER_KEY: ${SEREINWHILE_DEMO_PROVIDER_KEY:-local-demo-not-a-secret}
+    volumes:
+      - ${SEREINWHILE_CERT_DIR:-./certs}:/certs:ro
+    ports:
+      - "${SEREINWHILE_PUBLISH_INTERFACE:-127.0.0.1}:${SEREINWHILE_PUBLISH_PORT:-5217}:5217"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5217'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - internal
+      - edge
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 1.0
+    stop_grace_period: 30s
+    logging: *default-logging
+
+volumes:
+  postgres-data:
+    name: ${SEREINWHILE_VOLUME_NAME:-sereinwhile-postgres-data}
+
+networks:
+  internal:
+    name: ${SEREINWHILE_NETWORK_NAME:-sereinwhile-internal}
+    internal: true
+  edge:
+    name: ${SEREINWHILE_EDGE_NETWORK_NAME:-sereinwhile-edge}
+    driver: bridge

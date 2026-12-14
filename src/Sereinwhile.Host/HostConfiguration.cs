@@ -1,0 +1,426 @@
+using System.Globalization;
+using Sereinwhile.Chat;
+using Sereinwhile.ModelProvider;
+using Sereinwhile.Policy;
+
+namespace Sereinwhile.Host;
+
+/// <summary>
+/// Trusted host configuration. Owner identity, provider endpoint, credential key
+/// name, integer price and chat authorization values are read only from the
+/// environment. The browser never supplies them. The host is deliberately
+/// loopback-only in this slice; broader exposure requires an authentication
+/// decision that is not implemented here.
+/// </summary>
+public sealed class HostConfiguration
+{
+    public const string DefaultBindAddress = HostBindPolicy.DefaultBindAddress;
+    public const int DefaultPort = 5217;
+    public const int DefaultMaxOutputTokens = 512;
+    public const int DefaultDeadlineSeconds = 120;
+    public const string DefaultDemoGrantExpiry = "2030-12-31T23:59:59Z";
+
+    private static readonly DateTimeOffset DefaultDemoGrantExpiryValue = DateTimeOffset.Parse(
+        DefaultDemoGrantExpiry,
+        CultureInfo.InvariantCulture,
+        DateTimeStyles.AdjustToUniversal);
+
+    private HostConfiguration(
+        string ownerUserId,
+        string connectionString,
+        string bindAddress,
+        bool allowContainerBind,
+        bool allowRemote,
+        string? accessToken,
+        string? tlsCertPath,
+        string? tlsCertPassword,
+        int port,
+        string webRoot,
+        ModelProviderRoute? route,
+        string capability,
+        string operation,
+        string purpose,
+        string scopeId,
+        int policyVersion,
+        int maxOutputTokens,
+        TimeSpan deadline,
+        string? bootstrapScenario,
+        DateTimeOffset demoGrantExpiry,
+        bool includeRevokedDemoAgent,
+        int? dreamingIntervalSeconds)
+    {
+        OwnerUserId = ownerUserId;
+        ConnectionString = connectionString;
+        BindAddress = bindAddress;
+        AllowContainerBind = allowContainerBind;
+        AllowRemote = allowRemote;
+        AccessToken = accessToken;
+        TlsCertPath = tlsCertPath;
+        TlsCertPassword = tlsCertPassword;
+        Port = port;
+        WebRoot = webRoot;
+        Route = route;
+        Capability = capability;
+        Operation = operation;
+        Purpose = purpose;
+        ScopeId = scopeId;
+        PolicyVersion = policyVersion;
+        MaxOutputTokens = maxOutputTokens;
+        Deadline = deadline;
+        BootstrapScenario = bootstrapScenario;
+        DemoGrantExpiry = demoGrantExpiry;
+        IncludeRevokedDemoAgent = includeRevokedDemoAgent;
+        DreamingIntervalSeconds = dreamingIntervalSeconds;
+    }
+
+    public string OwnerUserId { get; }
+
+    public string ConnectionString { get; }
+
+    public string BindAddress { get; }
+
+    /// <summary>
+    /// True when the explicit container opt-in is enabled. It permits only a
+    /// wildcard bind; a specific non-loopback address is still rejected. It does
+    /// not change the Compose host-side loopback publication default.
+    /// </summary>
+    public bool AllowContainerBind { get; }
+
+    /// <summary>
+    /// True when the owner explicitly enabled the remote single-user profile. It
+    /// requires an access token and a TLS certificate; the default remains
+    /// loopback-only.
+    /// </summary>
+    public bool AllowRemote { get; }
+
+    public string? AccessToken { get; }
+
+    public string? TlsCertPath { get; }
+
+    public string? TlsCertPassword { get; }
+
+    public bool RequiresAuth => AccessToken is not null;
+
+    public bool UsesHttps => TlsCertPath is not null;
+
+    public int Port { get; }
+
+    public string WebRoot { get; }
+
+    public ModelProviderRoute? Route { get; }
+
+    public string Capability { get; }
+
+    public string Operation { get; }
+
+    public string Purpose { get; }
+
+    public string ScopeId { get; }
+
+    public int PolicyVersion { get; }
+
+    public int MaxOutputTokens { get; }
+
+    public TimeSpan Deadline { get; }
+
+    public string? BootstrapScenario { get; }
+
+    /// <summary>
+    /// Synthetic local demo grant expiry. It is fixed so repeated host starts keep
+    /// the original grant rather than rotating it. It is not a production grant.
+    /// </summary>
+    public DateTimeOffset DemoGrantExpiry { get; }
+
+    /// <summary>
+    /// Adds the local revoked-Agent seed so the fail-closed revocation path can be
+    /// inspected and smoke-tested. It is off by default and only used by the demo
+    /// bootstrap.
+    /// </summary>
+    public bool IncludeRevokedDemoAgent { get; }
+
+    /// <summary>
+    /// Opt-in period for the local Dreaming scheduler loop. Null disables the
+    /// loop; a value is clamped by the host parser to 1-3600 seconds.
+    /// </summary>
+    public int? DreamingIntervalSeconds { get; }
+
+    public ChatAuthorizationOptions Authorization =>
+        new(Capability, Operation, Purpose, ScopeId, BudgetCategory.UserInteraction, PolicyVersion);
+
+    public string ListenUrl =>
+        BindAddress.Contains(':', StringComparison.Ordinal)
+            ? $"{(UsesHttps ? "https" : "http")}://[{BindAddress}]:{Port.ToString(CultureInfo.InvariantCulture)}"
+            : $"{(UsesHttps ? "https" : "http")}://{BindAddress}:{Port.ToString(CultureInfo.InvariantCulture)}";
+
+    public static HostConfiguration Load()
+    {
+        string owner = Require("SEREINWHILE_OWNER_USER_ID");
+        if (!IsIdentifier(owner))
+        {
+            throw new InvalidOperationException(
+                "SEREINWHILE_OWNER_USER_ID must be a bounded identifier without whitespace.");
+        }
+
+        string connectionString = Require("SEREINWHILE_DATABASE");
+        bool allowContainerBind = ReadBoolean(HostBindPolicy.ContainerOptInVariable, fallback: false);
+        bool allowRemote = ReadBoolean("SEREINWHILE_ALLOW_REMOTE", fallback: false);
+        string bindAddress = HostBindPolicy.Resolve(
+            Optional("SEREINWHILE_BIND_ADDRESS"),
+            allowContainerBind,
+            allowRemote);
+        string? accessToken = Optional("SEREINWHILE_ACCESS_TOKEN");
+        string? tlsCertPath = Optional("SEREINWHILE_TLS_CERT_PATH");
+        string? tlsCertPassword = Optional("SEREINWHILE_TLS_CERT_PASSWORD");
+        if (accessToken is not null
+            && (accessToken.Length is < 32 or > 256 || accessToken.Any(char.IsWhiteSpace) || accessToken.Any(char.IsControl)))
+        {
+            throw new InvalidOperationException(
+                "SEREINWHILE_ACCESS_TOKEN must be 32-256 non-whitespace, non-control characters.");
+        }
+
+        if (allowRemote && (accessToken is null || tlsCertPath is null))
+        {
+            throw new InvalidOperationException(
+                "SEREINWHILE_ALLOW_REMOTE=1 requires SEREINWHILE_ACCESS_TOKEN and SEREINWHILE_TLS_CERT_PATH.");
+        }
+
+        int port = ReadInt("SEREINWHILE_PORT", DefaultPort, 1, 65_535);
+        string webRoot = Optional("SEREINWHILE_WEB_ROOT") ?? "wwwroot";
+        int maxOutputTokens = ReadInt("SEREINWHILE_MAX_OUTPUT_TOKENS", DefaultMaxOutputTokens, 1, 1_000_000);
+        int deadlineSeconds = ReadInt("SEREINWHILE_DEADLINE_SECONDS", DefaultDeadlineSeconds, 1, 600);
+        string capability = Optional("SEREINWHILE_CHAT_CAPABILITY") ?? "model.completion";
+        string operation = Optional("SEREINWHILE_CHAT_OPERATION") ?? "invoke";
+        string purpose = Optional("SEREINWHILE_CHAT_PURPOSE") ?? "user-interaction";
+        string scopeId = Optional("SEREINWHILE_CHAT_SCOPE") ?? "local";
+        int policyVersion = ReadInt("SEREINWHILE_CHAT_POLICY_VERSION", 1, 1, int.MaxValue);
+        if (!IsIdentifier(capability)
+            || !IsIdentifier(operation)
+            || !IsIdentifier(scopeId)
+            || string.IsNullOrWhiteSpace(purpose)
+            || purpose.Length > 256
+            || purpose.Any(char.IsControl))
+        {
+            throw new InvalidOperationException("The chat authorization configuration is invalid.");
+        }
+
+        string? bootstrapScenario = Optional("SEREINWHILE_BOOTSTRAP_SCENARIO");
+        if (bootstrapScenario is not null
+            && !string.Equals(bootstrapScenario, "demo", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("SEREINWHILE_BOOTSTRAP_SCENARIO supports only 'demo'.");
+        }
+
+        DateTimeOffset demoGrantExpiry = ReadDateTimeOffset(
+            "SEREINWHILE_DEMO_GRANT_EXPIRY",
+            DefaultDemoGrantExpiryValue);
+        bool includeRevokedDemoAgent = ReadBoolean(
+            "SEREINWHILE_DEMO_INCLUDE_REVOKED",
+            fallback: false);
+        int? dreamingIntervalSeconds = null;
+        string? dreamingInterval = Optional("SEREINWHILE_DREAMING_INTERVAL_SECONDS");
+        if (dreamingInterval is not null)
+        {
+            if (!int.TryParse(
+                    dreamingInterval,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out int interval)
+                || interval is < 1 or > 3_600)
+            {
+                throw new InvalidOperationException(
+                    "SEREINWHILE_DREAMING_INTERVAL_SECONDS must be an integer between 1 and 3600.");
+            }
+
+            dreamingIntervalSeconds = interval;
+        }
+
+        ModelProviderRoute? route = LoadRoute();
+        if (bootstrapScenario is not null && route is null)
+        {
+            throw new InvalidOperationException(
+                "The demo bootstrap requires a complete trusted provider route and price.");
+        }
+
+        return new HostConfiguration(
+            owner,
+            connectionString,
+            bindAddress,
+            allowContainerBind,
+            allowRemote,
+            accessToken,
+            tlsCertPath,
+            tlsCertPassword,
+            port,
+            webRoot,
+            route,
+            capability,
+            operation,
+            purpose,
+            scopeId,
+            policyVersion,
+            maxOutputTokens,
+            TimeSpan.FromSeconds(deadlineSeconds),
+            bootstrapScenario,
+            demoGrantExpiry,
+            includeRevokedDemoAgent,
+            dreamingIntervalSeconds);
+    }
+
+    private static ModelProviderRoute? LoadRoute()
+    {
+        string? provider = Optional("SEREINWHILE_PROVIDER");
+        string? model = Optional("SEREINWHILE_MODEL");
+        string? secretKeyName = Optional("SEREINWHILE_SECRET_KEY_NAME");
+        string? endpointText = Optional("SEREINWHILE_ENDPOINT");
+        string? inputPriceText = Optional("SEREINWHILE_PRICE_INPUT_UNITS_PER_MILLION");
+        string? outputPriceText = Optional("SEREINWHILE_PRICE_OUTPUT_UNITS_PER_MILLION");
+        bool any = provider is not null
+            || model is not null
+            || secretKeyName is not null
+            || endpointText is not null
+            || inputPriceText is not null
+            || outputPriceText is not null;
+        if (!any)
+        {
+            return null;
+        }
+
+        if (provider is null
+            || model is null
+            || secretKeyName is null
+            || endpointText is null
+            || inputPriceText is null
+            || outputPriceText is null)
+        {
+            throw new InvalidOperationException(
+                "A configured route requires provider, model, secret-key name, endpoint and both prices.");
+        }
+
+        if (!Uri.TryCreate(endpointText, UriKind.Absolute, out Uri? endpoint)
+            || (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Scheme != Uri.UriSchemeHttp)
+            || !string.IsNullOrEmpty(endpoint.UserInfo))
+        {
+            throw new InvalidOperationException("SEREINWHILE_ENDPOINT must be an absolute HTTP(S) endpoint.");
+        }
+
+        if (!long.TryParse(inputPriceText, NumberStyles.None, CultureInfo.InvariantCulture, out long inputPrice)
+            || !long.TryParse(outputPriceText, NumberStyles.None, CultureInfo.InvariantCulture, out long outputPrice))
+        {
+            throw new InvalidOperationException("The configured price must be a non-negative integer.");
+        }
+
+        var route = new ModelProviderRoute(
+            provider,
+            model,
+            endpoint,
+            secretKeyName,
+            new ModelPrice(inputPrice, outputPrice));
+        if (!route.IsValid)
+        {
+            throw new InvalidOperationException(
+                "The configured route is invalid; the price must be positive and all selectors bounded.");
+        }
+
+        return route;
+    }
+
+    private static string Require(string name) =>
+        Optional(name) ?? throw new InvalidOperationException($"{name} is required.");
+
+    private static string? Optional(string name)
+    {
+        string? value = Environment.GetEnvironmentVariable(name);
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    private static int ReadInt(string name, int fallback, int minimum, int maximum)
+    {
+        string? text = Optional(name);
+        if (text is null)
+        {
+            return fallback;
+        }
+
+        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value)
+            || value < minimum
+            || value > maximum)
+        {
+            throw new InvalidOperationException($"{name} must be an integer between {minimum} and {maximum}.");
+        }
+
+        return value;
+    }
+
+    private static bool ReadBoolean(string name, bool fallback)
+    {
+        string? text = Optional(name);
+        if (text is null)
+        {
+            return fallback;
+        }
+
+        if (string.Equals(text, "1", StringComparison.Ordinal)
+            || string.Equals(text, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (string.Equals(text, "0", StringComparison.Ordinal)
+            || string.Equals(text, "false", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        throw new InvalidOperationException($"{name} must be 0 or 1.");
+    }
+
+    private static DateTimeOffset ReadDateTimeOffset(string name, DateTimeOffset fallback)
+    {
+        string? text = Optional(name);
+        if (text is null)
+        {
+            return fallback;
+        }
+
+        if (!DateTimeOffset.TryParse(
+                text,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out DateTimeOffset value)
+            || value == default)
+        {
+            throw new InvalidOperationException($"{name} must be an ISO 8601 date-time with an offset.");
+        }
+
+        return value;
+    }
+
+    private static bool IsIdentifier(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 128)
+        {
+            return false;
+        }
+
+        if (!string.Equals(value, value.Trim(), StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        foreach (char character in value)
+        {
+            if (char.IsControl(character) || char.IsWhiteSpace(character))
+            {
+                return false;
+            }
+
+            if (!char.IsLetterOrDigit(character)
+                && character is not ('.' or '_' or '-' or ':' or '/' or '@'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

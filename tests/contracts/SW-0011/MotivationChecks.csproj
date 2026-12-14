@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <RootNamespace>SW0011.MotivationChecks</RootNamespace>
+    <AssemblyName>SW0011.MotivationChecks</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Sereinwhile.Motivation\Sereinwhile.Motivation.csproj" />
+    <ProjectReference Include="..\..\..\src\Sereinwhile.Cognition\Sereinwhile.Cognition.csproj" />
+  </ItemGroup>
+
+</Project>
