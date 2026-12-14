@@ -19,6 +19,57 @@ widens scope. Blocked rounds block their dependents.
   superellipse implementation rules and effects budget. Commit `a33aa70` is the
   last backend follow-up; planning docs follow this task.
 
+### User interaction and initialization design (required across rounds)
+
+The product must include a complete first-run experience, not only feature pages:
+
+- **Fresh install / setup state**: a fresh volume with no owner setup enters a
+  restricted setup mode (only setup/auth/diagnostics endpoints); existing volumes
+  detect the existing owner/Agents and skip setup to login/workstation.
+- **Bootstrap proof**: one-time setup code printed once to the Host console,
+  single-use, expires after setup completes and is never reused/logged later.
+- **Wizard sequence**: environment diagnostics (DB/provider route/secret presence
+  only, never secret values) -> owner auth/session creation -> provider readiness
+  check with explicit bounded test action -> create first Agent (default Lvy Ma
+  persona or custom, explicit default budget/grant, all autonomy off) -> finish
+  into the workstation. No marketing hero or fake demo success.
+- **Login/session/logout**: owner login, safe return path, logout/change token,
+  CSRF/origin protection, clear permission/expired-session states; dev no-auth
+  test mode only behind an explicit env flag, never a default.
+- **Product-wide interaction patterns**: every autonomous feature shows default
+  off, budget, last run, pause/revoke; approval cards show exact scope; destructive
+  actions confirm with typed consequences; empty/loading/error/offline/permission
+  states are designed; keyboard/focus/IME/reduced-motion verified on desktop and
+  mobile independently. Details of each screen are confirmed before UI rounds.
+- **Visual language**: Digital Humanism moss/forest/warm/sage/gold workstation;
+  approved superellipse buttons/containers/inputs; restrained luminous depth,
+  spring/reveal motion and calm status signaling; no tacky neon/glass/particle
+  effects.
+
+Confirmed initialization decisions (2026-12-15):
+
+- Provider address/model/key are configured only through host env/Admin CLI;
+  the browser wizard never collects or stores provider keys. The wizard shows
+  host-side configuration/readiness diagnostics and guides the exact next step.
+- One-time setup code is printed once to the Host console; the wizard exchanges
+  it to set an owner token/passphrase and establish an owner session. Local and
+  remote workspaces require that session/token; remote requires TLS; an explicit
+  dev/test no-auth mode may remain only through a clearly marked env flag and
+  must never be the clean-install default. Dev stack behavior requested earlier
+  is preserved via explicit dev configuration, not by weakening the product
+  default.
+- First Agent creation defaults to Lvy Ma persona with editable name/budget and
+  explicit basic grant; the user can edit or skip it; all autonomy stays off.
+- Provider not configured or failed readiness allows finishing local setup into
+  a clear "provider pending" read-only workspace with guidance and no fake
+  success; chat/model functions fail closed until configured.
+- Existing workspace data is detected and preserved; setup skips first-Agent
+  creation but still creates the owner credential.
+
+Wizard UI implementation uses the Round 6/8 beUI + superellipse foundation;
+Round 2 implements the backend setup/auth/diagnostics/admin-CLI contract and
+packaging that the wizard consumes.
+
 ### Round 1 — Build truth (P0)
 
 - [x] **SW-0054 — Reproducible clean build and baseline gates.**
@@ -35,13 +86,20 @@ widens scope. Blocked rounds block their dependents.
 
 ### Round 2 — Installable product (P0)
 
-- [ ] **SW-0055 — Onboarding, production profile and packaging.**
-  Non-demo first-run path (create owner/config route/create first Agent safely,
-  or an explicit local bootstrap script), documented Admin CLI workflows, safe
-  default loopback/auth/token/TLS onboarding, backup/upgrade notes, bilingual
-  quickstart README, compose profiles for local vs remote. Acceptance: a fresh
-  volume can be onboarded end-to-end using only documented steps; no real
-  credential is required or printed by tests.
+- [ ] **SW-0055 — Owner onboarding backend, auth/session and production profile.**
+  Implement the confirmed first-run contract: setup-state detection with
+  existing-data preservation, one-time console setup code, owner credential
+  hashing/session login/logout/me with cookie/CSRF/origin safety and
+  decision-B token compatibility, explicit dev no-auth test mode separate from
+  the clean-install default, provider-readiness diagnostics (no secret values,
+  no paid test call), and safe first Agent creation/reuse through setup and the
+  Admin CLI (`init`) with Lvy Ma default, editable budget and explicit basic
+  grant, all autonomy off. Add production compose/profile/env/docs including
+  loopback default, remote TLS/token guidance, backup/upgrade notes and a
+  bilingual quickstart; preserve the running dev stack behavior via explicit
+  dev configuration. Acceptance: fresh-volume onboarding backend contract works
+  and is tested without live paid calls or real secrets; existing data is
+  preserved; unauthenticated management/setup mutations fail closed.
 
 ### Round 3 — Durable lifecycle and reliability (P0)
 
@@ -103,12 +161,15 @@ widens scope. Blocked rounds block their dependents.
 
 ### Round 8 — Control center UI (P0)
 
-- [ ] **SW-0062 — Agent, model, budget, grants and setup UI.**
-  Onboarding/settings for Agent creation/configuration, provider/model status,
+- [ ] **SW-0062 — Setup wizard, login and control center UI.**
+  The confirmed first-run wizard (setup code, owner credential/session,
+  provider diagnostics with exact env/CLI guidance, default Lvy Ma first
+  Agent editable/skippable) plus login/logout, Agent creation/configuration,
   pause/resume/revoke, budget visibility and capability grants under the
-  approved auth model; expose clear errors when the host route is not
-  configured. Acceptance: a user can complete the documented MVP setup and
-  pause/revoke flow in the UI; server-side secret handling is unchanged.
+  approved owner-auth model; expose clear errors when the host route is not
+  configured. Acceptance: a user can complete onboarding and pause/revoke flow
+  in the UI; server-side secret handling is unchanged; desktop/mobile
+  light/dark and accessibility screenshots recorded.
 
 ### Round 9 — Memory, profile and cognition UI (P1)
 
