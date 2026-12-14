@@ -17,6 +17,8 @@
     <ProjectReference Include="..\Sereinwhile.ControlPlane\Sereinwhile.ControlPlane.csproj" />
     <ProjectReference Include="..\Sereinwhile.Evolution\Sereinwhile.Evolution.csproj" />
     <ProjectReference Include="..\Sereinwhile.Evolution.Postgres\Sereinwhile.Evolution.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Exploration\Sereinwhile.Exploration.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Exploration.Postgres\Sereinwhile.Exploration.Postgres.csproj" />
     <ProjectReference Include="..\Sereinwhile.Memory.Postgres\Sereinwhile.Memory.Postgres.csproj" />
     <ProjectReference Include="..\Sereinwhile.Memory.Worker\Sereinwhile.Memory.Worker.csproj" />
     <ProjectReference Include="..\Sereinwhile.ModelProvider\Sereinwhile.ModelProvider.csproj" />

@@ -6,6 +6,7 @@ using Microsoft.Extensions.FileProviders;
 using Sereinwhile.Chat;
 using Sereinwhile.ControlPlane;
 using Sereinwhile.Evolution.Postgres;
+using Sereinwhile.Exploration.Postgres;
 using Sereinwhile.Host;
 using Sereinwhile.Memory;
 using Sereinwhile.Memory.Postgres;
@@ -93,6 +94,7 @@ builder.Services.AddSingleton(_ => new PostgresWorldStore(configuration.Connecti
 builder.Services.AddSingleton<ITaskStore>(_ => new PostgresTaskStore(configuration.ConnectionString));
 builder.Services.AddSingleton<DurableTaskService>();
 builder.Services.AddSingleton(_ => new PostgresEvolutionStore(configuration.ConnectionString));
+builder.Services.AddSingleton(_ => new PostgresDiscoveryStore(configuration.ConnectionString));
 if (configuration.DreamingIntervalSeconds is not null)
 {
     builder.Services.AddSingleton<ISchedulerStore>(
@@ -110,6 +112,7 @@ await ProfileSchema.ApplyAsync(configuration.ConnectionString);
 await WorldSchema.ApplyAsync(configuration.ConnectionString);
 await TaskSchema.ApplyAsync(configuration.ConnectionString);
 await EvolutionSchema.ApplyAsync(configuration.ConnectionString);
+await RadarSchema.ApplyAsync(configuration.ConnectionString);
 if (configuration.DreamingIntervalSeconds is not null)
 {
     await SchedulerSchema.ApplyAsync(configuration.ConnectionString);
@@ -190,6 +193,7 @@ HostProfileEndpoints.Map(app, configuration);
 HostWorldEndpoints.Map(app, configuration);
 HostTaskEndpoints.Map(app, configuration);
 HostEvolutionEndpoints.Map(app, configuration);
+HostRadarEndpoints.Map(app, configuration);
 
 string webRoot = Path.IsPathRooted(configuration.WebRoot)
     ? configuration.WebRoot
