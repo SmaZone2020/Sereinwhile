@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.FileProviders;
 using Sereinwhile.Chat;
 using Sereinwhile.ControlPlane;
+using Sereinwhile.Evolution.Postgres;
 using Sereinwhile.Host;
 using Sereinwhile.Memory;
 using Sereinwhile.Memory.Postgres;
@@ -91,6 +92,7 @@ builder.Services.AddSingleton<IChatSystemPromptSource, HostChatSystemPromptSourc
 builder.Services.AddSingleton(_ => new PostgresWorldStore(configuration.ConnectionString));
 builder.Services.AddSingleton<ITaskStore>(_ => new PostgresTaskStore(configuration.ConnectionString));
 builder.Services.AddSingleton<DurableTaskService>();
+builder.Services.AddSingleton(_ => new PostgresEvolutionStore(configuration.ConnectionString));
 if (configuration.DreamingIntervalSeconds is not null)
 {
     builder.Services.AddSingleton<ISchedulerStore>(
@@ -107,6 +109,7 @@ await MemorySchema.ApplyAsync(configuration.ConnectionString);
 await ProfileSchema.ApplyAsync(configuration.ConnectionString);
 await WorldSchema.ApplyAsync(configuration.ConnectionString);
 await TaskSchema.ApplyAsync(configuration.ConnectionString);
+await EvolutionSchema.ApplyAsync(configuration.ConnectionString);
 if (configuration.DreamingIntervalSeconds is not null)
 {
     await SchedulerSchema.ApplyAsync(configuration.ConnectionString);
@@ -186,6 +189,7 @@ MapMemoryEndpoints(app, configuration);
 HostProfileEndpoints.Map(app, configuration);
 HostWorldEndpoints.Map(app, configuration);
 HostTaskEndpoints.Map(app, configuration);
+HostEvolutionEndpoints.Map(app, configuration);
 
 string webRoot = Path.IsPathRooted(configuration.WebRoot)
     ? configuration.WebRoot
