@@ -13,6 +13,7 @@ using Sereinwhile.Persistence;
 using Sereinwhile.Policy;
 using Sereinwhile.Profile.Postgres;
 using Sereinwhile.Scheduler;
+using Sereinwhile.WorldModel.Postgres;
 
 var configuration = HostConfiguration.Load();
 HostPrompts prompts = HostPrompts.Load(configuration.PromptsRoot, AppContext.BaseDirectory);
@@ -85,6 +86,7 @@ builder.Services.AddSingleton<MemoryRetriever>();
 builder.Services.AddSingleton<IChatContextSource, HostChatContextSource>();
 builder.Services.AddSingleton(_ => new PostgresProfileStore(configuration.ConnectionString));
 builder.Services.AddSingleton<IChatSystemPromptSource, HostChatSystemPromptSource>();
+builder.Services.AddSingleton(_ => new PostgresWorldStore(configuration.ConnectionString));
 if (configuration.DreamingIntervalSeconds is not null)
 {
     builder.Services.AddSingleton<ISchedulerStore>(
@@ -99,6 +101,7 @@ var app = builder.Build();
 await AgentControlStore.MigrateAsync(configuration.ConnectionString);
 await MemorySchema.ApplyAsync(configuration.ConnectionString);
 await ProfileSchema.ApplyAsync(configuration.ConnectionString);
+await WorldSchema.ApplyAsync(configuration.ConnectionString);
 if (configuration.DreamingIntervalSeconds is not null)
 {
     await SchedulerSchema.ApplyAsync(configuration.ConnectionString);
@@ -176,6 +179,7 @@ if (configuration.RequiresAuth)
 MapChatEndpoints(app, configuration);
 MapMemoryEndpoints(app, configuration);
 HostProfileEndpoints.Map(app, configuration);
+HostWorldEndpoints.Map(app, configuration);
 
 string webRoot = Path.IsPathRooted(configuration.WebRoot)
     ? configuration.WebRoot
