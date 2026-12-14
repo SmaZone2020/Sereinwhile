@@ -1,7 +1,51 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0055 committed on local main)
-Updated by: supervised Round 2 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0056 committed on local main)
+Updated by: supervised Round 3 implementation, verified by supervisor
+
+## SW-0056 ordered migrations, retention and Option A reconciliation (2026-12-15)
+
+Committed locally on `main`; supervisor re-ran quality and the SW-0056 runner.
+
+- **Ordered tracked migrations:** `Sereinwhile.Schema` runs EF migrations first
+  (existing `public.__EFMigrationsHistory` untouched), then ordered SQL-managed
+  schemas recorded in `sereinwhile.schema_migration` (owner auth, memory,
+  profile, world, tasks, evolution, radar, cognition, outbox, inbox, scheduler).
+  Host startup and Admin operational commands/`init` use it; old populated
+  volumes are adopted by running the existing idempotent scripts once and
+  recording them, without rewriting existing EF chat migrations. Checksum, name,
+  unknown/newer and out-of-order state fail closed. Individual schema ApplyAsync
+  methods remain for existing fixtures.
+- **Retention is opt-in and dry-run by default:** `Sereinwhile.Admin retention
+  [--apply]` (plus `--days` 1-3650 default 30 / `SEREINWHILE_RETENTION_DAYS`,
+  `--batch-size` 1-10000 default 500 / `SEREINWHILE_RETENTION_BATCH_SIZE`,
+  `--max-batches` 1-1000 default 20). Only owner/tenant-scoped processed outbox
+  rows (with effects/receipts first), old cognitive events, old Read inbox items,
+  stale Radar discoveries and expired opted-out Radar topics are deleted in
+  bounded transactions. Unprocessed outbox, budget ledger and
+  Agent/chat/memory/profile/world/task/evolution domain rows are never deleted.
+  **Back up the database before any `--apply`.**
+- **Option A stays selected; reconcile is explicit:** `Sereinwhile.Admin
+  reconcile [--apply] [--stale-minutes 1-10080]` reports owner-scoped settled
+  reservations without a completed turn, unfinalized/interrupted turns with
+  reservation state/retention, and completion drafts with conflict reasons.
+  `--apply` only deletes redundant drafts for matching Completed turns and marks
+  stale Pending turns with Settled reservations and no draft as
+  `Failed`/`Interrupted` (`reservation_retained=false`, default stale threshold
+  15 minutes). It never mutates budget ledger rows, never completes drafts
+  (Host startup recovery still owns that), and keeps conflict drafts plus
+  settled ledger orphans report-only. Option B/C was not reopened.
+- **Verification in working tree:** `node scripts/quality.mjs`, `node
+  tests/contracts/SW-0056/runner.mjs`, and the existing `SW-0017`, `SW-0036`,
+  `SW-0055` and isolated `SW-0032` runners all passed (SW-0032 included its
+  full isolated Docker runtime smoke and removed only its own project
+  resources; the existing dev stack/volume and untracked `.env` were not
+  touched). Live/paid calls remain Not Run.
+- **Supervisor attention:** review the new `Sereinwhile.Schema` project
+  reference graph and `scripts/quality.mjs` addition (now 32 backend projects),
+  compose env forwarding for retention defaults, and commit atomically after
+  re-running gates. Do not touch the running dev stack's untracked `.env` or
+  existing volume.
 
 ## SW-0055 owner onboarding, auth/session and production profile (2026-12-15)
 

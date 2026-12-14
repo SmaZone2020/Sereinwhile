@@ -65,10 +65,11 @@ removes its own cluster. The fixture prints two `PASS` lines and
 
 ## Known limits
 
-- The schema is the SW-0008 test SQL, not an EF Core migration. The Host does
-  not apply it at startup yet; a production migration and a same-transaction
-  state/outbox writer are still required. The producer currently commits the
-  outbox insert in its own transaction.
+- The schema remains the SW-0008 SQL embedded into `Sereinwhile.Outbox`, not an
+  EF Core migration. Since SW-0056 the Host/Admin tracked ordered catalog applies
+  it at startup/init and records it in `sereinwhile.schema_migration`. A
+  same-transaction state/outbox writer is still required; the producer currently
+  commits the outbox insert in its own transaction.
 - The handler runs inside the outbox transaction. This is appropriate for local
   projection effects, not for slow external calls; an external handler must use
   its own idempotency and timeouts.

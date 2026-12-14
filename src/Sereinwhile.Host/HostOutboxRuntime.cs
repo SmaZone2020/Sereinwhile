@@ -1,10 +1,9 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Npgsql;
 using Sereinwhile.Communication;
 using Sereinwhile.Communication.Postgres;
 using Sereinwhile.Outbox;
+using Sereinwhile.Persistence;
 
 namespace Sereinwhile.Host;
 
@@ -14,16 +13,7 @@ namespace Sereinwhile.Host;
 /// </summary>
 public static class HostTenant
 {
-    public static Guid ForOwner(string ownerUserId)
-    {
-        if (string.IsNullOrWhiteSpace(ownerUserId) || ownerUserId.Length > 128)
-        {
-            throw new ArgumentException("A bounded owner id is required.", nameof(ownerUserId));
-        }
-
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"sereinwhile-tenant:{ownerUserId}"));
-        return new Guid(hash.AsSpan(0, 16));
-    }
+    public static Guid ForOwner(string ownerUserId) => OwnerTenant.ForOwner(ownerUserId);
 
     public static async Task EnsureTenantAsync(
         string connectionString,

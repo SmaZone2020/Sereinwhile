@@ -95,5 +95,6 @@ provider call, real credential, Docker volume or browser is used.
 Not Run: a full Docker runtime smoke of the clean product default (its Compose
 definition is checked and the same image/auth code passed in-process tests), a
 real TLS/HTTPS runtime handshake, live/paid provider calls, browser
-setup/login/wizard UI (SW-0062), and native platforms. The new startup SQL
-schema remains subject to the SW-0056 ordered migration work.
+setup/login/wizard UI (SW-0062), and native platforms. SW-0056 now folds the
+owner-auth SQL into the tracked ordered Host/Admin migration catalog while
+keeping `OwnerAuthSchema.ApplyAsync` for existing fixtures.

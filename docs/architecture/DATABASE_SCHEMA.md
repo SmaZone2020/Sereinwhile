@@ -1,6 +1,6 @@
 # Database Schema
 
-Status: current on `feature/SW-0034-integration` (includes the merged SW-0037 completion-draft table).
+Status: current on local `main` after SW-0056 (tracked SQL migrations, bounded retention and Option A reconciliation; includes the merged SW-0037 completion-draft table).
 
 Owner: `Sereinwhile.Persistence`, through `AgentControlDbContext`. Source of truth:
 
@@ -17,7 +17,7 @@ This document describes the schema the migrations actually create. If this docum
 - All application tables live in schema `sereinwhile`. EF Core migrations create the schema (`InitialAgentControlPlane` calls `EnsureSchema`).
 - EF migration history is pinned to `public."__EFMigrationsHistory"` by `MigrationsHistoryTable("__EFMigrationsHistory", "public")` in `AgentControlStore` and `AgentControlDbContextFactory`. It is the only object the context expects outside `sereinwhile`.
 - `AgentControlDbContext` is the only relational writer (ADR-0006). No other adapter writes these tables.
-- Thirteen EF-managed tables exist (including `chat_completion_draft` from SW-0037). SW-0012 adds three scheduler tables managed by [the scheduler SQL](../../src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql), not by `AgentControlDbContext`; the Host does not apply that script yet. SW-0055 adds `owner_credential` and `owner_session` through the idempotent embedded `src/Sereinwhile.Persistence/Sql/0002-owner-auth.sql` (`OwnerAuthSchema`), applied by the Host and Admin `init`, not by EF Core. No outbox table, projection or event table is part of the EF model; the SW-0038 producer/consumer use `src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql` (the SW-0008 test spike) and embed it in `Sereinwhile.Outbox`, but it is not applied by EF Core or the Host. Do not treat it as part of this model.
+- Thirteen EF-managed tables exist (including `chat_completion_draft` from SW-0037) and are tracked in `public."__EFMigrationsHistory"` as before. SW-0056 adds a tracked ordered SQL migration runner (`Sereinwhile.Schema`) that records SQL-managed schemas in `sereinwhile.schema_migration`: owner auth (SW-0055 `0002-owner-auth.sql`), memory, profile, world, tasks, evolution, Radar, cognition, outbox, inbox and scheduler (SW-0012 `0001-scheduler.sql`). The Host startup and Admin migration commands apply EF migrations first and then this ordered catalog. The individual embedded schema `ApplyAsync` methods remain usable by existing fixtures/tests; they are not the Host startup path. No outbox, projection, event, scheduler, owner-auth or adapter table is part of the EF model.
 - The ownership/tenant key is `owner_user_id` (text) on every table except `budget_usage_receipt`, which is scoped only through its `reservation_id`. There is no separate `tenant` table. Agent scope is the pair `(owner_user_id, agent_id)`; conversation scope is `(owner_user_id, agent_id, conversation_id)`.
 - Enum-like values are stored as text and constrained by `CHECK` constraints. Timestamps are `timestamp with time zone` (`timestamptz`) and are written as UTC.
 - Column type shorthand below: `text`, `uuid`, `bigint`, `integer`, `boolean`, `timestamptz`, `varchar(n)`.
@@ -28,6 +28,7 @@ This document describes the schema the migrations actually create. If this docum
 
 | Purpose | Tables | Primary key |
 | --- | --- | --- |
+| Migration metadata (SW-0056) | `schema_migration` | version |
 | Owner auth (SW-0055, SQL-managed) | `owner_credential`, `owner_session` | owner user id; session token hash |
 | Control plane | `agent_instance`, `agent_grant`, `agent_budget_allocation`, `agent_command_receipt`, `agent_audit_event` | composite keys, except audit |
 | Budget ledger | `budget_partition`, `budget_reservation`, `budget_usage_receipt` | partition composite, reservation id, receipt = reservation id |
@@ -38,16 +39,33 @@ This document describes the schema the migrations actually create. If this docum
 | Task adapter | `task`, `task_step`, `task_checkpoint`, `task_approval` | task id; children composite with FK |
 | World adapter | `world_claim`, `world_derived_from` | scope+claim composite; derived composite with FK |
 | Profile adapter | `profile_persona`, `profile_fact`, `profile_plugin` | owner/Agent keys |
-| Radar adapter | `radar_discovery` | owner/Agent/topic/discovery |
+| Radar adapter | `radar_topic`, `radar_discovery` | owner/Agent/topic (and discovery) |
 | Evolution adapter | `evolution_proposal`, `evolution_experiment` | owner/Agent keys; experiment FK to proposal |
 
 Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`. The completion draft cascades from `chat_turn`.
 
 Every table except `budget_usage_receipt` carries `owner_user_id`. Where it is part of the primary key it is shown as the first key column. `budget_reservation`, `budget_usage_receipt` and `chat_turn` have single-column primary keys; `budget_reservation` and `chat_turn` still carry `owner_user_id` and are scoped by their composite foreign key, while `budget_usage_receipt` is reachable only through `reservation_id`.
 
-### 2.0 Owner auth tables (SW-0055)
+### 2.0 Tracked SQL migration metadata (SW-0056)
 
-Created by the idempotent embedded SQL `src/Sereinwhile.Persistence/Sql/0002-owner-auth.sql` through `OwnerAuthSchema.ApplyAsync`; the Host applies it at startup and the Admin CLI applies it for `init`. It does not alter any EF-managed table, so existing volumes keep all Agent/chat data.
+#### `sereinwhile.schema_migration`
+
+Purpose: ordered tracking record for every SQL-managed Host schema migration. EF migrations stay in `public."__EFMigrationsHistory"`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `version` | integer | no | primary key; catalog order 1-11 |
+| `name` | text | no | unique, bounded migration name |
+| `checksum` | text | no | 64-hex SHA-256 of the embedded SQL normalized to LF |
+| `applied_at` | timestamptz | no | UTC time the migration was recorded |
+
+- Catalog order: `1:owner-auth`, `2:memory`, `3:profile`, `4:world`, `5:tasks`, `6:evolution`, `7:radar`, `8:cognition`, `9:outbox`, `10:inbox`, `11:scheduler`.
+- The runner serializes concurrent starters with a PostgreSQL session advisory lock. Existing rows are verified by version, name and checksum; unknown/newer rows, name/checksum mismatches, missing lower versions before a recorded later version, duplicate/out-of-order plans and failed scripts all fail closed. A failed script writes no record and its own `BEGIN/COMMIT` rolls back its DDL.
+- An already-populated volume without `schema_migration` (previous Host/Admin startup) is adopted safely: each idempotent embedded script runs once, existing tables/data are left intact (`IF NOT EXISTS` only), then the rows are recorded. Existing EF chat migrations are not rewritten and their history is not modified.
+
+### 2.0a Owner auth tables (SW-0055)
+
+Created by the idempotent embedded SQL `src/Sereinwhile.Persistence/Sql/0002-owner-auth.sql` through `OwnerAuthSchema.ApplyAsync` and tracked as migration `1:owner-auth` in the Host/Admin catalog. It does not alter any EF-managed table, so existing volumes keep all Agent/chat data.
 
 #### `sereinwhile.owner_credential`
 
@@ -369,8 +387,9 @@ Purpose: one send attempt, its idempotency key, terminal status, durable budget 
 
 ### 2.4 Scheduler (SW-0012, SQL-managed)
 
-These three tables are created by `src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql`.
-They are not in the EF model or its migration history yet.
+These three tables are created by `src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql`
+and tracked as migration `11:scheduler` by the Host/Admin catalog. They are not in
+the EF model or its migration history.
 
 #### `sereinwhile.scheduler_agent`
 
@@ -780,7 +799,7 @@ Purpose: an isolated lab experiment bound to an approved proposal.
 
 ## 4. Migration order
 
-Migrations are additive and append-only in schema terms. Each migration has a `Down`, but the Host calls `MigrateAsync` (forward) at startup and the Admin CLI exposes a forward migrate command; there is no automatic rollback. The one data-changing migration is `AddPendingTurnUniqueness`, described below.
+Migrations are additive and append-only in schema terms. Each EF migration has a `Down`, but the Host calls `MigrateAsync` (forward) at startup and the Admin CLI applies the same forward path; there is no automatic rollback. The one data-changing EF migration is `AddPendingTurnUniqueness`, described below. After the six EF migrations below, the tracked SQL catalog runs in the version order documented in section 2.0; new SQL-managed schemas must be appended as new catalog versions (never by editing an applied script, which fails the checksum check).
 
 | Order | Migration id and name | Adds |
 | --- | --- | --- |
@@ -801,18 +820,24 @@ Migrations are additive and append-only in schema terms. Each migration has a `D
 - Settlement: `SettleAsync` locks the partition and reservation, applies the counters, and commits in a separate transaction. Receipt and settlement are separate commits; a failure between them is recoverable from the receipt.
 - Complete turn: after settlement succeeds, `CompleteTurnAsync` runs one transaction that inserts the assistant `chat_message` and its sources, conditionally updates the turn from Pending to Completed (the update must affect exactly one row), updates `conversation.updated_at`, and commits.
 - Failure path: `FailTurnAsync` updates only rows still Pending. A concurrent terminal write wins; the fail becomes a no-op. A failed/cancelled turn records whether the reservation may still be held in `reservation_retained`.
-- Settlement and chat completion are not one transaction. SW-0037 narrows the gap with a durable completion draft: after settlement, `ChatService` stages the settled assistant completion in `chat_completion_draft` before `CompleteTurnAsync` inserts the assistant message and completes the turn. If finalization fails, the Pending turn and draft remain for Host startup recovery before the stale-turn sweep; the sweep skips drafted turns. A crash after settlement but before the draft write still leaves a settled orphan with no draft. Residual windows are recorded in [P0-ATOMICITY.md](../../P0-ATOMICITY.md).
+- Settlement and chat completion are not one transaction. SW-0037 narrows the gap with a durable completion draft: after settlement, `ChatService` stages the settled assistant completion in `chat_completion_draft` before `CompleteTurnAsync` inserts the assistant message and completes the turn. If finalization fails, the Pending turn and draft remain for Host startup recovery before the stale-turn sweep; the sweep skips drafted turns. A crash after settlement but before the draft write still leaves a settled orphan with no draft. Residual windows are recorded in [P0-ATOMICITY.md](../../P0-ATOMICITY.md). SW-0056 adds the operator `reconcile` command: dry-run reports owner-scoped settled orphans, unfinalized turns and drafts (including conflicts); `--apply` only removes redundant drafts for matching Completed turns and marks stale Pending turns with Settled reservations and no draft as `Failed`/`Interrupted` (`reservation_retained=false`). It never mutates budget ledger rows, does not complete drafts (Host startup recovery owns that), and retains conflict drafts for review. The report-only settled ledger orphan still requires operator judgment.
 - Control-plane commands use one transaction per session: Agent row, command receipt and audit row commit together. Those transactions are separate from chat and ledger transactions.
 - Scoping: every read and write is filtered by `owner_user_id`; chat operations also bind `agent_id` and `conversation_id`, and turn updates include all three. The composite foreign keys prevent a conversation, message, turn or ledger row from referencing another owner's or Agent's parent.
 
 ## 6. Operational notes
 
 - Backup/restore is not a substitute for an outbox. No outbox or consumer is part of the EF model, so restoring a backup can lose commits made after the backup and cannot replay them. Do not describe restore as event delivery. The SW-0038 library provides an outbox producer/consumer over separate test SQL, not over these EF tables.
-- Schema changes are additive. Apply them by starting the Host or by calling `AgentControlStore.MigrateAsync`; the owner-auth schema is applied by the Host startup or Admin `init` (`OwnerAuthSchema.ApplyAsync`), and is idempotent. Do not hand-edit `public."__EFMigrationsHistory"`. Downgrades are not automated, and the `AddPendingTurnUniqueness` row repair is one-way. The owner-auth tables contain only hashes; back up the database to keep owner access settings.
+- Schema changes are additive. Apply them by starting the Host or by running an Admin command that migrates (including `init`); the Host/Admin path runs `AgentControlStore.MigrateAsync` and then `HostSchemaMigrations.ApplyAsync` (the ordered SQL catalog). Do not hand-edit `public."__EFMigrationsHistory"` or `sereinwhile.schema_migration`. Downgrades are not automated, and the `AddPendingTurnUniqueness` row repair is one-way. The owner-auth tables contain only hashes; back up the database to keep owner access settings.
+- SW-0056 adds bounded, explicitly opt-in retention via Admin `retention [--apply]` (dry-run default; `--days` 1-3650 default 30, `SEREINWHILE_RETENTION_DAYS`; `--batch-size` 1-10000 default 500, `SEREINWHILE_RETENTION_BATCH_SIZE`; `--max-batches` 1-1000 default 20). Back up the database before `--apply`. All criteria are owner/tenant-scoped and delete in bounded batches:
+  - `outbox`: processed rows for the owner tenant with `processed_at` older than the cutoff; their `projection_effect` and `consumer_receipt` rows are deleted first in the same transaction. Unprocessed outbox rows are never deleted.
+  - `cognitive_event`: rows for the owner with `recorded_at` older than the cutoff; `cognitive_state` and `cognitive_commit` are never deleted.
+  - `inbox_item`: rows for the owner with `status = 'Read'` and `updated_at` older than the cutoff; unread/Queued/Delivered/Deferred/Suppressed items remain.
+  - `radar_discovery`: rows for the owner with `observed_at` older than the cutoff unless the topic exists and is opted in or unexpired; `radar_topic`: rows for the owner with `opted_in = false` and `expires_at` older than the cutoff. Active/opted-in or unexpired topics and their discoveries remain.
+  - Domain and ledger tables are never touched: `agent_*`, `conversation`, `chat_message*`, `chat_turn`, `chat_completion_draft`, `budget_*`, `memory_*`, `profile_*`, `world_*`, `task*`, `evolution_*`, `scheduler_*`, `owner_*`, `schema_migration`, `tenant` and other tables not listed above. Retention logs only row counts and typed criteria through JSON output; it never logs message/payload content.
 - The ledger tables hold identifiers, scope descriptors, counters, prices and usage only. They must not receive prompts, completions, credentials, connection strings or provider responses.
 - `agent_instance.secret_key_name` is a name/reference, not the secret value. The schema has no secret column.
 - User and assistant text lives in `chat_message.content`; source metadata lives in `chat_message_source`; `chat_turn` holds turn state, error, reservation linkage and usage, not message bodies. Backup, retention and access review must cover the chat tables, because they contain user and assistant text.
-- Audit and receipt tables are append-only by convention and grow without a cleanup job. No partitioning or retention policy is implemented.
+- Audit, control-plane receipt and ledger tables remain append-only by convention and have no cleanup job. SW-0056 retention covers only the five event/projection targets listed above; no partitioning is implemented.
 - Counter updates depend on row locks and the `version` columns. Direct SQL edits can violate the check constraints or skew the ledger; use the application paths.
 
 ## Appendix: SW-0037 completion-draft details
@@ -899,10 +924,11 @@ WHERE schemaname = 'sereinwhile'
 ORDER BY tablename, indexname;"
 ```
 
-Check the pinned migration history:
+Check the pinned EF migration history and tracked SQL migrations:
 
 ```sh
 docker compose exec db psql -U sereinwhile -d sereinwhile -c 'TABLE public."__EFMigrationsHistory";'
+docker compose exec db psql -U sereinwhile -d sereinwhile -c 'TABLE sereinwhile.schema_migration;'
 ```
 
 Check the Pending-turn invariant (expect zero rows):

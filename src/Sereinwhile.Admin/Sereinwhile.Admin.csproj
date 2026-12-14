@@ -20,6 +20,7 @@
     <ProjectReference Include="..\Sereinwhile.Persistence\Sereinwhile.Persistence.csproj" />
     <ProjectReference Include="..\Sereinwhile.Policy\Sereinwhile.Policy.csproj" />
     <ProjectReference Include="..\Sereinwhile.Scheduler\Sereinwhile.Scheduler.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Schema\Sereinwhile.Schema.csproj" />
   </ItemGroup>
 
 </Project>

@@ -11,7 +11,9 @@ A completed model run settles its hard-budget reservation before the assistant
 message and turn completion are written. If the process stops or the chat store
 write fails after settlement commits, the user can be charged without a saved
 assistant reply. The read-only Admin `recovery` report can detect orphaned
-settled reservations and unfinalized turns, but it does not repair them.
+settled reservations and unfinalized turns, but it does not repair them. SW-0056
+adds the Admin `reconcile` command for owner-scoped reporting and narrowly
+approved safe repairs without mutating the budget ledger (see below).
 
 ## Selected Option A: durable completion draft
 
@@ -33,6 +35,15 @@ settled reservations and unfinalized turns, but it does not repair them.
 - `Sereinwhile.Admin recovery` lists owner-scoped drafts, including
   conflict-marked rows, and tolerates a database migrated before the draft table
   existed.
+- SW-0056 `Sereinwhile.Admin reconcile` (dry-run default, `--apply`) reports the
+  same Option A residuals plus draft conflict reasons. `--apply` only removes
+  redundant drafts for matching Completed turns and marks stale Pending turns
+  (default older than 15 minutes, `--stale-minutes`) with Settled reservations
+  and no draft as `Failed`/`Interrupted` with `reservation_retained=false`. It
+  never modifies budget ledger rows, never completes drafts (Host startup recovery
+  owns that), and keeps terminal/mismatched/corrupt/reservation-unresolved drafts
+  report-only. Settled ledger orphans without a completed turn remain report-only
+  because the ledger must not be rewritten.
 
 ## Residual windows
 
@@ -67,6 +78,10 @@ Deterministic coverage:
   and restart persistence.
 - `node tests/contracts/SW-0036/runner.mjs` (with `PG_BIN`): Admin `recovery`
   draft group, owner isolation and previous-schema behavior.
+- `node tests/contracts/SW-0056/runner.mjs` (with `PG_BIN`): tracked migration
+  adoption/checksum/order checks, bounded retention/FK checks and
+  `reconcile` dry-run/apply/idempotence/owner-isolation/schema-tolerance checks,
+  including unchanged budget ledger rows.
 - `node tests/contracts/SW-0032/runner.mjs` (with Docker): Host-container
   startup recovery before the stale sweep and the normal Compose smoke.
 - `node scripts/quality.mjs`: builds, formatting, Web and MobileWeb checks.

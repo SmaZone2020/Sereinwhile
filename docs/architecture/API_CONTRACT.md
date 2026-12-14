@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on local `main` after SW-0055 (owner onboarding/auth/session contract; internal only).
+Status: current on local `main` after SW-0055/SW-0056 (owner onboarding/auth/session contract plus tracked migrations and host-side retention/reconcile operator commands; internal only).
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`, `HostAuthContracts.cs`)
 and `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is
@@ -494,7 +494,30 @@ curl --no-buffer -X POST \
 The Compose demo uses a clearly non-secret synthetic provider key and a
 deterministic local provider. Do not put real credentials in a request.
 
-## 7. Not implemented
+## 7. Host-side operator CLI (no HTTP route)
+
+SW-0056 adds no HTTP admin route. The existing `Sereinwhile.Admin` CLI owns
+operator commands: migration (`init` and other operational commands apply the
+tracked ordered schema catalog) and:
+- `reconcile [--apply] [--stale-minutes <1-10080>]` — owner-scoped Option A
+  residual report (settled reservations without a completed chat turn,
+  unfinalized turns, completion drafts including conflicts). Dry-run default;
+  `--apply` only removes redundant drafts for matching Completed turns and marks
+  stale Pending turns with Settled reservations and no draft as
+  `Failed`/`Interrupted` (`reservation_retained=false`). Never mutates budget
+  ledger rows; conflict drafts and settled ledger orphans remain report-only.
+- `retention [--apply] [--days <1-3650>] [--batch-size <1-10000>]
+  [--max-batches <1-1000>]` — bounded owner/tenant-scoped deletion of processed
+  outbox rows (with their receipts/effects), old cognitive events, old Read
+  inbox items and stale Radar discoveries/expired opted-out topics. Dry-run
+  default; `--apply` does bounded transactional batches. Unprocessed outbox,
+  budget ledger and Agent/chat/memory/profile/world/task/evolution domain rows
+  are never deleted. Env defaults `SEREINWHILE_RETENTION_DAYS` and
+  `SEREINWHILE_RETENTION_BATCH_SIZE` are validated (1-3650 / 1-10000). Back up
+  the database before `--apply`. See [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) and
+  [DEPLOYMENT.md](../platform/DEPLOYMENT.md).
+
+## 8. Not implemented
 
 - Multi-owner identity, OIDC/roles, per-route roles and a browser setup/login or
   admin surface. Single-owner setup/session auth is implemented; the browser

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <RootNamespace>Sereinwhile.Schema</RootNamespace>
+    <AssemblyName>Sereinwhile.Schema</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sereinwhile.Persistence\Sereinwhile.Persistence.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Memory.Postgres\Sereinwhile.Memory.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Profile.Postgres\Sereinwhile.Profile.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.WorldModel.Postgres\Sereinwhile.WorldModel.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Tasks.Postgres\Sereinwhile.Tasks.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Evolution.Postgres\Sereinwhile.Evolution.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Exploration.Postgres\Sereinwhile.Exploration.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Cognition.Postgres\Sereinwhile.Cognition.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Outbox\Sereinwhile.Outbox.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Communication.Postgres\Sereinwhile.Communication.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Scheduler\Sereinwhile.Scheduler.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+  </ItemGroup>
+
+</Project>

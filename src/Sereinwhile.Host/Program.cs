@@ -19,6 +19,7 @@ using Sereinwhile.Persistence;
 using Sereinwhile.Policy;
 using Sereinwhile.Profile.Postgres;
 using Sereinwhile.Scheduler;
+using Sereinwhile.Schema;
 using Sereinwhile.Tasks;
 using Sereinwhile.Tasks.Postgres;
 using Sereinwhile.WorldModel.Postgres;
@@ -143,22 +144,8 @@ builder.Services.AddSingleton<HostBootstrap>();
 
 var app = builder.Build();
 
-await AgentControlStore.MigrateAsync(configuration.ConnectionString);
-await OwnerAuthSchema.ApplyAsync(configuration.ConnectionString);
-await MemorySchema.ApplyAsync(configuration.ConnectionString);
-await ProfileSchema.ApplyAsync(configuration.ConnectionString);
-await WorldSchema.ApplyAsync(configuration.ConnectionString);
-await TaskSchema.ApplyAsync(configuration.ConnectionString);
-await EvolutionSchema.ApplyAsync(configuration.ConnectionString);
-await RadarSchema.ApplyAsync(configuration.ConnectionString);
-await CognitiveSchema.ApplyAsync(configuration.ConnectionString);
-await OutboxSchema.ApplyAsync(configuration.ConnectionString);
-await InboxSchema.ApplyAsync(configuration.ConnectionString);
+await HostSchemaMigrations.ApplyAsync(configuration.ConnectionString);
 await HostTenant.EnsureTenantAsync(configuration.ConnectionString, configuration.OwnerUserId, default);
-if (configuration.DreamingIntervalSeconds is not null)
-{
-    await SchedulerSchema.ApplyAsync(configuration.ConnectionString);
-}
 var chatStore = app.Services.GetRequiredService<IChatStore>();
 // Recover settled provider completions before the stale-turn sweep. A recovered
 // draft becomes a normal Completed turn; an unrecoverable draft stays for the

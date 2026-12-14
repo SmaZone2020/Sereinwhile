@@ -10,10 +10,13 @@ using Sereinwhile.Memory.Worker;
 using Sereinwhile.Persistence;
 using Sereinwhile.Policy;
 using Sereinwhile.Scheduler;
+using Sereinwhile.Schema;
 
 namespace Sereinwhile.Admin;
 
 internal sealed class AdminUsageException(string message) : Exception(message);
+
+internal sealed class AdminStoreUnavailableException(string message) : Exception(message);
 
 internal sealed record AdminConfig(string OwnerUserId, string ConnectionString)
 {
@@ -38,7 +41,7 @@ internal sealed record AdminConfig(string OwnerUserId, string ConnectionString)
 
 internal static class AdminCli
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -91,11 +94,17 @@ internal static class AdminCli
             return await RecoveryAsync(config, options).ConfigureAwait(false);
         }
 
-        await AgentControlStore.MigrateAsync(config.ConnectionString).ConfigureAwait(false);
-        if (command == "init")
+        if (command == "retention")
         {
-            await OwnerAuthSchema.ApplyAsync(config.ConnectionString).ConfigureAwait(false);
+            return await RetentionCommand.RunAsync(config, options).ConfigureAwait(false);
         }
+
+        if (command == "reconcile")
+        {
+            return await ReconcileCommand.RunAsync(config, options).ConfigureAwait(false);
+        }
+
+        await HostSchemaMigrations.ApplyAsync(config.ConnectionString).ConfigureAwait(false);
 
         var store = new AgentControlStore(config.ConnectionString);
         var service = new AgentControlService(
@@ -478,8 +487,6 @@ internal static class AdminCli
             return 1;
         }
 
-        await MemorySchema.ApplyAsync(config.ConnectionString).ConfigureAwait(false);
-        await SchedulerSchema.ApplyAsync(config.ConnectionString).ConfigureAwait(false);
         var scheduler = new PostgresSchedulerStore(config.ConnectionString);
         SchedulerActionResult configured = await scheduler.ConfigureAgentAsync(
             config.OwnerUserId,
@@ -760,6 +767,9 @@ internal static class AdminCli
               list
               init    [--check]
               recovery
+              reconcile [--apply] [--stale-minutes <1-10080>]
+              retention [--apply] [--days <1-3650>] [--batch-size <1-10000>]
+                        [--max-batches <1-1000>]
               show    --agent <guid>
               export  --agent <guid>
               audit   --agent <guid>
@@ -790,6 +800,19 @@ internal static class AdminCli
             recovery lists active budget reservations, non-completed chat turns with
             a reservation id, settled reservations without a completed chat turn,
             and completion drafts (including conflict-marked rows).
+
+            reconcile is an Option A residual report (dry-run by default). --apply
+            only removes redundant completion drafts for matching Completed turns
+            and marks stale Pending turns with Settled reservations and no draft as
+            Failed/Interrupted. It never mutates the budget ledger.
+
+            retention deletes old event/projection rows in bounded batches (dry-run
+            by default): processed outbox rows plus their receipts/effects, old
+            cognitive events, old Read inbox items, and stale Radar discoveries or
+            expired opted-out topics. Unprocessed outbox and domain records remain.
+            Environment defaults: SEREINWHILE_RETENTION_DAYS (1-3650, default 30)
+            and SEREINWHILE_RETENTION_BATCH_SIZE (1-10000, default 500). Back up the
+            database before running with --apply.
             """);
     }
 

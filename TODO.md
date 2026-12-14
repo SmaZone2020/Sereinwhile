@@ -116,7 +116,7 @@ packaging that the wizard consumes.
 
 ### Round 3 — Durable lifecycle and reliability (P0)
 
-- [ ] **SW-0056 — Ordered migrations, retention and Option A reconciliation.**
+- [x] **SW-0056 — Ordered migrations, retention and Option A reconciliation.**
   Replace startup `IF NOT EXISTS`-only schema application with a tracked,
   ordered migration path for new schemas (keeping existing data), add bounded
   retention/cleanup for events/outbox/inbox/radar/cognition, and add an operator
@@ -124,6 +124,20 @@ packaging that the wizard consumes.
   Option A; do not reopen B/C without new approval). Acceptance: upgrade from a
   pre-migration volume preserves data; cleanup is idempotent and bounded;
   reconciliation reports/repairs only approved cases.
+  Status: Done (2026-12-15; supervisor verified quality and SW-0056 runner).
+  Evidence: `Sereinwhile.Schema` tracked ordered catalog (EF history preserved,
+  `sereinwhile.schema_migration` versions 1-11, adoption/backfill, fail-closed
+  checksum/order/name); Admin `retention` dry-run/apply bounded batches with
+  validated env/options and domain/unprocessed-outbox preservation; Admin
+  `reconcile` dry-run/apply only for redundant Completed-turn drafts and stale
+  Pending Settled turns (never mutates budget ledger, Option B/C closed);
+  disposable-PostgreSQL `SW-0056` runner covers migration adoption/upgrade,
+  retention bounds/idempotence/FK integrity, reconcile dry-run/apply/idempotence/
+  owner isolation/schema tolerance. Schema/deployment/API/P0-ATOMICITY/CHANGELOG/
+  USER_ATTENTION docs updated. Supervisor re-ran `node scripts/quality.mjs`
+  (exit 0, 32 backend projects) and `node tests/contracts/SW-0056/runner.mjs`
+  (all 12 phases passed); subagent also ran SW-0017, SW-0036, SW-0055 and
+  isolated SW-0032 runners. Live/paid calls Not Run.
 
 ### Round 4 — Security and operations (P0)
 

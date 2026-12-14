@@ -32,6 +32,7 @@
     <ProjectReference Include="..\Sereinwhile.Profile\Sereinwhile.Profile.csproj" />
     <ProjectReference Include="..\Sereinwhile.Profile.Postgres\Sereinwhile.Profile.Postgres.csproj" />
     <ProjectReference Include="..\Sereinwhile.Prompts\Sereinwhile.Prompts.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Schema\Sereinwhile.Schema.csproj" />
     <ProjectReference Include="..\Sereinwhile.Scheduler\Sereinwhile.Scheduler.csproj" />
     <ProjectReference Include="..\Sereinwhile.Tasks\Sereinwhile.Tasks.csproj" />
     <ProjectReference Include="..\Sereinwhile.Tasks.Postgres\Sereinwhile.Tasks.Postgres.csproj" />

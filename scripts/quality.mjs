@@ -305,6 +305,17 @@ const steps = [
       "--nologo",
     ],
   },
+  {
+    label: "schema release build",
+    command: "dotnet",
+    args: [
+      "build",
+      join(root, "src", "Sereinwhile.Schema", "Sereinwhile.Schema.csproj"),
+      "-c",
+      "Release",
+      "--nologo",
+    ],
+  },
   ...["Policy", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Prompts", "Cognition.Postgres", "Communication.Postgres"].map(
     (project) => ({
       label: `${project} release build`,
@@ -318,7 +329,7 @@ const steps = [
       ],
     }),
   ),
-  ...["Policy", "Cognition", "Cognition.Postgres", "Motivation", "Scheduler", "Outbox", "Memory", "Memory.Postgres", "Memory.Worker", "Exploration", "Exploration.Postgres", "Communication", "Communication.Postgres", "Workspace", "Tasks", "Tasks.Postgres", "Tools", "WorldModel", "WorldModel.Postgres", "Profile", "Profile.Postgres", "Mind", "Evolution", "Evolution.Postgres", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Prompts", "Host", "Admin"].map(
+  ...["Policy", "Cognition", "Cognition.Postgres", "Motivation", "Scheduler", "Outbox", "Memory", "Memory.Postgres", "Memory.Worker", "Exploration", "Exploration.Postgres", "Communication", "Communication.Postgres", "Workspace", "Tasks", "Tasks.Postgres", "Tools", "WorldModel", "WorldModel.Postgres", "Profile", "Profile.Postgres", "Mind", "Evolution", "Evolution.Postgres", "ControlPlane", "ModelProvider", "Chat", "Persistence", "Prompts", "Schema", "Host", "Admin"].map(
     (project) => ({
       label: `${project} format verification`,
       command: "dotnet",
