@@ -184,18 +184,24 @@ widens scope. Blocked rounds block their dependents.
   checkout builds and passes documented gates; release tag/push/publish happens
   only after explicit user authorization for those actions.
 
-### Program questions to resolve with the owner
+### Owner decisions (2026-12-15)
 
-- Management UI auth: add auth-gated owner management HTTP routes (preferred) vs
-  CLI-only settings UI?
-- First open-source scope: single-owner self-hosted (preferred v0.1) vs
-  multi-user/OIDC immediately?
-- Autonomy default: keep all background/model-driven loops default-off with
-  per-Agent UI opt-in (preferred) or enable any by default?
-- Visual direction confirmation and language default (English first with zh-CN
-  localization, or auto-detect)?
-- Push/tag/release authorization timing: local only until release candidate, or
-  explicit authorization at each gate?
+- Product scope: single-owner self-hosted v0.1; multi-user/OIDC/paired devices
+  remain later milestones.
+- Management UI: owner-authenticated management HTTP API is approved; no
+  unauthenticated HTTP admin routes. Local mode uses an owner token/session and
+  refuses unauthenticated management mutations.
+- Autonomy default: every background/model-driven loop and tool/memory action is
+  default-off and must be explicitly enabled per Agent with visible budget,
+  permissions and pause/revoke state.
+- Visual direction: Digital Humanism restrained natural luxury with the existing
+  moss/forest/warm/sage/gold palette, approved superellipse shapes and
+  high-craft restrained light/spring/reveal effects.
+- UI language: follow browser/system preference with English and zh-CN locale
+  resources.
+- Git release: keep all work local (commits allowed on `main`); do not push,
+  create tags or publish images until the release-candidate round and an
+  explicit request/approval from the owner.
 
 ## Final shift wrap-up — 2026-12-14 19:35 Beijing
 
