@@ -1,0 +1,16 @@
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\bin\Release\net10.0\Sereinwhile.Cognition.Postgres.deps.json
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\bin\Release\net10.0\Sereinwhile.Cognition.Postgres.dll
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\bin\Release\net10.0\Sereinwhile.Cognition.Postgres.pdb
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\bin\Release\net10.0\Sereinwhile.Cognition.dll
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\bin\Release\net10.0\Sereinwhile.Cognition.pdb
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\obj\Release\net10.0\Sereinwhile.Cognition.Postgres.csproj.AssemblyReference.cache
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\obj\Release\net10.0\Sereinwhile.Cognition.Postgres.GeneratedMSBuildEditorConfig.editorconfig
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\obj\Release\net10.0\Sereinwhile.Cognition.Postgres.AssemblyInfoInputs.cache
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\obj\Release\net10.0\Sereinwhile.Cognition.Postgres.AssemblyInfo.cs
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\obj\Release\net10.0\Sereinwhile.Cognition.Postgres.csproj.CoreCompileInputs.cache
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\obj\Release\net10.0\Sereinwhile.Cognition.Postgres.sourcelink.json
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\obj\Release\net10.0\Sereinwh.7693D3B6.Up2Date
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\obj\Release\net10.0\Sereinwhile.Cognition.Postgres.dll
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\obj\Release\net10.0\refint\Sereinwhile.Cognition.Postgres.dll
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\obj\Release\net10.0\Sereinwhile.Cognition.Postgres.pdb
+D:\Projects\Mix\Sereinwhile\src\Sereinwhile.Cognition.Postgres\obj\Release\net10.0\ref\Sereinwhile.Cognition.Postgres.dll

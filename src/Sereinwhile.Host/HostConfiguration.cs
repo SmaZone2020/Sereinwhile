@@ -48,6 +48,7 @@ public sealed class HostConfiguration
         DateTimeOffset demoGrantExpiry,
         bool includeRevokedDemoAgent,
         int? dreamingIntervalSeconds,
+        int? cognitiveIntervalSeconds,
         string? promptsRoot)
     {
         OwnerUserId = ownerUserId;
@@ -72,6 +73,7 @@ public sealed class HostConfiguration
         DemoGrantExpiry = demoGrantExpiry;
         IncludeRevokedDemoAgent = includeRevokedDemoAgent;
         DreamingIntervalSeconds = dreamingIntervalSeconds;
+        CognitiveIntervalSeconds = cognitiveIntervalSeconds;
         PromptsRoot = promptsRoot;
     }
 
@@ -145,6 +147,12 @@ public sealed class HostConfiguration
     /// loop; a value is clamped by the host parser to 1-3600 seconds.
     /// </summary>
     public int? DreamingIntervalSeconds { get; }
+
+    /// <summary>
+    /// Opt-in period for the local deterministic cognitive reflection loop. Null
+    /// disables the loop; a value is clamped by the host parser to 1-3600 seconds.
+    /// </summary>
+    public int? CognitiveIntervalSeconds { get; }
 
     /// <summary>
     /// Optional trusted root containing the fixed prompts/ tree. When set it
@@ -250,6 +258,24 @@ public sealed class HostConfiguration
             dreamingIntervalSeconds = interval;
         }
 
+        int? cognitiveIntervalSeconds = null;
+        string? cognitiveInterval = Optional("SEREINWHILE_COGNITIVE_INTERVAL_SECONDS");
+        if (cognitiveInterval is not null)
+        {
+            if (!int.TryParse(
+                    cognitiveInterval,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out int interval)
+                || interval is < 1 or > 3_600)
+            {
+                throw new InvalidOperationException(
+                    "SEREINWHILE_COGNITIVE_INTERVAL_SECONDS must be an integer between 1 and 3600.");
+            }
+
+            cognitiveIntervalSeconds = interval;
+        }
+
         ModelProviderRoute? route = LoadRoute();
         if (bootstrapScenario is not null && route is null)
         {
@@ -280,6 +306,7 @@ public sealed class HostConfiguration
             demoGrantExpiry,
             includeRevokedDemoAgent,
             dreamingIntervalSeconds,
+            cognitiveIntervalSeconds,
             promptsRoot);
     }
 

@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "dgSpecHash": "L2BUE3nGLX8=",
+  "success": true,
+  "projectFilePath": "D:\\Projects\\Mix\\Sereinwhile\\src\\Sereinwhile.Cognition.Postgres\\Sereinwhile.Cognition.Postgres.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\SmaZo\\.nuget\\packages\\microsoft.extensions.dependencyinjection.abstractions\\10.0.0\\microsoft.extensions.dependencyinjection.abstractions.10.0.0.nupkg.sha512",
+    "C:\\Users\\SmaZo\\.nuget\\packages\\microsoft.extensions.logging.abstractions\\10.0.0\\microsoft.extensions.logging.abstractions.10.0.0.nupkg.sha512",
+    "C:\\Users\\SmaZo\\.nuget\\packages\\npgsql\\10.0.4\\npgsql.10.0.4.nupkg.sha512",
+    "C:\\Users\\SmaZo\\.nuget\\packages\\microsoft.netcore.app.ref\\10.0.16\\microsoft.netcore.app.ref.10.0.16.nupkg.sha512",
+    "C:\\Users\\SmaZo\\.nuget\\packages\\microsoft.windowsdesktop.app.ref\\10.0.16\\microsoft.windowsdesktop.app.ref.10.0.16.nupkg.sha512",
+    "C:\\Users\\SmaZo\\.nuget\\packages\\microsoft.aspnetcore.app.ref\\10.0.16\\microsoft.aspnetcore.app.ref.10.0.16.nupkg.sha512"
+  ],
+  "logs": []
+}

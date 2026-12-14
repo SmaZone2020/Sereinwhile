@@ -4,6 +4,8 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.FileProviders;
 using Sereinwhile.Chat;
+using Sereinwhile.Cognition;
+using Sereinwhile.Cognition.Postgres;
 using Sereinwhile.ControlPlane;
 using Sereinwhile.Evolution.Postgres;
 using Sereinwhile.Exploration.Postgres;
@@ -95,6 +97,20 @@ builder.Services.AddSingleton<ITaskStore>(_ => new PostgresTaskStore(configurati
 builder.Services.AddSingleton<DurableTaskService>();
 builder.Services.AddSingleton(_ => new PostgresEvolutionStore(configuration.ConnectionString));
 builder.Services.AddSingleton(_ => new PostgresDiscoveryStore(configuration.ConnectionString));
+builder.Services.AddSingleton<ICognitiveStore>(_ => new PostgresCognitiveStore(configuration.ConnectionString));
+builder.Services.AddSingleton<HostMotivatedConsciousnessWorker>();
+builder.Services.AddSingleton<IConsciousnessWorker>(
+    services => services.GetRequiredService<HostMotivatedConsciousnessWorker>());
+builder.Services.AddSingleton(services => new CognitiveKernel(
+    services.GetRequiredService<ICognitiveStore>(),
+    new RuleBasedSubconsciousWorker(),
+    services.GetRequiredService<IConsciousnessWorker>(),
+    new RuleBasedDreamingWorker(),
+    new GrantedExecutionWorker()));
+if (configuration.CognitiveIntervalSeconds is not null)
+{
+    builder.Services.AddHostedService<CognitiveHostedService>();
+}
 if (configuration.DreamingIntervalSeconds is not null)
 {
     builder.Services.AddSingleton<ISchedulerStore>(
@@ -113,6 +129,7 @@ await WorldSchema.ApplyAsync(configuration.ConnectionString);
 await TaskSchema.ApplyAsync(configuration.ConnectionString);
 await EvolutionSchema.ApplyAsync(configuration.ConnectionString);
 await RadarSchema.ApplyAsync(configuration.ConnectionString);
+await CognitiveSchema.ApplyAsync(configuration.ConnectionString);
 if (configuration.DreamingIntervalSeconds is not null)
 {
     await SchedulerSchema.ApplyAsync(configuration.ConnectionString);
@@ -194,6 +211,7 @@ HostWorldEndpoints.Map(app, configuration);
 HostTaskEndpoints.Map(app, configuration);
 HostEvolutionEndpoints.Map(app, configuration);
 HostRadarEndpoints.Map(app, configuration);
+HostCognitionEndpoints.Map(app, configuration);
 
 string webRoot = Path.IsPathRooted(configuration.WebRoot)
     ? configuration.WebRoot

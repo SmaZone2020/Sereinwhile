@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Sereinwhile.Chat\Sereinwhile.Chat.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Cognition\Sereinwhile.Cognition.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Cognition.Postgres\Sereinwhile.Cognition.Postgres.csproj" />
     <ProjectReference Include="..\Sereinwhile.ControlPlane\Sereinwhile.ControlPlane.csproj" />
     <ProjectReference Include="..\Sereinwhile.Evolution\Sereinwhile.Evolution.csproj" />
     <ProjectReference Include="..\Sereinwhile.Evolution.Postgres\Sereinwhile.Evolution.Postgres.csproj" />
@@ -22,6 +24,7 @@
     <ProjectReference Include="..\Sereinwhile.Memory.Postgres\Sereinwhile.Memory.Postgres.csproj" />
     <ProjectReference Include="..\Sereinwhile.Memory.Worker\Sereinwhile.Memory.Worker.csproj" />
     <ProjectReference Include="..\Sereinwhile.ModelProvider\Sereinwhile.ModelProvider.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Motivation\Sereinwhile.Motivation.csproj" />
     <ProjectReference Include="..\Sereinwhile.Persistence\Sereinwhile.Persistence.csproj" />
     <ProjectReference Include="..\Sereinwhile.Profile\Sereinwhile.Profile.csproj" />
     <ProjectReference Include="..\Sereinwhile.Profile.Postgres\Sereinwhile.Profile.Postgres.csproj" />
