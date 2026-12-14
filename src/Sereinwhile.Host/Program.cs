@@ -108,6 +108,10 @@ if (configuration.RadarIntervalSeconds is not null)
 {
     builder.Services.AddHostedService<RadarHostedService>();
 }
+if (configuration.WorldWatchConfigFile is not null)
+{
+    builder.Services.AddHostedService<HostWorldWatcher>();
+}
 builder.Services.AddSingleton(_ => new PostgresInboxStore(configuration.ConnectionString));
 builder.Services.AddSingleton(new PostgresOutboxConsumer(configuration.ConnectionString, "host-inbox-projection"));
 builder.Services.AddSingleton<HostEventPublisher>();

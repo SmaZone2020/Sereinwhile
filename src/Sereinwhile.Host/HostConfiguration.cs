@@ -57,7 +57,8 @@ public sealed class HostConfiguration
         IReadOnlyList<string> radarAllowedHostSuffixes,
         string? mcpConfigFile,
         string? skillsRoot,
-        string? skillsCatalogFile)
+        string? skillsCatalogFile,
+        string? worldWatchConfigFile)
     {
         OwnerUserId = ownerUserId;
         ConnectionString = connectionString;
@@ -91,6 +92,7 @@ public sealed class HostConfiguration
         McpConfigFile = mcpConfigFile;
         SkillsRoot = skillsRoot;
         SkillsCatalogFile = skillsCatalogFile;
+        WorldWatchConfigFile = worldWatchConfigFile;
     }
 
     public string OwnerUserId { get; }
@@ -207,6 +209,12 @@ public sealed class HostConfiguration
     public string? SkillsRoot { get; }
 
     public string? SkillsCatalogFile { get; }
+
+    /// <summary>
+    /// Optional host-owned JSON file listing local directories to watch as
+    /// read-only World Model file-event sources. Null disables file watching.
+    /// </summary>
+    public string? WorldWatchConfigFile { get; }
 
     public ChatAuthorizationOptions Authorization =>
         new(Capability, Operation, Purpose, ScopeId, BudgetCategory.UserInteraction, PolicyVersion);
@@ -484,7 +492,8 @@ public sealed class HostConfiguration
             radarAllowedHosts,
             OptionalPath("SEREINWHILE_MCP_CONFIG_FILE"),
             skillsRoot,
-            skillsCatalogFile);
+            skillsCatalogFile,
+            OptionalPath("SEREINWHILE_WORLD_WATCH_CONFIG_FILE"));
     }
 
     private static ModelProviderRoute? LoadRoute()

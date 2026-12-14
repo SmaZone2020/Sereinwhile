@@ -37,6 +37,7 @@
     <ProjectReference Include="..\Sereinwhile.Tasks.Postgres\Sereinwhile.Tasks.Postgres.csproj" />
     <ProjectReference Include="..\Sereinwhile.Tools\Sereinwhile.Tools.csproj" />
     <ProjectReference Include="..\Sereinwhile.WorldModel\Sereinwhile.WorldModel.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Workspace\Sereinwhile.Workspace.csproj" />
     <ProjectReference Include="..\Sereinwhile.WorldModel.Postgres\Sereinwhile.WorldModel.Postgres.csproj" />
   </ItemGroup>
 
