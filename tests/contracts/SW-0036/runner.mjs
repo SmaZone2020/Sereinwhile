@@ -23,6 +23,7 @@ const CLI_PROJECT = join(ROOT, "src", "Sereinwhile.Admin", "Sereinwhile.Admin.cs
 const OWNER = "owner-sw0036";
 const DATABASE = "sereinwhile_admin_check";
 const EMPTY_DATABASE = "sereinwhile_admin_empty";
+const PREVIOUS_DATABASE = "sereinwhile_admin_previous";
 const CREDENTIAL_VALUE = "sw0036-credential-must-not-appear";
 
 function assert(condition, message) {
@@ -85,14 +86,14 @@ function parseJson(result, label) {
   }
 }
 
-async function psql(cluster, sql) {
+async function psql(cluster, sql, database = DATABASE) {
   const result = await runTool(
     cluster.pgBin.psql,
     [
       "-h", "127.0.0.1",
       "-p", String(cluster.port),
       "-U", cluster.superuser,
-      "-d", DATABASE,
+      "-d", database,
       "-v", "ON_ERROR_STOP=1",
       "-X",
       "-q",
@@ -122,6 +123,7 @@ async function main() {
     started = true;
     await cluster.createDatabase(DATABASE);
     await cluster.createDatabase(EMPTY_DATABASE);
+    await cluster.createDatabase(PREVIOUS_DATABASE);
     env.SEREINWHILE_DATABASE =
       `Host=127.0.0.1;Port=${cluster.port};Database=${DATABASE};`
       + `Username=${cluster.superuser};Password=${cluster.password};`
@@ -143,13 +145,15 @@ async function main() {
     assert(
       Array.isArray(recovery.heldReservations)
         && Array.isArray(recovery.unfinalizedTurns)
-        && Array.isArray(recovery.settledWithoutCompletedChatTurn),
-      "The recovery report exposes the three diagnostic groups.",
+        && Array.isArray(recovery.settledWithoutCompletedChatTurn)
+        && Array.isArray(recovery.completionDrafts),
+      "The recovery report exposes the four diagnostic groups.",
     );
     assert(
       recovery.heldReservations.length === 0
         && recovery.unfinalizedTurns.length === 0
-        && recovery.settledWithoutCompletedChatTurn.length === 0,
+        && recovery.settledWithoutCompletedChatTurn.length === 0
+        && recovery.completionDrafts.length === 0,
       "The empty database has no recovery findings.",
     );
 
@@ -172,6 +176,35 @@ async function main() {
     assert(
       unmigrated.stderr.includes("\"StoreUnavailable\""),
       "Recovery reports a typed store-unavailable error on an old schema.",
+    );
+
+    const previousEnv = {
+      ...env,
+      SEREINWHILE_DATABASE: env.SEREINWHILE_DATABASE.replace(
+        `Database=${DATABASE};`,
+        `Database=${PREVIOUS_DATABASE};`,
+      ),
+    };
+    const migratedPrevious = await runCli(["list"], previousEnv);
+    assert(
+      migratedPrevious.stdout.includes("No Agents."),
+      "The previous-schema fixture migrates cleanly.",
+    );
+    await psql(
+      cluster,
+      "DROP TABLE sereinwhile.chat_completion_draft",
+      PREVIOUS_DATABASE,
+    );
+    const previous = parseJson(
+      await runCli(["recovery"], previousEnv),
+      "recovery previous schema",
+    );
+    assert(
+      previous.heldReservations.length === 0
+        && previous.unfinalizedTurns.length === 0
+        && previous.settledWithoutCompletedChatTurn.length === 0
+        && previous.completionDrafts.length === 0,
+      "Recovery tolerates a database without the completion-draft table.",
     );
 
     const agentId = crypto.randomUUID();
@@ -321,6 +354,16 @@ async function main() {
          'fixture-other-pending', '${crypto.randomUUID()}', NULL, 'Pending',
          'other pending turn', 'sw0036-res-other-active', true,
          NULL, NULL, NULL, now(), now());
+
+      INSERT INTO sereinwhile.chat_completion_draft
+        (turn_id, owner_user_id, agent_id, conversation_id, assistant_message_id,
+         content, sources_json, input_tokens, output_tokens, actual_units,
+         created_at, recovered_at)
+      VALUES
+        ('${pendingTurnId}', '${OWNER}', '${agentId}', '${conversationId}',
+         '${crypto.randomUUID()}', 'staged answer', '[]', 3, 4, 5, now(), NULL),
+        ('${otherPendingTurnId}', '${otherOwner}', '${otherAgentId}', '${otherConversationId}',
+         '${crypto.randomUUID()}', 'other staged answer', '[]', 1, 1, 1, now(), NULL);
       `,
     );
 
@@ -354,6 +397,14 @@ async function main() {
         && !settled.some((row) => row.reservationId === completedReservationId)
         && !settled.some((row) => row.ownerUserId === otherOwner),
       "The recovery report lists settled orphans, flags a completed turn without a stored message, and excludes the completed control and other owner.",
+    );
+    const drafts = populated.completionDrafts;
+    assert(
+      drafts.length === 1
+        && drafts[0].turnId === pendingTurnId
+        && drafts[0].assistantMessageId
+        && !drafts.some((row) => row.ownerUserId === otherOwner),
+      "The recovery report lists only the configured owner's pending completion draft.",
     );
     assert(
       !JSON.stringify(populated).includes(CREDENTIAL_VALUE),

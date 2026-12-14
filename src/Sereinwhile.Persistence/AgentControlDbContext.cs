@@ -38,6 +38,8 @@ public sealed class AgentControlDbContext : DbContext
 
     internal DbSet<ChatTurnRow> ChatTurns => Set<ChatTurnRow>();
 
+    internal DbSet<ChatCompletionDraftRow> CompletionDrafts => Set<ChatCompletionDraftRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -449,6 +451,38 @@ public sealed class AgentControlDbContext : DbContext
                     row.AgentId,
                     row.ConversationId,
                 })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ChatCompletionDraftRow>(entity =>
+        {
+            entity.ToTable("chat_completion_draft", table =>
+            {
+                table.HasCheckConstraint(
+                    "ck_chat_completion_draft_content",
+                    "char_length(content) > 0");
+                table.HasCheckConstraint(
+                    "ck_chat_completion_draft_units",
+                    "input_tokens >= 0 AND output_tokens >= 0 AND actual_units >= 0");
+            });
+            entity.HasKey(row => row.TurnId);
+            entity.HasIndex(row => row.CreatedAt);
+            entity.Property(row => row.TurnId).HasColumnName("turn_id");
+            entity.Property(row => row.OwnerUserId).HasColumnName("owner_user_id");
+            entity.Property(row => row.AgentId).HasColumnName("agent_id");
+            entity.Property(row => row.ConversationId).HasColumnName("conversation_id");
+            entity.Property(row => row.AssistantMessageId).HasColumnName("assistant_message_id");
+            entity.Property(row => row.ReservationId).HasColumnName("reservation_id");
+            entity.Property(row => row.Content).HasColumnName("content");
+            entity.Property(row => row.SourcesJson).HasColumnName("sources_json");
+            entity.Property(row => row.InputTokens).HasColumnName("input_tokens");
+            entity.Property(row => row.OutputTokens).HasColumnName("output_tokens");
+            entity.Property(row => row.ActualUnits).HasColumnName("actual_units");
+            entity.Property(row => row.CreatedAt).HasColumnName("created_at");
+            entity.Property(row => row.RecoveredAt).HasColumnName("recovered_at");
+            entity.HasOne<ChatTurnRow>()
+                .WithOne()
+                .HasForeignKey<ChatCompletionDraftRow>(row => row.TurnId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

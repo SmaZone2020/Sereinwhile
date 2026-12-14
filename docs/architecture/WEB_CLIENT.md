@@ -1,6 +1,6 @@
 # Web Client and UI Baseline
 
-Status: current on `feature/SW-0034-integration`, HEAD `5c6af03`.
+Status: current on `feature/SW-0034-integration` after merging SW-0037; the completion draft is backend-internal and did not change the client contract.
 
 Owner: `src/Sereinwhile.MobileWeb` (React 19 + Vite + Tailwind 4). This is the
 working local chat client, not a finished product design. The UI pages will be

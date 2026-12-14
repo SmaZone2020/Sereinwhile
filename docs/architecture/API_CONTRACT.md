@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on `feature/SW-0034-integration`.
+Status: current on `feature/SW-0034-integration` (merged SW-0037 completion drafts; internal only, no wire field change).
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`) and
 `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is the
@@ -302,6 +302,12 @@ Event sequence:
 is replayed; a replay returns `completed` without provider work. A `failed`
 event can be the only event. The client must always stop on the first terminal
 event and must not assume `started` or deltas exist.
+
+Completion-draft staging is internal. If finalization fails after provider
+settlement, the stream still ends with `failed` (with `reservationRetained` false)
+and no partial assistant message; the Pending turn may be completed by Host
+startup recovery from its durable draft, after which reloading the conversation
+shows the stored assistant message.
 
 ### Cancellation and disconnect
 

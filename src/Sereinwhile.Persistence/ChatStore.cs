@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Sereinwhile.Chat;
@@ -573,9 +574,301 @@ public sealed class ChatStore : IChatStore
                     updated_at = {now}
                 WHERE turn.status = {ChatTurnStatus.Pending.ToString()}
                   AND turn.created_at < {olderThan}
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM sereinwhile.chat_completion_draft AS draft
+                      WHERE draft.turn_id = turn.turn_id
+                  )
                 """,
                 cancellationToken);
         }, cancellationToken);
+
+    public Task SaveCompletionDraftAsync(
+        ChatTurnRecord turn,
+        ChatMessageRecord assistantMessage,
+        ChatUsage usage,
+        long actualUnits,
+        CancellationToken cancellationToken = default) =>
+        RunTransactionAsync<object?>(async context =>
+        {
+            if (assistantMessage.Role != ChatMessageRole.Assistant
+                || assistantMessage.OwnerUserId != turn.OwnerUserId
+                || assistantMessage.AgentId != turn.AgentId
+                || assistantMessage.ConversationId != turn.ConversationId)
+            {
+                throw new ChatStoreException("The completion draft does not belong to the turn.");
+            }
+
+            if (string.IsNullOrEmpty(assistantMessage.Content))
+            {
+                throw new ChatStoreException("The completion draft has no assistant text.");
+            }
+
+            ChatTurnRow? turnRow = await context.ChatTurns
+                .AsNoTracking()
+                .SingleOrDefaultAsync(
+                    row => row.TurnId == turn.TurnId
+                        && row.OwnerUserId == turn.OwnerUserId
+                        && row.AgentId == turn.AgentId
+                        && row.ConversationId == turn.ConversationId
+                        && row.Status == ChatTurnStatus.Pending.ToString(),
+                    cancellationToken);
+            if (turnRow is null)
+            {
+                throw new ChatStoreException("The chat turn was not found or is not pending.");
+            }
+
+            string sourcesJson = JsonSerializer.Serialize(assistantMessage.Sources);
+            ChatCompletionDraftRow? existing = await context.CompletionDrafts
+                .SingleOrDefaultAsync(row => row.TurnId == turn.TurnId, cancellationToken);
+            if (existing is null)
+            {
+                context.CompletionDrafts.Add(new ChatCompletionDraftRow
+                {
+                    TurnId = turn.TurnId,
+                    OwnerUserId = turn.OwnerUserId,
+                    AgentId = turn.AgentId,
+                    ConversationId = turn.ConversationId,
+                    AssistantMessageId = assistantMessage.MessageId,
+                    ReservationId = turn.ReservationId,
+                    Content = assistantMessage.Content,
+                    SourcesJson = sourcesJson,
+                    InputTokens = usage.InputTokens,
+                    OutputTokens = usage.OutputTokens,
+                    ActualUnits = actualUnits,
+                    CreatedAt = assistantMessage.CreatedAt,
+                });
+                await context.SaveChangesAsync(cancellationToken);
+            }
+            else if (existing.AssistantMessageId != assistantMessage.MessageId
+                || existing.ReservationId != turn.ReservationId
+                || existing.Content != assistantMessage.Content
+                || existing.SourcesJson != sourcesJson
+                || existing.InputTokens != usage.InputTokens
+                || existing.OutputTokens != usage.OutputTokens
+                || existing.ActualUnits != actualUnits)
+            {
+                throw new ChatStoreException(
+                    "A different completion draft already exists for the turn.");
+            }
+
+            return null;
+        }, cancellationToken);
+
+    public Task DeleteCompletionDraftAsync(
+        ChatTurnRecord turn,
+        CancellationToken cancellationToken = default) =>
+        RunTransactionAsync<object?>(async context =>
+        {
+            await context.CompletionDrafts
+                .Where(row => row.TurnId == turn.TurnId
+                    && row.OwnerUserId == turn.OwnerUserId
+                    && row.AgentId == turn.AgentId
+                    && row.ConversationId == turn.ConversationId)
+                .ExecuteDeleteAsync(cancellationToken);
+            return null;
+        }, cancellationToken);
+
+    public async Task<CompletionRecoveryResult> RecoverCompletionDraftsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        List<ChatCompletionDraftRow> drafts = await RunAsync(
+            context => context.CompletionDrafts
+                .AsNoTracking()
+                .Where(row => row.RecoveredAt == null)
+                .OrderBy(row => row.CreatedAt)
+                .ThenBy(row => row.TurnId)
+                .ToListAsync(cancellationToken),
+            cancellationToken);
+        var recovered = new List<Guid>();
+        var removed = new List<Guid>();
+        var conflicts = new List<Guid>();
+        var failed = new List<Guid>();
+
+        foreach (ChatCompletionDraftRow draft in drafts)
+        {
+            ChatTurnRow? turn = await RunAsync(
+                context => context.ChatTurns
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(row => row.TurnId == draft.TurnId, cancellationToken),
+                cancellationToken);
+            if (turn is null
+                || draft.OwnerUserId != turn.OwnerUserId
+                || draft.AgentId != turn.AgentId
+                || draft.ConversationId != turn.ConversationId)
+            {
+                conflicts.Add(draft.TurnId);
+                await TryMarkRecoveredAsync(draft.TurnId, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            if (turn.Status == ChatTurnStatus.Completed.ToString())
+            {
+                if (turn.AssistantMessageId == draft.AssistantMessageId)
+                {
+                    try
+                    {
+                        await DeleteCompletionDraftAsync(MapTurn(turn), cancellationToken).ConfigureAwait(false);
+                        removed.Add(draft.TurnId);
+                    }
+                    catch (ChatStoreException)
+                    {
+                        failed.Add(draft.TurnId);
+                    }
+                }
+                else
+                {
+                    conflicts.Add(draft.TurnId);
+                    await TryMarkRecoveredAsync(draft.TurnId, cancellationToken).ConfigureAwait(false);
+                }
+
+                continue;
+            }
+
+            if (turn.Status != ChatTurnStatus.Pending.ToString())
+            {
+                conflicts.Add(draft.TurnId);
+                await TryMarkRecoveredAsync(draft.TurnId, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            if (draft.ReservationId is not null)
+            {
+                string? reservationState = await RunAsync(
+                    context => context.BudgetReservations
+                        .AsNoTracking()
+                        .Where(row => row.ReservationId == draft.ReservationId)
+                        .Select(row => row.State)
+                        .SingleOrDefaultAsync(cancellationToken),
+                    cancellationToken);
+                if (reservationState is not ("Settled" or "Released"))
+                {
+                    conflicts.Add(draft.TurnId);
+                    await TryMarkRecoveredAsync(draft.TurnId, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+            }
+
+            if (!TryDeserializeSources(draft.SourcesJson, out IReadOnlyList<ChatSourceReference> sources))
+            {
+                conflicts.Add(draft.TurnId);
+                await TryMarkRecoveredAsync(draft.TurnId, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            var assistant = new ChatMessageRecord(
+                draft.OwnerUserId,
+                draft.AgentId,
+                draft.ConversationId,
+                draft.AssistantMessageId,
+                ChatMessageRole.Assistant,
+                draft.Content,
+                sources,
+                draft.CreatedAt,
+                0);
+            try
+            {
+                await CompleteTurnAsync(
+                    MapTurn(turn),
+                    assistant,
+                    new ChatUsage(draft.InputTokens, draft.OutputTokens),
+                    draft.ActualUnits,
+                    cancellationToken).ConfigureAwait(false);
+                recovered.Add(draft.TurnId);
+                try
+                {
+                    await DeleteCompletionDraftAsync(MapTurn(turn), cancellationToken).ConfigureAwait(false);
+                }
+                catch (ChatStoreException)
+                {
+                    // The turn is completed; a later recovery removes the draft.
+                }
+            }
+            catch (ChatStoreException)
+            {
+                // Transient finalize failure: leave recovered_at null so the next
+                // startup retries. The stale sweep also preserves drafted turns.
+                failed.Add(draft.TurnId);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                failed.Add(draft.TurnId);
+            }
+        }
+
+        return new CompletionRecoveryResult(
+            recovered.Count,
+            removed.Count,
+            conflicts.Count,
+            failed.Count,
+            recovered,
+            conflicts,
+            failed);
+    }
+
+    private async Task TryMarkRecoveredAsync(
+        Guid turnId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await RunTransactionAsync<object?>(async context =>
+            {
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                await context.CompletionDrafts
+                    .Where(row => row.TurnId == turnId)
+                    .ExecuteUpdateAsync(
+                        setters => setters.SetProperty(row => row.RecoveredAt, now),
+                        cancellationToken);
+                return null;
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ChatStoreException)
+        {
+            // The draft remains for the next recovery or the operator report.
+        }
+    }
+
+    private static bool TryDeserializeSources(
+        string json,
+        out IReadOnlyList<ChatSourceReference> sources)
+    {
+        try
+        {
+            List<ChatSourceReference>? parsed =
+                JsonSerializer.Deserialize<List<ChatSourceReference>>(json);
+            if (parsed is null)
+            {
+                sources = [];
+                return false;
+            }
+
+            var validated = new List<ChatSourceReference>(parsed.Count);
+            foreach (ChatSourceReference source in parsed)
+            {
+                if (!ChatSourceReference.TryCreate(
+                        source.Title,
+                        source.Url,
+                        source.Snippet,
+                        out ChatSourceReference? checkedSource)
+                    || checkedSource is null)
+                {
+                    sources = [];
+                    return false;
+                }
+
+                validated.Add(checkedSource);
+            }
+
+            sources = validated;
+            return true;
+        }
+        catch (JsonException)
+        {
+            sources = [];
+            return false;
+        }
+    }
 
     private async Task<T> RunAsync<T>(
         Func<AgentControlDbContext, Task<T>> action,

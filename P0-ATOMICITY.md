@@ -1,0 +1,72 @@
+# P0 atomicity: budget settlement and chat completion
+
+Status: Option A selected by the owner on 2026-12-14 and merged through
+`feature/SW-0037-p0-atomicity` into `feature/SW-0034-integration`. Settlement
+and chat completion are still not one transaction; the residual windows below
+remain accepted and tracked.
+
+## Problem
+
+A completed model run settles its hard-budget reservation before the assistant
+message and turn completion are written. If the process stops or the chat store
+write fails after settlement commits, the user can be charged without a saved
+assistant reply. The read-only Admin `recovery` report can detect orphaned
+settled reservations and unfinalized turns, but it does not repair them.
+
+## Selected Option A: durable completion draft
+
+- Migration `20261213013211_AddCompletionDrafts` creates
+  `sereinwhile.chat_completion_draft` (one row per turn, cascading from
+  `chat_turn`).
+- After a complete validated provider stream settles, `ChatService` stages the
+  assistant message, usage and sources in the draft before calling
+  `CompleteTurnAsync`.
+- The draft requires a Pending owner/Agent/conversation-matching turn; a recorded
+  reservation must be `Settled` or `Released`; recovery revalidates sources.
+- If finalization fails after a draft was staged, the turn remains Pending with
+  the draft intact. `FailStaleTurnsAsync` skips drafted turns so they are not
+  overwritten as Interrupted.
+- On Host startup, before the stale-turn sweep, recovery completes Pending drafts
+  at most once, removes drafts for matching Completed turns, and marks
+  terminal/mismatched/corrupt drafts as conflicts for review without overwriting
+  terminal state.
+- `Sereinwhile.Admin recovery` lists owner-scoped drafts, including
+  conflict-marked rows, and tolerates a database migrated before the draft table
+  existed.
+
+## Residual windows
+
+1. **Settlement-to-draft crash window**: a process stop after the settlement
+   commit but before the draft write leaves a settled orphan with no draft. The
+   recovery report can detect it; operator reconciliation is required.
+2. **Draft-save failure**: the initial merge still swallows a draft-save failure
+   before attempting direct completion. A follow-up quality fix must record the
+   failure and surface it when direct finalization also fails; if direct
+   completion succeeds, the reply is saved and no draft is needed.
+3. **Startup-only recovery**: recovery runs before the Host starts serving
+   requests. A long-running Host does not retry a transient recovery failure
+   until restart.
+4. **Conflict-draft retention**: terminal, mismatched or corrupt drafts are
+   retained and marked for operator review; they are not overwritten or
+   auto-resolved.
+5. **Not full atomicity**: settlement and chat completion remain separate
+   transactions. Closing the remaining window requires the deferred Option B/C
+   design (for example, settlement and chat completion in one PostgreSQL
+   transaction).
+
+## Verification
+
+Deterministic coverage:
+
+- `node tests/contracts/SW-0017/runner.mjs` (with `PG_BIN`): migration upgrade,
+  draft staging, finalize-failure recovery, stale-sweep preservation, completed
+  and terminal draft handling, owner-scoped recovery, ledger reservation checks
+  and restart persistence.
+- `node tests/contracts/SW-0036/runner.mjs` (with `PG_BIN`): Admin `recovery`
+  draft group, owner isolation and previous-schema behavior.
+- `node tests/contracts/SW-0032/runner.mjs` (with Docker): Host-container
+  startup recovery before the stale sweep and the normal Compose smoke.
+- `node scripts/quality.mjs`: builds, formatting, Web and MobileWeb checks.
+
+Not Run in this change: a real process kill between settlement commit and draft
+write; a long-running Host recovery trigger; native platforms.

@@ -1,7 +1,7 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-14 19:35 Beijing (UTC+8)
-Operator: autonomous OpenCode session
+Last updated: 2026-12-14 (owner decisions applied)
+Updated by: Codex integration follow-up
 
 The extended shift targeted 2026-12-13 18:00 Beijing; the host restarted and
 this final wrap-up was completed on 2026-12-14. No production code changed after
@@ -12,11 +12,19 @@ decided automatically under the instruction "all approvals follow your
 recommendation", what still needs your attention, and what must not be treated
 as released or production-ready.
 
+Owner decisions recorded on 2026-12-14: merge the verified integration into
+local `main` (no push); implement and merge Option A (SW-0037 completion
+drafts); keep the local dev stack published on `0.0.0.0` with decision B still
+available; accept that vivo Sans and the Lvy Ma avatar are available for use;
+and keep real model configuration in the untracked local `.env` (`AI_*` keys),
+never in the repository, browser or logs.
+
 ## Current integration state
 
-- Integration branch: `feature/SW-0034-integration` at HEAD `4e57c96`
-  (tracked worktree clean; untracked local test logs remain). Nothing is pushed,
-  merged into `main`, tagged or released. Local `main` is still `cc838e9`.
+- Integration branch: `feature/SW-0034-integration` now includes merged SW-0037
+  completion drafts (see `git log` for exact hashes; untracked local test logs
+  remain). The owner authorized local merge into `main`; nothing is pushed,
+  tagged or released.
 - Base: `feature/SW-0032-docker-composition` at `9ec4f47`
 - Included:
   - SW-0032 Docker composition and Host changes: `0954b77`
@@ -33,8 +41,7 @@ as released or production-ready.
 - Not merged:
   - SW-0029 one-button Docker preview
   - SW-0030 service status screen
-  - SW-0037 P0 Option A atomicity branch (see below)
-  - `main` (local `main` is still `cc838e9`; nothing is pushed)
+  - `main` (receives this integration after gates pass; push is not authorized)
 - Canonical local run path is the SW-0032 Compose stack at
   `http://127.0.0.1:5217/` (currently plain HTTP test mode; see below), not the
   old `8080` preview.
@@ -42,21 +49,18 @@ as released or production-ready.
   [database schema](docs/architecture/DATABASE_SCHEMA.md), and
   [Web client/UI baseline](docs/architecture/WEB_CLIENT.md).
 
-## Experimental P0 branch (not merged)
+## P0 Option A merged (owner decision)
 
-The five-hour shift extension was used to implement P0 Option A on the separate
-local branch `feature/SW-0037-p0-atomicity` (worktree
-`C:\Users\SmaZo\.codex\worktrees\sw-0037-p0-atomicity\Sereinwhile`, HEAD
-`756e958`; docs-only after implementation `227db5a` and hardening `923139f`).
-It adds a durable completion draft, startup recovery before the stale-turn
-sweep, and an Admin draft report. A review then hardened the stale sweep,
-transient retry, owner/Pending scoping, previous-schema Admin behavior and
-reservation/source validation. The branch passed quality, SW-0017 (runner and
-browser), SW-0013, SW-0031, SW-0032 Docker and SW-0036. Residual windows (the
-settlement-to-draft write, silent draft-save failure, startup-only recovery and
-conflict-draft retention) are documented. Settlement and chat completion are
-still not one transaction. The integration branch remains on decision B;
-merging the experimental branch is a separate review decision.
+The owner selected Option A on 2026-12-14. The completion-draft work from
+`feature/SW-0037-p0-atomicity` (implementation `227db5a`, hardening `923139f`,
+Admin report rename `794f0e1`) is merged into `feature/SW-0034-integration`.
+It adds a durable completion draft, Host-startup recovery before the stale-turn
+sweep, and an Admin draft report. The stale sweep preserves drafted turns;
+recovery requires a Pending owner/Agent/conversation-matching turn, a
+Settled/Released reservation when recorded, and revalidated sources. Settlement
+and chat completion remain separate transactions. Residual windows
+(settlement-to-draft crash, draft-save failure handling, startup-only recovery
+and conflict-draft retention) are documented in [P0-ATOMICITY.md](P0-ATOMICITY.md).
 
 ## Product access (HTTP test mode; decision B saved)
 
@@ -197,8 +201,9 @@ provider decision has been made.
 2. **SW-0029 and SW-0030 are archived, not merged.** They describe an older
    preview/status path and conflict with the real Host. The old paths remain on
    their branches for history.
-3. **No push, no merge into `main`, no tags, no release.** Only local atomic
-   commits are being made.
+3. **No push, tags or release.** The owner explicitly authorized merging
+   `feature/SW-0034-integration` into local `main` on 2026-12-14; pushing remains
+   unauthorized and no tag or release was created.
 4. **Live provider use was explicitly authorized for one smoke.** The default
    test matrix and Docker smoke remain deterministic and synthetic; a real
    `deepseek-flash` call was made only through the opt-in SW-0017 live runner.
@@ -213,15 +218,11 @@ provider decision has been made.
    stale-write guards, recovery scoping and demo status repair. The remaining
    P0 settlement/chat atomicity gap was not half-fixed; it still needs the
    reviewed draft/recovery or shared-transaction design.
-7. **P0 default B applied at 03:00; Option A later implemented only on an
-   unmerged branch.** No Telegram answer arrived by the 03:00 deadline, so the
-   integration branch kept the design/risk documentation. During the extended
-   shift, Option A (durable completion draft + startup recovery + Admin report)
-   was implemented and gated on `feature/SW-0037-p0-atomicity` (HEAD `756e958`)
-   without merging. Integration remains on documented B, and settlement/chat
-   completion are still not one transaction; the residual settlement-to-draft
-   window remains. A later explicit decision is required to merge it or choose a
-   fully atomic design.
+7. **P0 Option A selected and merged on 2026-12-14.** The owner chose the durable
+   completion draft and startup recovery path (SW-0037). Integration no longer
+   relies on the documented default B alone; settlement and chat completion
+   remain separate transactions and the residual windows are documented in
+   [P0-ATOMICITY.md](P0-ATOMICITY.md). Full atomicity (Option B/C) is deferred.
 
 ## Things you need to do or decide
 
@@ -230,52 +231,53 @@ provider decision has been made.
    rerun the SW-0032 smoke. The full isolated smoke and final HTTP UI chat
    already passed before the restart; no action is needed for the recorded
    evidence.
-2. **Later, explicitly authorize or reject** pushing branches or merging into
-   `main`. This has not been done.
-3. **Decide the P0 settlement/chat atomicity path** before treating the chat
-   MVP as complete. Option A is implemented and gated only on unmerged
-   `feature/SW-0037-p0-atomicity`; merging it reduces but does not close the
-   crash window between settlement commit and draft write. Full atomicity needs
-   the reviewed Option B/C design (or an explicit acceptance of the residual
-   risk). See `P0-ATOMICITY.md`.
-4. **Real provider**: if you want a live model call, provide the host-side
-   endpoint, model, secret-key name and integer price through a safe host
-   configuration channel. Do not paste credentials into the browser, a prompt,
-   a database row or a chat message.
-5. **Font/avatar release gates**: Source Han Serif is conditionally usable under
-   OFL 1.1; vivo Sans package-level redistribution terms and the Lvy Ma avatar
-   rights remain unresolved. Do not publish those assets yet.
+2. **[Resolved 2026-12-14]** The owner authorized merging into local `main`;
+   pushing to the remote is still not authorized.
+3. **[Resolved 2026-12-14]** The owner selected Option A; it is merged into
+   integration and local `main`. Residual crash windows remain and are tracked
+   in [P0-ATOMICITY.md](P0-ATOMICITY.md); full Option B/C atomicity remains
+   deferred.
+4. **[Answered 2026-12-14]** The owner keeps the real model configuration in
+   the local untracked `.env` (`AI_BASEURL`, `AI_APIKEY`, `AI_MODEL`,
+   `AI_EFFORT`, `AI_MODEL_IMGINPUT`). Never copy the key into the repository,
+   browser, prompt, database row or logs; the Host reads only its configured
+   secret-key environment variable at call time. Mapping these values to the
+   Sereinwhile provider route is a separate setup step.
+5. **[Answered 2026-12-14]** The owner states that vivo Sans and the Lvy Ma
+   avatar are available and usable. License documents are not yet archived in
+   the repository; record them before a public release.
 6. **Native coverage**: Android WebView, iOS WKWebView, real OS IME/keyboard,
    rotation, device safe areas, screen reader, high-contrast and 200% zoom are
    Not Run. SW-0006 is a Web shell, not native validation.
-7. **Network exposure**: the remote single-owner profile (decision B) is
-   implemented (`94ba6da`) with a local access token, TLS and open health probe,
-   but the running product was deliberately switched to plain HTTP/no-auth for
-   your testing. Keep the token private and do not treat the test-mode stack or
-   decision B as multi-user authentication; OIDC/roles remain unimplemented.
-   Restore `certs/remote-profile.env` to re-enable token/TLS.
-8. **Rotate the test API key after the live smoke if it is not disposable.**
-   The key was supplied in chat and used only for the real `deepseek-flash`
-   smoke through a process environment variable. It is not stored in the
-   repository, test fixtures, logs or the database; no secret value is printed.
+7. **Network exposure**: the owner wants local development to keep publishing
+   on `0.0.0.0:5217` over plain HTTP without authentication for trusted-LAN
+   testing. The decision-B single-owner token/TLS profile remains available in
+   `certs/remote-profile.env` and should be restored before any broader
+   exposure. OIDC/roles remain unimplemented.
+8. **Local API key handling**: the live-smoke key and the current `AI_APIKEY`
+   live only in untracked local files. Rotate the key if it was shared outside
+   the local machine; never commit `.env` or paste key values into chat, logs,
+   prompts or database rows.
 9. **Reasoning-model sizing**: `deepseek-flash` emits `reasoning_content`; the
    adapter streams only user-visible `content`. With the default
    `SEREINWHILE_MAX_OUTPUT_TOKENS=512`, a complex prompt can spend the cap on
    reasoning and yield a typed empty response. Raise the max-output setting and
    the Agent budget for real use, and review the provider's current limits.
+10. **Provider capability fields**: `AI_EFFORT` and `AI_MODEL_IMGINPUT` are
+    recorded in the owner's local `.env`, but the current adapter is text-only
+    and does not send a reasoning-effort parameter or image inputs. Wiring those
+    is a follow-up.
 
 ## Backend risks found by review
 
 These are the highest-priority correctness issues, not UI polish:
 
-1. **Open P0 on integration: settlement and chat completion are not atomic.**
-   A settlement can commit and the assistant message can then fail to persist,
-   charging the user without a saved reply. The read-only `recovery` report can
-   detect the resulting orphan, but it does not repair it; for an ambiguous
-   commit cross-check the ledger rather than trusting the turn flag. Option A
-   exists only on unmerged `feature/SW-0037-p0-atomicity` and still leaves a
-   settlement-to-draft crash window (plus silent draft-save failure,
-   startup-only recovery and conflict-draft retention). See `P0-ATOMICITY.md`.
+1. **P0 reduced by merged Option A; residual windows accepted.** Settlement and
+   chat completion remain separate transactions. A crash after settlement commit
+   but before the draft write leaves a settled orphan with no draft; recovery
+   runs only at Host startup; conflict drafts are retained for review. The
+   read-only `recovery` report detects orphans for operator follow-up but does
+   not repair them. See [P0-ATOMICITY.md](P0-ATOMICITY.md).
 2. **Resolved in `64d42d7`: stale-turn retention is now ledger-backed.** Host
    startup reads the durable reservation state instead of inferring retention
    from a non-null id.

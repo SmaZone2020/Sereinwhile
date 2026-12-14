@@ -530,6 +530,75 @@ namespace Sereinwhile.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sereinwhile.Persistence.ChatCompletionDraftRow", b =>
+                {
+                    b.Property<Guid>("TurnId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("turn_id");
+
+                    b.Property<long>("ActualUnits")
+                        .HasColumnType("bigint")
+                        .HasColumnName("actual_units");
+
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_id");
+
+                    b.Property<Guid>("AssistantMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assistant_message_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("InputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<int>("OutputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("OwnerUserId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<DateTimeOffset?>("RecoveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recovered_at");
+
+                    b.Property<string>("ReservationId")
+                        .HasColumnType("text")
+                        .HasColumnName("reservation_id");
+
+                    b.Property<string>("SourcesJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("sources_json");
+
+                    b.HasKey("TurnId");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("chat_completion_draft", "sereinwhile", t =>
+                        {
+                            t.HasCheckConstraint("ck_chat_completion_draft_content", "char_length(content) > 0");
+
+                            t.HasCheckConstraint("ck_chat_completion_draft_units", "input_tokens >= 0 AND output_tokens >= 0 AND actual_units >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Sereinwhile.Persistence.ChatMessageRow", b =>
                 {
                     b.Property<string>("OwnerUserId")
@@ -822,6 +891,15 @@ namespace Sereinwhile.Persistence.Migrations
                     b.HasOne("Sereinwhile.Persistence.BudgetReservationRow", null)
                         .WithOne()
                         .HasForeignKey("Sereinwhile.Persistence.BudgetUsageReceiptRow", "ReservationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Sereinwhile.Persistence.ChatCompletionDraftRow", b =>
+                {
+                    b.HasOne("Sereinwhile.Persistence.ChatTurnRow", null)
+                        .WithOne()
+                        .HasForeignKey("Sereinwhile.Persistence.ChatCompletionDraftRow", "TurnId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

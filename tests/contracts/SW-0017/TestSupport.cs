@@ -212,6 +212,28 @@ internal sealed class ReservationRecordingFailureStore(IChatStore inner) : IChat
         DateTimeOffset olderThan,
         CancellationToken cancellationToken = default) =>
         _inner.FailStaleTurnsAsync(olderThan, cancellationToken);
+
+    public Task SaveCompletionDraftAsync(
+        ChatTurnRecord turn,
+        ChatMessageRecord assistantMessage,
+        ChatUsage usage,
+        long actualUnits,
+        CancellationToken cancellationToken = default) =>
+        _inner.SaveCompletionDraftAsync(
+            turn,
+            assistantMessage,
+            usage,
+            actualUnits,
+            cancellationToken);
+
+    public Task DeleteCompletionDraftAsync(
+        ChatTurnRecord turn,
+        CancellationToken cancellationToken = default) =>
+        _inner.DeleteCompletionDraftAsync(turn, cancellationToken);
+
+    public Task<CompletionRecoveryResult> RecoverCompletionDraftsAsync(
+        CancellationToken cancellationToken = default) =>
+        _inner.RecoverCompletionDraftsAsync(cancellationToken);
 }
 
 /// <summary>
@@ -228,6 +250,12 @@ internal sealed class DelayedBeginTurnStore(IChatStore inner) : IChatStore
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public Task Entered => _entered.Task;
+
+    public bool BypassBeginGate { get; set; }
+
+    public bool FailCompletion { get; set; }
+
+    public int CompletionAttempts { get; private set; }
 
     public void Release() => _release.TrySetResult(true);
 
@@ -273,6 +301,11 @@ internal sealed class DelayedBeginTurnStore(IChatStore inner) : IChatStore
         ChatMessageRecord userMessage,
         CancellationToken cancellationToken = default)
     {
+        if (BypassBeginGate)
+        {
+            return await _inner.BeginTurnAsync(turn, userMessage, cancellationToken).ConfigureAwait(false);
+        }
+
         _entered.TrySetResult(true);
         await _release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         return await _inner.BeginTurnAsync(turn, userMessage, cancellationToken).ConfigureAwait(false);
@@ -283,8 +316,16 @@ internal sealed class DelayedBeginTurnStore(IChatStore inner) : IChatStore
         ChatMessageRecord assistantMessage,
         ChatUsage usage,
         long actualUnits,
-        CancellationToken cancellationToken = default) =>
-        _inner.CompleteTurnAsync(turn, assistantMessage, usage, actualUnits, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        if (FailCompletion)
+        {
+            CompletionAttempts++;
+            throw new ChatStoreException("Injected completion failure.");
+        }
+
+        return _inner.CompleteTurnAsync(turn, assistantMessage, usage, actualUnits, cancellationToken);
+    }
 
     public Task FailTurnAsync(
         ChatTurnRecord turn,
@@ -305,6 +346,28 @@ internal sealed class DelayedBeginTurnStore(IChatStore inner) : IChatStore
         DateTimeOffset olderThan,
         CancellationToken cancellationToken = default) =>
         _inner.FailStaleTurnsAsync(olderThan, cancellationToken);
+
+    public Task SaveCompletionDraftAsync(
+        ChatTurnRecord turn,
+        ChatMessageRecord assistantMessage,
+        ChatUsage usage,
+        long actualUnits,
+        CancellationToken cancellationToken = default) =>
+        _inner.SaveCompletionDraftAsync(
+            turn,
+            assistantMessage,
+            usage,
+            actualUnits,
+            cancellationToken);
+
+    public Task DeleteCompletionDraftAsync(
+        ChatTurnRecord turn,
+        CancellationToken cancellationToken = default) =>
+        _inner.DeleteCompletionDraftAsync(turn, cancellationToken);
+
+    public Task<CompletionRecoveryResult> RecoverCompletionDraftsAsync(
+        CancellationToken cancellationToken = default) =>
+        _inner.RecoverCompletionDraftsAsync(cancellationToken);
 }
 
 internal sealed class Harness
@@ -683,6 +746,7 @@ internal static class DbScan
         "chat_message",
         "chat_message_source",
         "chat_turn",
+        "chat_completion_draft",
     ];
 
     public static async Task<long> CountEverywhereAsync(

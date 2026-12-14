@@ -1,6 +1,6 @@
 # Database Schema
 
-Status: current on `feature/SW-0034-integration`, HEAD `eda26e0`.
+Status: current on `feature/SW-0034-integration` (includes the merged SW-0037 completion-draft table).
 
 Owner: `Sereinwhile.Persistence`, through `AgentControlDbContext`. Source of truth:
 
@@ -17,7 +17,7 @@ This document describes the schema the migrations actually create. If this docum
 - All application tables live in schema `sereinwhile`. EF Core migrations create the schema (`InitialAgentControlPlane` calls `EnsureSchema`).
 - EF migration history is pinned to `public."__EFMigrationsHistory"` by `MigrationsHistoryTable("__EFMigrationsHistory", "public")` in `AgentControlStore` and `AgentControlDbContextFactory`. It is the only object the context expects outside `sereinwhile`.
 - `AgentControlDbContext` is the only relational writer (ADR-0006). No other adapter writes these tables.
-- Twelve EF-managed tables exist. SW-0012 adds three scheduler tables managed by [the scheduler SQL](../../src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql), not by `AgentControlDbContext`; the Host does not apply that script yet. No outbox table, projection or event table is part of the EF model; the SW-0038 producer/consumer use `src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql` (the SW-0008 test spike) and embed it in `Sereinwhile.Outbox`, but it is not applied by EF Core or the Host. Do not treat it as part of this model.
+- Thirteen EF-managed tables exist (including `chat_completion_draft` from SW-0037). SW-0012 adds three scheduler tables managed by [the scheduler SQL](../../src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql), not by `AgentControlDbContext`; the Host does not apply that script yet. No outbox table, projection or event table is part of the EF model; the SW-0038 producer/consumer use `src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql` (the SW-0008 test spike) and embed it in `Sereinwhile.Outbox`, but it is not applied by EF Core or the Host. Do not treat it as part of this model.
 - The ownership/tenant key is `owner_user_id` (text) on every table except `budget_usage_receipt`, which is scoped only through its `reservation_id`. There is no separate `tenant` table. Agent scope is the pair `(owner_user_id, agent_id)`; conversation scope is `(owner_user_id, agent_id, conversation_id)`.
 - Enum-like values are stored as text and constrained by `CHECK` constraints. Timestamps are `timestamp with time zone` (`timestamptz`) and are written as UTC.
 - Column type shorthand below: `text`, `uuid`, `bigint`, `integer`, `boolean`, `timestamptz`, `varchar(n)`.
@@ -31,6 +31,7 @@ This document describes the schema the migrations actually create. If this docum
 | Control plane | `agent_instance`, `agent_grant`, `agent_budget_allocation`, `agent_command_receipt`, `agent_audit_event` | composite keys, except audit |
 | Budget ledger | `budget_partition`, `budget_reservation`, `budget_usage_receipt` | partition composite, reservation id, receipt = reservation id |
 | Chat | `conversation`, `chat_message`, `chat_message_source`, `chat_turn` | composite, except turn |
+| Completion recovery (SW-0037) | `chat_completion_draft` | turn id |
 | Scheduler | `scheduler_agent`, `scheduler_wake`, `scheduler_checkpoint` | composite; checkpoint and budget use owner/Agent keys |
 | Memory adapter | `memory_fact`, `memory_derived_from` | fact composite; derived composite with FK |
 | Task adapter | `task`, `task_step`, `task_checkpoint`, `task_approval` | task id; children composite with FK |
@@ -39,7 +40,7 @@ This document describes the schema the migrations actually create. If this docum
 | Radar adapter | `radar_discovery` | owner/Agent/topic/discovery |
 | Evolution adapter | `evolution_proposal`, `evolution_experiment` | owner/Agent keys; experiment FK to proposal |
 
-Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`.
+Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`. The completion draft cascades from `chat_turn`.
 
 Every table except `budget_usage_receipt` carries `owner_user_id`. Where it is part of the primary key it is shown as the first key column. `budget_reservation`, `budget_usage_receipt` and `chat_turn` have single-column primary keys; `budget_reservation` and `chat_turn` still carry `owner_user_id` and are scoped by their composite foreign key, while `budget_usage_receipt` is reachable only through `reservation_id`.
 
@@ -763,6 +764,7 @@ Migrations are additive and append-only in schema terms. Each migration has a `D
 | 3 | `20261212115626_AddProviderUsageReceipt` | `budget_usage_receipt`; one-to-one FK to `budget_reservation`; non-negative token/unit checks. |
 | 4 | `20261212131119_AddChatConversations` | `conversation`, `chat_message`, `chat_message_source`, `chat_turn`; conversation/message/turn cascades; message sequence identity and unique order index; turn idempotency unique index; turn history index; conversation id unique index. |
 | 5 | `20261212171820_AddPendingTurnUniqueness` | Data repair of duplicate Pending turns, then partial unique index `chat_turn_one_pending_uidx`. |
+| 6 | `20261213013211_AddCompletionDrafts` | `chat_completion_draft`; turn FK with cascade; content and unit checks; created-at index. |
 
 `AddPendingTurnUniqueness` is not a pure DDL migration. Before creating the index it ranks Pending turns per `(owner_user_id, conversation_id)` by `created_at DESC, turn_id DESC`, keeps the newest, and rewrites older rows to `status = 'Failed'`, `error = 'Interrupted'`, `reservation_retained` = whether the linked reservation is still `Active`, and `updated_at = CURRENT_TIMESTAMP`. The `UPDATE` re-checks `status = 'Pending'` so a concurrent terminal write cannot be overwritten. This is a one-way data repair: `Down` drops only the index and does not restore the rewritten rows.
 
@@ -774,7 +776,7 @@ Migrations are additive and append-only in schema terms. Each migration has a `D
 - Settlement: `SettleAsync` locks the partition and reservation, applies the counters, and commits in a separate transaction. Receipt and settlement are separate commits; a failure between them is recoverable from the receipt.
 - Complete turn: after settlement succeeds, `CompleteTurnAsync` runs one transaction that inserts the assistant `chat_message` and its sources, conditionally updates the turn from Pending to Completed (the update must affect exactly one row), updates `conversation.updated_at`, and commits.
 - Failure path: `FailTurnAsync` updates only rows still Pending. A concurrent terminal write wins; the fail becomes a no-op. A failed/cancelled turn records whether the reservation may still be held in `reservation_retained`.
-- Settlement and chat completion are not one transaction. A crash after settlement but before completion leaves a settled reservation with a Pending turn; the Host startup sweep (`FailStaleTurnsAsync`) later marks the turn Failed/Interrupted. The unmerged SW-0037 branch in the appendix targets this window; it is not part of this branch.
+- Settlement and chat completion are not one transaction. SW-0037 narrows the gap with a durable completion draft: after settlement, `ChatService` stages the settled assistant completion in `chat_completion_draft` before `CompleteTurnAsync` inserts the assistant message and completes the turn. If finalization fails, the Pending turn and draft remain for Host startup recovery before the stale-turn sweep; the sweep skips drafted turns. A crash after settlement but before the draft write still leaves a settled orphan with no draft. Residual windows are recorded in [P0-ATOMICITY.md](../../P0-ATOMICITY.md).
 - Control-plane commands use one transaction per session: Agent row, command receipt and audit row commit together. Those transactions are separate from chat and ledger transactions.
 - Scoping: every read and write is filtered by `owner_user_id`; chat operations also bind `agent_id` and `conversation_id`, and turn updates include all three. The composite foreign keys prevent a conversation, message, turn or ledger row from referencing another owner's or Agent's parent.
 
@@ -788,11 +790,11 @@ Migrations are additive and append-only in schema terms. Each migration has a `D
 - Audit and receipt tables are append-only by convention and grow without a cleanup job. No partitioning or retention policy is implemented.
 - Counter updates depend on row locks and the `version` columns. Direct SQL edits can violate the check constraints or skew the ledger; use the application paths.
 
-## Appendix: Unmerged SW-0037 extension (not on this branch)
+## Appendix: SW-0037 completion-draft details
 
-This appendix is not part of `feature/SW-0034-integration` (HEAD `5c6af03`). It documents the experimental table on `feature/SW-0037-p0-atomicity` (migration `20261213013211_AddCompletionDrafts`). Treat it as a separate, unmerged proposal; it is not in this branch's model snapshot and must not be assumed present in a database migrated from this branch.
+This section documents `sereinwhile.chat_completion_draft`, which is part of the EF model and migration history on this branch (migration `20261213013211_AddCompletionDrafts`). It is internal; it is not exposed by the Host HTTP API and adds no chat request or response field.
 
-### `sereinwhile.chat_completion_draft` (SW-0037 only)
+### `sereinwhile.chat_completion_draft`
 
 Purpose: stage a settled assistant completion before the chat turn is finalized, so Host startup can recover a finalize failure without losing the settled response.
 
@@ -817,10 +819,10 @@ Purpose: stage a settled assistant completion before the chat turn is finalized,
 - Checks: `char_length(content) > 0`; `input_tokens >= 0 AND output_tokens >= 0 AND actual_units >= 0`.
 - Index: `IX_chat_completion_draft_created_at` on `created_at` for startup scanning.
 - The owner, Agent and conversation columns are duplicated for scoped recovery checks; the turn foreign key is the authoritative link. There is no foreign key to `chat_message`.
-- Internal only: the table is not exposed by the Host HTTP API and adds no chat request/response field. The branch's Admin CLI `recovery` report gains a draft group for operators; that is an operator command, not the HTTP API.
-- Recovery semantics on that branch: a Pending turn is completed from the draft and the draft removed; a matching Completed turn only loses the draft; Failed/Cancelled or mismatched turns keep the draft, set `recovered_at`, and are reported without overwriting terminal state. If `reservation_id` is present, recovery requires the ledger reservation to be `Settled` or `Released`; otherwise it reports a conflict.
+- Internal only: the table is not exposed by the Host HTTP API and adds no chat request/response field. The Admin CLI `recovery` report includes an owner-scoped draft group for operators; that is an operator command, not the HTTP API.
+- Recovery semantics: a Pending turn is completed from the draft and the draft removed; a matching Completed turn only loses the draft; Failed/Cancelled or mismatched turns keep the draft, set `recovered_at`, and are reported without overwriting terminal state. If `reservation_id` is present, recovery requires the ledger reservation to be `Settled` or `Released`; otherwise it reports a conflict.
 - The stale-turn sweep is draft-aware: it does not mark a Pending turn Failed while a draft exists, so a transient recovery failure can be retried at the next startup. Draft save is Pending-only and owner/Agent/conversation-scoped.
-- Residual risks on that branch: a crash after settlement commit but before the draft write still leaves a settled orphan with no draft; a draft-save failure is not surfaced separately; and recovery only runs at startup, so a long-running Host cannot self-heal until restarted. Settlement and chat completion remain separate transactions; the draft narrows the window but is not full atomicity.
+- Residual risks: a crash after settlement commit but before the draft write still leaves a settled orphan with no draft; a draft-save failure is not surfaced separately yet; and recovery only runs at startup, so a long-running Host cannot self-heal until restarted. Settlement and chat completion remain separate transactions; the draft narrows the window but is not full atomicity. See [P0-ATOMICITY.md](../../P0-ATOMICITY.md).
 
 ## How to verify
 

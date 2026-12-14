@@ -672,6 +672,7 @@ public sealed class ChatService
         long releasedUnits = 0;
         bool cancelled = false;
         bool finalized = false;
+        bool draftSaved = false;
         IAsyncEnumerator<ModelExecutionEvent> enumerator = _execution
             .ExecuteAsync(executionCommand, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
@@ -859,6 +860,26 @@ public sealed class ChatService
                 sources.ToArray(),
                 _clock.UtcNow,
                 0);
+            var usageValue = new ChatUsage(usage.InputTokens, usage.OutputTokens);
+            try
+            {
+                // The provider has already settled. Stage the completed response
+                // before the chat write so a process stop can recover it.
+                await _chat
+                    .SaveCompletionDraftAsync(
+                        turn,
+                        assistantMessage,
+                        usageValue,
+                        actualUnits,
+                        CancellationToken.None)
+                    .ConfigureAwait(false);
+                draftSaved = true;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // Still attempt the direct completion; the settlement is done.
+            }
+
             ChatMessageRecord? persisted = null;
             ChatErrorCode storeError = ChatErrorCode.None;
             try
@@ -867,7 +888,7 @@ public sealed class ChatService
                     .CompleteTurnAsync(
                         turn,
                         assistantMessage,
-                        new ChatUsage(usage.InputTokens, usage.OutputTokens),
+                        usageValue,
                         actualUnits,
                         CancellationToken.None)
                     .ConfigureAwait(false);
@@ -885,19 +906,39 @@ public sealed class ChatService
             {
                 var storeFailure = new ChatFailure(
                     storeError,
-                    "The assistant response could not be persisted; no reply was saved.",
+                    draftSaved
+                        ? "The assistant response is durably staged but could not be finalized; a restart will recover it."
+                        : "The assistant response could not be persisted; no reply was saved.",
                     UserMessagePersisted: true,
                     ReservationId: reservationId,
                     ReservationRetained: false);
-                await TryFailTurnAsync(
-                    turn,
-                    ChatTurnStatus.Failed,
-                    storeError,
-                    reservationId,
-                    false).ConfigureAwait(false);
+                if (!draftSaved)
+                {
+                    await TryFailTurnAsync(
+                        turn,
+                        ChatTurnStatus.Failed,
+                        storeError,
+                        reservationId,
+                        false).ConfigureAwait(false);
+                }
+
                 finalized = true;
                 yield return new ChatFailed(storeFailure);
                 yield break;
+            }
+
+            if (draftSaved)
+            {
+                try
+                {
+                    await _chat
+                        .DeleteCompletionDraftAsync(turn, CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+                catch (ChatStoreException)
+                {
+                    // The turn is completed; the next recovery removes the draft.
+                }
             }
 
             finalized = true;
@@ -910,7 +951,7 @@ public sealed class ChatService
         finally
         {
             await enumerator.DisposeAsync().ConfigureAwait(false);
-            if (!finalized)
+            if (!finalized && !draftSaved)
             {
                 await TryFailTurnAsync(
                     turn,
