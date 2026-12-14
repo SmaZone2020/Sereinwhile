@@ -34,6 +34,7 @@ public sealed class ChatService
     private readonly IPolicyClock _clock;
     private readonly ChatAuthorizationOptions _authorization;
     private readonly IChatContextSource? _context;
+    private readonly IChatSystemPromptSource? _systemPrompt;
 
     public ChatService(
         IChatStore chat,
@@ -42,7 +43,8 @@ public sealed class ChatService
         ModelExecutionService execution,
         IPolicyClock clock,
         ChatAuthorizationOptions authorization,
-        IChatContextSource? context = null)
+        IChatContextSource? context = null,
+        IChatSystemPromptSource? systemPrompt = null)
     {
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(agents);
@@ -67,6 +69,7 @@ public sealed class ChatService
         _clock = clock;
         _authorization = authorization;
         _context = context;
+        _systemPrompt = systemPrompt;
     }
 
     public async Task<ChatAgentListResult> ListAgentsAsync(
@@ -618,7 +621,20 @@ public sealed class ChatService
 
         yield return new ChatAccepted(userMessage);
 
-        var messages = new List<ModelMessage>(history.Count + 2);
+        var messages = new List<ModelMessage>(history.Count + 3);
+        if (_systemPrompt is not null)
+        {
+            string? systemPrompt = await _systemPrompt.ReadAsync(
+                command.OwnerUserId,
+                conversation.AgentId,
+                _clock.UtcNow,
+                cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(systemPrompt))
+            {
+                messages.Add(new ModelMessage("system", systemPrompt));
+            }
+        }
+
         if (_context is not null)
         {
             IReadOnlyList<ChatContextItem> context = await _context.ReadAsync(

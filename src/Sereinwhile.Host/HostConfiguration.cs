@@ -47,7 +47,8 @@ public sealed class HostConfiguration
         string? bootstrapScenario,
         DateTimeOffset demoGrantExpiry,
         bool includeRevokedDemoAgent,
-        int? dreamingIntervalSeconds)
+        int? dreamingIntervalSeconds,
+        string? promptsRoot)
     {
         OwnerUserId = ownerUserId;
         ConnectionString = connectionString;
@@ -71,6 +72,7 @@ public sealed class HostConfiguration
         DemoGrantExpiry = demoGrantExpiry;
         IncludeRevokedDemoAgent = includeRevokedDemoAgent;
         DreamingIntervalSeconds = dreamingIntervalSeconds;
+        PromptsRoot = promptsRoot;
     }
 
     public string OwnerUserId { get; }
@@ -144,6 +146,13 @@ public sealed class HostConfiguration
     /// </summary>
     public int? DreamingIntervalSeconds { get; }
 
+    /// <summary>
+    /// Optional trusted root containing the fixed prompts/ tree. When set it
+    /// must exist and pass hash validation; otherwise the Host looks for a local
+    /// prompts/ tree.
+    /// </summary>
+    public string? PromptsRoot { get; }
+
     public ChatAuthorizationOptions Authorization =>
         new(Capability, Operation, Purpose, ScopeId, BudgetCategory.UserInteraction, PolicyVersion);
 
@@ -216,6 +225,13 @@ public sealed class HostConfiguration
         bool includeRevokedDemoAgent = ReadBoolean(
             "SEREINWHILE_DEMO_INCLUDE_REVOKED",
             fallback: false);
+        string? promptsRoot = Optional("SEREINWHILE_PROMPTS_ROOT");
+        if (promptsRoot is not null
+            && (promptsRoot.Length > 512 || promptsRoot.Any(char.IsControl)))
+        {
+            throw new InvalidOperationException("SEREINWHILE_PROMPTS_ROOT is invalid.");
+        }
+
         int? dreamingIntervalSeconds = null;
         string? dreamingInterval = Optional("SEREINWHILE_DREAMING_INTERVAL_SECONDS");
         if (dreamingInterval is not null)
@@ -263,7 +279,8 @@ public sealed class HostConfiguration
             bootstrapScenario,
             demoGrantExpiry,
             includeRevokedDemoAgent,
-            dreamingIntervalSeconds);
+            dreamingIntervalSeconds,
+            promptsRoot);
     }
 
     private static ModelProviderRoute? LoadRoute()

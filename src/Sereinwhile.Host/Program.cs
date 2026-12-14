@@ -11,9 +11,11 @@ using Sereinwhile.Memory.Postgres;
 using Sereinwhile.ModelProvider;
 using Sereinwhile.Persistence;
 using Sereinwhile.Policy;
+using Sereinwhile.Profile.Postgres;
 using Sereinwhile.Scheduler;
 
 var configuration = HostConfiguration.Load();
+HostPrompts prompts = HostPrompts.Load(configuration.PromptsRoot, AppContext.BaseDirectory);
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -61,6 +63,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 builder.Services.AddSingleton(configuration);
 builder.Services.AddSingleton(configuration.Authorization);
+builder.Services.AddSingleton(prompts);
 builder.Services.AddSingleton<IPolicyClock, SystemPolicyClock>();
 builder.Services.AddSingleton<IPolicyIdGenerator, GuidPolicyIdGenerator>();
 builder.Services.AddSingleton(_ => new AgentControlStore(configuration.ConnectionString));
@@ -80,6 +83,8 @@ builder.Services.AddSingleton<ChatService>();
 builder.Services.AddSingleton<IMemoryStore>(_ => new PostgresMemoryStore(configuration.ConnectionString));
 builder.Services.AddSingleton<MemoryRetriever>();
 builder.Services.AddSingleton<IChatContextSource, HostChatContextSource>();
+builder.Services.AddSingleton(_ => new PostgresProfileStore(configuration.ConnectionString));
+builder.Services.AddSingleton<IChatSystemPromptSource, HostChatSystemPromptSource>();
 if (configuration.DreamingIntervalSeconds is not null)
 {
     builder.Services.AddSingleton<ISchedulerStore>(
@@ -93,6 +98,7 @@ var app = builder.Build();
 
 await AgentControlStore.MigrateAsync(configuration.ConnectionString);
 await MemorySchema.ApplyAsync(configuration.ConnectionString);
+await ProfileSchema.ApplyAsync(configuration.ConnectionString);
 if (configuration.DreamingIntervalSeconds is not null)
 {
     await SchedulerSchema.ApplyAsync(configuration.ConnectionString);
@@ -169,6 +175,7 @@ if (configuration.RequiresAuth)
 
 MapChatEndpoints(app, configuration);
 MapMemoryEndpoints(app, configuration);
+HostProfileEndpoints.Map(app, configuration);
 
 string webRoot = Path.IsPathRooted(configuration.WebRoot)
     ? configuration.WebRoot
@@ -196,6 +203,10 @@ Console.WriteLine(
     configuration.Route is null
         ? "No trusted provider route is configured; chat requests will fail closed."
         : "A trusted provider route is configured; credential value is read only at call time.");
+Console.WriteLine(
+    prompts.IsAvailable
+        ? "The reviewed prompt catalog is loaded; only English runtime templates are read."
+        : "No prompt catalog was found; chat uses stored profile data only.");
 
 await app.RunAsync();
 
@@ -531,17 +542,12 @@ static async Task<IResult?> RequireAgentAsync(
     Guid agentId,
     CancellationToken cancellationToken)
 {
-    AgentReadResult agent = await control.GetAgentAsync(ownerUserId, agentId, cancellationToken);
-    if (agent.Found)
-    {
-        return null;
-    }
-
-    return agent.Error == AgentControlError.StoreFailure
-        ? Results.Json(
-            new ApiError("StoreFailure", "The Agent store is unavailable."),
-            statusCode: StatusCodes.Status503ServiceUnavailable)
-        : Results.NotFound(new ApiError("AgentNotFound", "The Agent was not found."));
+    (_, IResult? error) = await HostAgentGuard.RequireAsync(
+        control,
+        ownerUserId,
+        agentId,
+        cancellationToken);
+    return error;
 }
 
 static IResult MemoryAction(MemoryActionResult result) =>

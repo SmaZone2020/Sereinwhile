@@ -46,6 +46,7 @@ ENV ASPNETCORE_ENVIRONMENT=Production \
 COPY --from=build /out ./
 COPY --from=build /admin ./admin
 COPY --from=web /web/dist ./wwwroot
+COPY prompts/ /app/prompts/
 
 USER $APP_UID
 

@@ -202,6 +202,42 @@ public sealed class PostgresProfileStore : IAsyncDisposable
             : null;
     }
 
+    public async ValueTask<IReadOnlyList<ProfileFact>> ListFactsAsync(
+        ProfileScope scope,
+        CancellationToken cancellationToken)
+    {
+        if (!ValidateScope(scope))
+        {
+            return Array.Empty<ProfileFact>();
+        }
+
+        var facts = new List<ProfileFact>();
+        await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT fact_key, value, source, updated_at, version
+            FROM sereinwhile.profile_fact
+            WHERE owner_user_id = @owner AND agent_id = @agent
+            ORDER BY fact_key
+            LIMIT 64
+            """,
+            connection);
+        AddScope(command, scope);
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            facts.Add(new ProfileFact(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                ToOffset(reader.GetDateTime(3)),
+                reader.GetInt64(4)));
+        }
+
+        return facts;
+    }
+
     public async ValueTask<ProfileResult> InstallPluginAsync(
         ProfileScope scope,
         PluginManifest manifest,

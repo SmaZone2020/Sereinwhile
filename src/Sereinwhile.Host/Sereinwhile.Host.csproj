@@ -19,6 +19,9 @@
     <ProjectReference Include="..\Sereinwhile.Memory.Worker\Sereinwhile.Memory.Worker.csproj" />
     <ProjectReference Include="..\Sereinwhile.ModelProvider\Sereinwhile.ModelProvider.csproj" />
     <ProjectReference Include="..\Sereinwhile.Persistence\Sereinwhile.Persistence.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Profile\Sereinwhile.Profile.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Profile.Postgres\Sereinwhile.Profile.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Prompts\Sereinwhile.Prompts.csproj" />
     <ProjectReference Include="..\Sereinwhile.Scheduler\Sereinwhile.Scheduler.csproj" />
   </ItemGroup>
 

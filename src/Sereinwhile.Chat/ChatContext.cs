@@ -20,3 +20,17 @@ public interface IChatContextSource
         DateTimeOffset at,
         CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Optional trusted system prompt for one owner/Agent chat turn. The Host
+/// supplies the constitution and active persona; failures degrade to no system
+/// prompt rather than failing the turn.
+/// </summary>
+public interface IChatSystemPromptSource
+{
+    ValueTask<string?> ReadAsync(
+        string ownerUserId,
+        Guid agentId,
+        DateTimeOffset at,
+        CancellationToken cancellationToken);
+}
