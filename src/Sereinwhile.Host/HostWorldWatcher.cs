@@ -4,9 +4,9 @@ using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using Npgsql;
 using Sereinwhile.ControlPlane;
+using Sereinwhile.Workspace;
 using Sereinwhile.WorldModel;
 using Sereinwhile.WorldModel.Postgres;
-using Sereinwhile.Workspace;
 
 namespace Sereinwhile.Host;
 

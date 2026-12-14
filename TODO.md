@@ -21,13 +21,17 @@ widens scope. Blocked rounds block their dependents.
 
 ### Round 1 — Build truth (P0)
 
-- [ ] **SW-0054 — Reproducible clean build and baseline gates.**
-  Fix the beUI registry pin mismatch with a reviewed, pinned vendor/cache path
-  (no unverified third-party files); make a clean `docker compose build` and
-  local Web/MobileWeb build succeed without hand-made image overlays. Add the new
-  backend projects to the quality script. Acceptance: clean build from a fresh
-  context succeeds; `node scripts/quality.mjs` passes or every remaining
-  baseline failure is recorded as a concrete blocker.
+- [x] **SW-0054 — Reproducible clean build and baseline gates.**
+  Fixed the beUI pin mismatch by tracking the already-reviewed 44-file vendor
+  snapshot that matches the existing `registry-pins.json` (no hash changes, no
+  unverified files), including it in the Docker context, and pinning its bytes
+  with `.gitattributes`. `prepare.mjs`/`verify.mjs` verify the snapshot offline.
+  `scripts/quality.mjs` now builds/formats all 31 backend projects. Evidence:
+  `docker build --no-cache --target web` and `docker compose build --no-cache
+  host` passed (`Verified 44 pinned files`); `node scripts/quality.mjs` passed
+  (`[quality] all checks passed`); supervisor re-ran MobileWeb `prepare`/`verify`
+  (44 files), `git diff --check`; vendor snapshot has 44 files. Commit pending
+  supervisor commit `Refs: SW-0054`.
 
 ### Round 2 — Installable product (P0)
 

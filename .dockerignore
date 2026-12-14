@@ -12,7 +12,6 @@ tests
 **/obj
 **/node_modules
 **/dist
-**/vendor
 **/.vite
 
 .env
