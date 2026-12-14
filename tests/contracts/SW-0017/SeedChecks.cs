@@ -40,6 +40,7 @@ internal static class SeedChecks
         await CompletionInterleaverAsync(harness, cancellationToken).ConfigureAwait(false);
         await FailTurnInterleaverAsync(harness, cancellationToken).ConfigureAwait(false);
         await CompletionDraftRecoveryAsync(harness, cancellationToken).ConfigureAwait(false);
+        await CompletionDraftSaveFailureAsync(harness, cancellationToken).ConfigureAwait(false);
         await CompletionDraftEdgeCasesAsync(harness, cancellationToken).ConfigureAwait(false);
         await DraftSweepGuardAsync(harness, cancellationToken).ConfigureAwait(false);
         await IsolationAsync(harness, cancellationToken).ConfigureAwait(false);
@@ -1066,6 +1067,125 @@ internal static class SeedChecks
             harness.Handler.Requests,
             "Replay after recovery makes no provider call.");
         Console.WriteLine("PASS  completion draft recovery finalizes exactly once");
+    }
+
+    private static async Task CompletionDraftSaveFailureAsync(
+        Harness harness,
+        CancellationToken cancellationToken)
+    {
+        Guid directConversation = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, directConversation);
+        var directStore = new DelayedBeginTurnStore(harness.ChatStore)
+        {
+            BypassBeginGate = true,
+            FailDraftSave = true,
+        };
+        var directChat = new ChatService(
+            directStore,
+            harness.AgentStore,
+            harness.Control,
+            harness.Execution,
+            harness.Clock,
+            Fixtures.Authorization);
+        ChatRun direct = await ChatEvents.RunAsync(
+            directChat.SendAsync(
+                Fixtures.Send(
+                    directConversation,
+                    Guid.NewGuid(),
+                    "DRAFT_DIRECT",
+                    "draft-save-direct-key"),
+                cancellationToken));
+        Check.True(
+            direct.Completed is not null && direct.Failed is null,
+            "A draft-save failure does not fail a response that commits directly.");
+        Check.Equal(1, directStore.DraftSaveAttempts, "The direct draft save failure was injected.");
+        ChatTurnRecord? directTurn = await harness.ChatStore.ReadLatestTurnAsync(
+            Fixtures.Owner,
+            directConversation,
+            cancellationToken);
+        Check.NotNull(directTurn, "The direct-completion turn exists.");
+        Check.Equal(
+            ChatTurnStatus.Completed,
+            directTurn!.Status,
+            "The direct completion still completes the turn after a draft failure.");
+        Check.Equal(
+            0L,
+            await CountCompletionDraftsAsync(
+                harness.ConnectionString,
+                directTurn.TurnId,
+                cancellationToken),
+            "No draft remains after a direct completion.");
+
+        Guid failedConversation = Guid.NewGuid();
+        await harness.CreateConversationAsync(Fixtures.AgentMain, failedConversation);
+        var failedStore = new DelayedBeginTurnStore(harness.ChatStore)
+        {
+            BypassBeginGate = true,
+            FailDraftSave = true,
+            FailCompletion = true,
+        };
+        var failedChat = new ChatService(
+            failedStore,
+            harness.AgentStore,
+            harness.Control,
+            harness.Execution,
+            harness.Clock,
+            Fixtures.Authorization);
+        ChatRun failed = await ChatEvents.RunAsync(
+            failedChat.SendAsync(
+                Fixtures.Send(
+                    failedConversation,
+                    Guid.NewGuid(),
+                    "DRAFT_FAILED",
+                    "draft-save-failed-key"),
+                cancellationToken));
+        Check.Equal(
+            ChatErrorCode.StoreFailure,
+            failed.Failed?.Failure.Code,
+            "A completion failure after a draft-save failure reports StoreFailure.");
+        Check.True(failed.Completed is null, "No assistant output is stored when both writes fail.");
+        Check.Equal(1, failedStore.DraftSaveAttempts, "The failed draft save was attempted once.");
+        Check.Equal(1, failedStore.CompletionAttempts, "The direct completion was still attempted.");
+        Check.True(
+            failed.Failed!.Failure.Message.Contains("recovery draft", StringComparison.Ordinal),
+            "The failure surfaces that no recovery draft was staged.");
+        Check.True(
+            !failed.Failed.Failure.ReservationRetained,
+            "The settled reservation is not reported as retained.");
+        string? reservationId = failed.Failed.Failure.ReservationId;
+        Check.NotNull(reservationId, "The settled completion reports its reservation id.");
+        Check.Equal(
+            "Settled",
+            await ReadReservationStateAsync(
+                harness.ConnectionString,
+                reservationId!,
+                cancellationToken),
+            "The ledger remains settled when both draft and completion writes fail.");
+        ChatTurnRecord? failedTurn = await harness.ChatStore.ReadLatestTurnAsync(
+            Fixtures.Owner,
+            failedConversation,
+            cancellationToken);
+        Check.NotNull(failedTurn, "The failed turn exists.");
+        Check.Equal(
+            ChatTurnStatus.Failed,
+            failedTurn!.Status,
+            "The failed turn is finalized as Failed when no draft exists.");
+        Check.Equal(
+            0L,
+            await CountCompletionDraftsAsync(
+                harness.ConnectionString,
+                failedTurn.TurnId,
+                cancellationToken),
+            "No draft exists after both writes fail.");
+        ConversationReadResult read = await harness.Chat.GetConversationAsync(
+            Fixtures.Owner,
+            failedConversation,
+            cancellationToken);
+        Check.Equal(1, read.Snapshot?.Messages.Count, "The failed turn stores only the user message.");
+        Check.True(
+            read.Snapshot?.LastTurn?.ReservationRetained == false,
+            "The failed turn records that the settled reservation is not retained.");
+        Console.WriteLine("PASS  completion draft save failures are surfaced without losing direct completions");
     }
 
     private static async Task CompletionDraftEdgeCasesAsync(

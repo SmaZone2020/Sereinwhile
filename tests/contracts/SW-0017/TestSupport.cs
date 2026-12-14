@@ -257,6 +257,10 @@ internal sealed class DelayedBeginTurnStore(IChatStore inner) : IChatStore
 
     public int CompletionAttempts { get; private set; }
 
+    public bool FailDraftSave { get; set; }
+
+    public int DraftSaveAttempts { get; private set; }
+
     public void Release() => _release.TrySetResult(true);
 
     public Task<ConversationRecord?> ReadConversationAsync(
@@ -352,13 +356,21 @@ internal sealed class DelayedBeginTurnStore(IChatStore inner) : IChatStore
         ChatMessageRecord assistantMessage,
         ChatUsage usage,
         long actualUnits,
-        CancellationToken cancellationToken = default) =>
-        _inner.SaveCompletionDraftAsync(
+        CancellationToken cancellationToken = default)
+    {
+        if (FailDraftSave)
+        {
+            DraftSaveAttempts++;
+            throw new ChatStoreException("Injected completion draft save failure.");
+        }
+
+        return _inner.SaveCompletionDraftAsync(
             turn,
             assistantMessage,
             usage,
             actualUnits,
             cancellationToken);
+    }
 
     public Task DeleteCompletionDraftAsync(
         ChatTurnRecord turn,

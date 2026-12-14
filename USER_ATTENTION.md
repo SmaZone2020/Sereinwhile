@@ -57,10 +57,11 @@ Admin report rename `794f0e1`) is merged into `feature/SW-0034-integration`.
 It adds a durable completion draft, Host-startup recovery before the stale-turn
 sweep, and an Admin draft report. The stale sweep preserves drafted turns;
 recovery requires a Pending owner/Agent/conversation-matching turn, a
-Settled/Released reservation when recorded, and revalidated sources. Settlement
-and chat completion remain separate transactions. Residual windows
-(settlement-to-draft crash, draft-save failure handling, startup-only recovery
-and conflict-draft retention) are documented in [P0-ATOMICITY.md](P0-ATOMICITY.md).
+Settled/Released reservation when recorded, and revalidated sources. Draft-save failures are recorded and surfaced when direct finalization also
+fails, covered by a new failure-injection test. Settlement and chat completion
+remain separate transactions. Residual windows (settlement-to-draft crash,
+startup-only recovery and conflict-draft retention) are documented in
+[P0-ATOMICITY.md](P0-ATOMICITY.md).
 
 ## Product access (HTTP test mode; decision B saved)
 
@@ -143,6 +144,15 @@ manifests, a network Radar adapter and a file watcher. No broader identity
 provider decision has been made.
 
 ## Verification passed on the integration branch
+
+- 2026-12-14 Option A recheck (Codex): `node scripts/quality.mjs`,
+  `node tests/contracts/SW-0017/runner.mjs` (including the new draft-save
+  failure-injection test), `node tests/contracts/SW-0017/browser.mjs` (40 matrix
+  cases plus interaction and Host-restart resume), `node tests/contracts/SW-0036/runner.mjs`
+  and `node tests/contracts/SW-0032/runner.mjs` (full isolated Docker smoke
+  including Host startup draft recovery before serving) passed on the merged
+  tree with the draft-save hardening. Not Run: a real process kill between
+  settlement commit and draft write; a long-running Host recovery trigger.
 
 - SW-0032 full isolated Docker runtime smoke: startup, real Web page, roster,
   streamed text/source/usage, persisted conversation, settled budget, Host
@@ -277,7 +287,8 @@ These are the highest-priority correctness issues, not UI polish:
    but before the draft write leaves a settled orphan with no draft; recovery
    runs only at Host startup; conflict drafts are retained for review. The
    read-only `recovery` report detects orphans for operator follow-up but does
-   not repair them. See [P0-ATOMICITY.md](P0-ATOMICITY.md).
+   not repair them. Draft-save failures are now recorded and surfaced when
+   direct finalization also fails. See [P0-ATOMICITY.md](P0-ATOMICITY.md).
 2. **Resolved in `64d42d7`: stale-turn retention is now ledger-backed.** Host
    startup reads the durable reservation state instead of inferring retention
    from a non-null id.

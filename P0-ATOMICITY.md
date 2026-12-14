@@ -39,10 +39,12 @@ settled reservations and unfinalized turns, but it does not repair them.
 1. **Settlement-to-draft crash window**: a process stop after the settlement
    commit but before the draft write leaves a settled orphan with no draft. The
    recovery report can detect it; operator reconciliation is required.
-2. **Draft-save failure**: the initial merge still swallows a draft-save failure
-   before attempting direct completion. A follow-up quality fix must record the
-   failure and surface it when direct finalization also fails; if direct
-   completion succeeds, the reply is saved and no draft is needed.
+2. **Draft-save failure handling (resolved)**: `ChatService` records a typed
+   `StoreFailure` or `Unexpected` draft error and still attempts direct
+   completion. If direct completion succeeds, the reply is saved and no draft is
+   needed; if it also fails, the `failed` event reports that no recovery draft
+   was staged, the turn is marked Failed, and the settled charge requires
+   operator review. The SW-0017 failure-injection test covers both outcomes.
 3. **Startup-only recovery**: recovery runs before the Host starts serving
    requests. A long-running Host does not retry a transient recovery failure
    until restart.
@@ -59,7 +61,8 @@ settled reservations and unfinalized turns, but it does not repair them.
 Deterministic coverage:
 
 - `node tests/contracts/SW-0017/runner.mjs` (with `PG_BIN`): migration upgrade,
-  draft staging, finalize-failure recovery, stale-sweep preservation, completed
+  draft staging, finalize-failure recovery, draft-save failure injection (direct
+  completion succeeds / both writes fail), stale-sweep preservation, completed
   and terminal draft handling, owner-scoped recovery, ledger reservation checks
   and restart persistence.
 - `node tests/contracts/SW-0036/runner.mjs` (with `PG_BIN`): Admin `recovery`

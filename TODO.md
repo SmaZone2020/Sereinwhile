@@ -7,13 +7,14 @@ The extended shift targeted 2026-12-13 18:00 Beijing; the host restarted and thi
 wrap-up was completed the next day. No production code changed after the gates
 below and no gate was running at wrap-up.
 
-- Integration branch: `feature/SW-0034-integration`, HEAD `4e57c96`; local
-  `main` remains `cc838e9`. Tracked worktree is clean (untracked local test logs
-  remain). No push, merge to `main`, tag, release or history rewrite.
-- Final commits: `94ba6da` decision-B single-owner token/TLS profile, `23fbe49`
-  ChatGPT/Claude-style desktop/mobile Web chat redesign, `4e57c96` removal of
-  browser debug captures. Unmerged P0 Option A branch:
-  `feature/SW-0037-p0-atomicity` at `756e958`.
+- Integration branch: `feature/SW-0034-integration` now includes the merged
+  SW-0037 completion-draft work (`8987c56`), with the draft-save hardening
+  follow-up. Local `main` merge is authorized by the owner and performed after
+  the final gates; nothing is pushed, tagged or released.
+- Final prior commits: `94ba6da` decision-B single-owner token/TLS profile,
+  `23fbe49` ChatGPT/Claude-style desktop/mobile Web chat redesign, `4e57c96`
+  removal of browser debug captures. P0 Option A:
+  `feature/SW-0037-p0-atomicity` merged into integration as `8987c56`.
 - Verified gates on the final tree: `node scripts/quality.mjs` passed
   (`quality=0`, `quality-ui.log`); `npm --prefix src/Sereinwhile.MobileWeb run
   build` and `run verify` passed (44 pinned files); `node
@@ -32,16 +33,13 @@ below and no gate was running at wrap-up.
   real OS IME/keyboard, hardware rotation/safe-area, screen reader,
   high-contrast/200% zoom, device crash/soak and release packaging;
   push/merge/tag/release.
-- Remaining P0 risk: on integration, budget settlement and chat completion are
-  not one transaction. Settlement can commit before the assistant message is
-  stored, charging without a saved reply; the read-only Admin `recovery` report
-  detects the orphan but does not repair it (for an ambiguous commit,
-  cross-check the ledger rather than the turn flag). Option A (durable
-  completion draft + startup recovery) exists only on unmerged
-  `feature/SW-0037-p0-atomicity` and still has the settlement-to-draft crash
-  window, silent draft-save failure, startup-only recovery and conflict-draft
-  retention. Integration remains on documented Option B until a reviewed
-  decision merges Option A or adopts a fully atomic Option B/C design.
+- Remaining P0 risk: budget settlement and chat completion are still not one
+  transaction. Option A (durable completion draft + startup recovery) is now
+  merged into integration; it narrows the gap but leaves the settlement-to-draft
+  crash window, startup-only recovery and conflict-draft retention. The
+  read-only Admin `recovery` report detects orphans for operator follow-up but
+  does not repair them. The draft-save failure is recorded and surfaced when
+  direct finalization also fails. See [P0-ATOMICITY.md](P0-ATOMICITY.md).
 
 ## MVP delivery order
 **MVP exit (not yet delivered):** start the local single-user app, create one Agent, configure one provider/model through a host-side secret path, send a message in the Web client, receive a streamed response, resume the persisted conversation after restart, inspect budget/grant state, and pause or revoke the Agent. Every model call must pass the capability and budget gate. Provider credentials never enter the browser or ordinary database records. The first MVP does not enable autonomous external actions, background exploration, or desktop automation. The SW-0032 Docker composition now serves the real local chat, but the full MVP exit still requires host-side Agent/model setup and pause/revoke controls; the old one-button probe is no longer the branch's local run path.
@@ -423,12 +421,12 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0037 — Durable completion draft and startup recovery
 - Milestone: MVP
 - Priority: P0
-- Status: Review (implemented on `feature/SW-0037-p0-atomicity`; not merged)
+- Status: Review (Option A merged into `feature/SW-0034-integration`; gates passed; local main merge pending)
 - Dependencies: SW-0035
 - [x] Implementation
 - [x] Acceptance: A settled assistant completion is durably staged before the chat turn write; draft save requires a Pending owner/Agent/conversation-matching turn; a finalize failure leaves the turn Pending with the draft intact; the stale sweep preserves drafted turns; Host startup retries transient failures and completes Pending drafts at most once, removes drafts for matching Completed turns, and reports terminal/mismatched/corrupt drafts without overwriting them; a recorded reservation must be Settled/Released; draft sources are revalidated; the Admin report tolerates a previous schema and lists owner-scoped drafts; the residual windows are documented.
-- Evidence: 2026-12-13. Added `chat_completion_draft` (migration `20261213013211_AddCompletionDrafts`), draft save/delete/recovery store methods, ChatService staging and failure handling, draft-aware stale sweep, Host startup recovery before the sweep, and the Admin draft group. `node tests/contracts/SW-0017/runner.mjs` passed with injected finalize failure, exactly-once recovery, completed-turn draft removal, terminal conflict, owner/foreign-turn guards, non-pending draft rejection, stale-sweep preservation, Settled ledger and secret-scan assertions. `node tests/contracts/SW-0036/runner.mjs` passed with the draft group, owner isolation and a previous-schema database without the draft table. `node tests/contracts/SW-0032/runner.mjs` passed with a Host-container startup draft-recovery phase plus the existing smoke. `node scripts/quality.mjs` passed on the branch before the review hardening; final quality/browser are rerun after it. Not Run: a real process kill between settlement commit and draft write; a live long-running Host recovery trigger; the residual windows are documented.
-- Commit: `227db5a`; review hardening `923139f`; docs `26206c6`; Admin group rename `794f0e1`
+- Evidence: 2026-12-13 implementation; 2026-12-14 integration and hardening. Added `chat_completion_draft` (migration `20261213013211_AddCompletionDrafts`), draft save/delete/recovery store methods, ChatService staging and failure handling, draft-aware stale sweep, Host startup recovery before the sweep, and the Admin draft group. Merged via `8987c56`; the follow-up fix records a draft-save failure as a typed error and surfaces it when direct finalization also fails. On the merged+fixed tree, `node scripts/quality.mjs` passed; `node tests/contracts/SW-0017/runner.mjs` passed including the new failure-injection test and all draft/recovery/restart groups; `node tests/contracts/SW-0017/browser.mjs` passed 40 matrix cases plus interaction, request-boundary and Host-restart resume checks; `node tests/contracts/SW-0036/runner.mjs` passed with the draft report group; `node tests/contracts/SW-0032/runner.mjs` passed with Docker Engine 29.7.2, Compose v5.5.0 and the Host-container startup draft-recovery phase. Residual windows are documented in [P0-ATOMICITY.md](P0-ATOMICITY.md). Not Run: a real process kill between settlement commit and draft write; a live long-running Host recovery trigger.
+- Commit: `227db5a`; review hardening `923139f`; docs `26206c6`; Admin group rename `794f0e1`; integration merge `8987c56`
 
 ## Backlog
 - Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host. SW-0017 is loopback-only and rejects non-loopback binding; broader exposure also needs TLS, origin/CSRF protection, per-route authorization, rate limiting and a multi-user data review.
