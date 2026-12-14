@@ -27,6 +27,11 @@ RUN dotnet publish src/Sereinwhile.Host/Sereinwhile.Host.csproj \
     -c Release \
     -o /out \
     -p:UseAppHost=false \
+    --no-self-contained \
+    && dotnet publish src/Sereinwhile.Admin/Sereinwhile.Admin.csproj \
+    -c Release \
+    -o /admin \
+    -p:UseAppHost=false \
     --no-self-contained
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS runtime
@@ -39,6 +44,7 @@ ENV ASPNETCORE_ENVIRONMENT=Production \
     SEREINWHILE_WEB_ROOT=/app/wwwroot
 
 COPY --from=build /out ./
+COPY --from=build /admin ./admin
 COPY --from=web /web/dist ./wwwroot
 
 USER $APP_UID

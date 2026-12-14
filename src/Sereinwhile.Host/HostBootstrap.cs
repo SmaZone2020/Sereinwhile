@@ -98,7 +98,11 @@ public sealed class HostBootstrap
             AgentSnapshot? agent = created.Agent;
             if (!created.Succeeded)
             {
-                if (created.Error != AgentControlError.AgentAlreadyExists)
+                // A host route/model change alters the create fingerprint while the
+                // stable demo command id and Agent row already exist. Treat that as
+                // an existing seed and leave explicit model reconfiguration to Admin.
+                if (created.Error is not (AgentControlError.AgentAlreadyExists
+                    or AgentControlError.IdempotencyConflict))
                 {
                     throw new InvalidOperationException(
                         $"The demo Agent '{seed.Name}' could not be created ({created.Error}).");
