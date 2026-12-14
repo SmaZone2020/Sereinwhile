@@ -100,6 +100,11 @@ builder.Services.AddSingleton<ITaskStore>(_ => new PostgresTaskStore(configurati
 builder.Services.AddSingleton<DurableTaskService>();
 builder.Services.AddSingleton(_ => new PostgresEvolutionStore(configuration.ConnectionString));
 builder.Services.AddSingleton(_ => new PostgresDiscoveryStore(configuration.ConnectionString));
+builder.Services.AddSingleton(_ => new PostgresRadarTopicStore(configuration.ConnectionString));
+if (configuration.RadarIntervalSeconds is not null)
+{
+    builder.Services.AddHostedService<RadarHostedService>();
+}
 builder.Services.AddSingleton(_ => new PostgresInboxStore(configuration.ConnectionString));
 builder.Services.AddSingleton(new PostgresOutboxConsumer(configuration.ConnectionString, "host-inbox-projection"));
 builder.Services.AddSingleton<HostEventPublisher>();

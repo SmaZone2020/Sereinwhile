@@ -51,7 +51,10 @@ public sealed class HostConfiguration
         int? cognitiveIntervalSeconds,
         string? promptsRoot,
         string? reasoningEffort,
-        bool imageInputEnabled)
+        bool imageInputEnabled,
+        int? radarIntervalSeconds,
+        IReadOnlyList<Uri> radarFeeds,
+        IReadOnlyList<string> radarAllowedHostSuffixes)
     {
         OwnerUserId = ownerUserId;
         ConnectionString = connectionString;
@@ -79,6 +82,9 @@ public sealed class HostConfiguration
         PromptsRoot = promptsRoot;
         ReasoningEffort = reasoningEffort;
         ImageInputEnabled = imageInputEnabled;
+        RadarIntervalSeconds = radarIntervalSeconds;
+        RadarFeeds = radarFeeds;
+        RadarAllowedHostSuffixes = radarAllowedHostSuffixes;
     }
 
     public string OwnerUserId { get; }
@@ -175,6 +181,16 @@ public sealed class HostConfiguration
     /// True only when the host operator enables inline image input for chat turns.
     /// </summary>
     public bool ImageInputEnabled { get; }
+
+    /// <summary>
+    /// Opt-in period for the Radar feed loop. Null disables all network Radar
+    /// activity; enabling requires at least one configured HTTPS feed.
+    /// </summary>
+    public int? RadarIntervalSeconds { get; }
+
+    public IReadOnlyList<Uri> RadarFeeds { get; }
+
+    public IReadOnlyList<string> RadarAllowedHostSuffixes { get; }
 
     public ChatAuthorizationOptions Authorization =>
         new(Capability, Operation, Purpose, ScopeId, BudgetCategory.UserInteraction, PolicyVersion);
@@ -318,6 +334,93 @@ public sealed class HostConfiguration
 
         bool imageInputEnabled = ReadBoolean("SEREINWHILE_IMAGE_INPUT", fallback: false);
 
+        var radarFeeds = new List<Uri>();
+        string? radarFeedsText = Optional("SEREINWHILE_RADAR_FEEDS");
+        if (radarFeedsText is not null)
+        {
+            string[] parts = radarFeedsText.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length is 0 or > 8)
+            {
+                throw new InvalidOperationException("SEREINWHILE_RADAR_FEEDS must list between 1 and 8 URLs.");
+            }
+
+            foreach (string part in parts)
+            {
+                if (!Uri.TryCreate(part, UriKind.Absolute, out Uri? feed)
+                    || feed.Scheme != Uri.UriSchemeHttps
+                    || !string.IsNullOrEmpty(feed.UserInfo)
+                    || feed.AbsoluteUri.Length > 2048
+                    || string.IsNullOrWhiteSpace(feed.Host))
+                {
+                    throw new InvalidOperationException("Each Radar feed must be an absolute HTTPS URL without credentials.");
+                }
+
+                if (radarFeeds.Any(existing => string.Equals(existing.AbsoluteUri, feed.AbsoluteUri, StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new InvalidOperationException("Radar feed URLs must be unique.");
+                }
+
+                radarFeeds.Add(feed);
+            }
+        }
+
+        var radarAllowedHosts = new List<string>();
+        string? radarAllowedText = Optional("SEREINWHILE_RADAR_ALLOWED_HOSTS");
+        if (radarAllowedText is not null)
+        {
+            string[] parts = radarAllowedText.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length is 0 or > 32)
+            {
+                throw new InvalidOperationException("SEREINWHILE_RADAR_ALLOWED_HOSTS must list between 1 and 32 host suffixes.");
+            }
+
+            foreach (string part in parts)
+            {
+                if (part.Length > 253
+                    || part.Any(character => char.IsControl(character) || char.IsWhiteSpace(character))
+                    || part.Contains('/', StringComparison.Ordinal)
+                    || part.Contains(':', StringComparison.Ordinal)
+                    || !part.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-'))
+                {
+                    throw new InvalidOperationException("SEREINWHILE_RADAR_ALLOWED_HOSTS contains an invalid host suffix.");
+                }
+
+                radarAllowedHosts.Add(part.ToLowerInvariant());
+            }
+        }
+        else
+        {
+            radarAllowedHosts.AddRange(radarFeeds.Select(feed => feed.Host.ToLowerInvariant()).Distinct(StringComparer.Ordinal));
+        }
+
+        if (radarFeeds.Count > 0 && radarFeeds.Any(feed => !radarAllowedHosts.Any(suffix =>
+            feed.Host.Equals(suffix, StringComparison.OrdinalIgnoreCase)
+            || feed.Host.EndsWith("." + suffix, StringComparison.OrdinalIgnoreCase))))
+        {
+            throw new InvalidOperationException(
+                "SEREINWHILE_RADAR_ALLOWED_HOSTS must allow every configured Radar feed host.");
+        }
+
+        int? radarIntervalSeconds = null;
+        string? radarInterval = Optional("SEREINWHILE_RADAR_INTERVAL_SECONDS");
+        if (radarInterval is not null)
+        {
+            if (!int.TryParse(radarInterval, NumberStyles.None, CultureInfo.InvariantCulture, out int interval)
+                || interval is < 1 or > 3_600)
+            {
+                throw new InvalidOperationException(
+                    "SEREINWHILE_RADAR_INTERVAL_SECONDS must be an integer between 1 and 3600.");
+            }
+
+            if (radarFeeds.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "SEREINWHILE_RADAR_INTERVAL_SECONDS requires SEREINWHILE_RADAR_FEEDS.");
+            }
+
+            radarIntervalSeconds = interval;
+        }
+
         ModelProviderRoute? route = LoadRoute();
         if (bootstrapScenario is not null && route is null)
         {
@@ -351,7 +454,10 @@ public sealed class HostConfiguration
             cognitiveIntervalSeconds,
             promptsRoot,
             reasoningEffort,
-            imageInputEnabled);
+            imageInputEnabled,
+            radarIntervalSeconds,
+            radarFeeds,
+            radarAllowedHosts);
     }
 
     private static ModelProviderRoute? LoadRoute()

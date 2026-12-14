@@ -141,6 +141,7 @@ public sealed class HostInboxProjectionHandler : IOutboxHandler
         "task.approval.requested",
         "task.approval.decided",
         "evolution.reviewed",
+        "radar.discovery",
     };
 
     private static readonly MessageScore DefaultScore = new(
