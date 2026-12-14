@@ -54,6 +54,14 @@ CLI. Minimal smoke checks passed for real SSE chat/usage/budget settlement,
 the new endpoints, and the cognitive loop (enabled temporarily, then returned
 to default off; state persisted across restart). No push, tag or release.
 
+Backend follow-up SW-0047–SW-0051 completed on 2026-12-15 local `main`:
+reasoning effort + inline image input verified against real `deepseek-flash`;
+durable Inbox + outbox projection; allowlisted HTTPS Radar feed source, topics
+and opt-in loop (HN RSS smoke); host-owned MCP server execution, reviewed skill
+catalog, durable tool grants and approval-gated task tool execution (MCP echo
+smoke); opt-in Workspace-authorized read-only World file watcher (file claim
+smoke). UI for the new endpoints remains not implemented. No push/tag/release.
+
 ## MVP delivery order
 **MVP exit (not yet delivered):** start the local single-user app, create one Agent, configure one provider/model through a host-side secret path, send a message in the Web client, receive a streamed response, resume the persisted conversation after restart, inspect budget/grant state, and pause or revoke the Agent. Every model call must pass the capability and budget gate. Provider credentials never enter the browser or ordinary database records. The first MVP does not enable autonomous external actions, background exploration, or desktop automation. The SW-0032 Docker composition now serves the real local chat, but the full MVP exit still requires host-side Agent/model setup and pause/revoke controls; the old one-button probe is no longer the branch's local run path.
 

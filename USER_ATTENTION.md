@@ -41,10 +41,25 @@ pushed, tagged or released):
   rule-based workers with a motivation-gated selector, skips paused/revoked
   Agents, consolidates memory after Learn/Reflect and makes no model/tool/network
   call. Motivation snapshots are process-local. The loop is off by default.
-- Still library-only / not wired to Host runtime: Outbox, MCP/Tools, Inbox,
-  network Radar sources, task tool execution, file watcher, and UI for the new
-  endpoints. The fresh Compose build frontend pin issue is unchanged; the
-  running dev image was rebuilt backend-only from the existing image.
+- SW-0047 added reasoning effort (`SEREINWHILE_REASONING_EFFORT`, validated
+  against `AI_EFFORT`) and inline image input (mapped from
+  `AI_MODEL_IMGINPUT`); real `deepseek-flash` smoke returned `Red` for a red
+  PNG with `reasoning_effort=medium`. Images are current-turn only and are not
+  stored in conversation history.
+- SW-0048 added durable Inbox and outbox→inbox projection for task approval
+  and evolution review events. SW-0049 added an allowlisted HTTPS RSS/Atom/JSON
+  Feed Radar source, durable opted-in topics, topic endpoints and an opt-in
+  Radar loop (verified live with HN RSS into discoveries and Inbox). SW-0050
+  added host-owned allowlisted MCP servers, reviewed skill catalog endpoints,
+  durable tool grants and gated task tool execution (verified with an MCP
+  stdio echo server, grant and External approval gating). SW-0051 added an
+  opt-in authorized read-only World file watcher (verified file event claim).
+- The fresh Compose build frontend pin issue is unchanged; the running dev
+  image was rebuilt backend-only from the existing image. New backend features
+  are default-off unless configured: Radar loop, cognitive loop, file watcher
+  and MCP/skills. UI pages for the new endpoints are still not implemented.
+  One failed invalid-PNG smoke left a 27-unit retained reservation in the dev
+  ledger for operator reconciliation (`Admin recovery` reports it).
 
 ## Current integration state
 
