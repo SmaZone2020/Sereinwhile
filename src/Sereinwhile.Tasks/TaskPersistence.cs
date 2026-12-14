@@ -101,6 +101,66 @@ public sealed class DurableTaskService(ITaskStore store)
             cancellationToken);
     }
 
+    public Task<TaskResult> StartAsync(
+        Guid taskId,
+        string ownerUserId,
+        Guid agentId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        ExecuteOwnedAsync(
+            taskId,
+            ownerUserId,
+            agentId,
+            (_, runtime) => runtime.Start(taskId, now),
+            cancellationToken);
+
+    public Task<TaskResult> CheckpointAsync(
+        Guid taskId,
+        string ownerUserId,
+        Guid agentId,
+        string stepId,
+        string output,
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        ExecuteOwnedAsync(
+            taskId,
+            ownerUserId,
+            agentId,
+            (_, runtime) => runtime.Checkpoint(taskId, stepId, output, now),
+            cancellationToken);
+
+    public Task<TaskResult> CancelAsync(
+        Guid taskId,
+        string ownerUserId,
+        Guid agentId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        ExecuteOwnedAsync(
+            taskId,
+            ownerUserId,
+            agentId,
+            (_, runtime) => runtime.Cancel(taskId, now),
+            cancellationToken);
+
+    public Task<TaskResult> RequestApprovalAsync(
+        Guid taskId,
+        string ownerUserId,
+        Guid agentId,
+        ToolScope scope,
+        string reason,
+        DateTimeOffset now,
+        TimeSpan? lifetime,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return ExecuteOwnedAsync(
+            taskId,
+            ownerUserId,
+            agentId,
+            (_, runtime) => runtime.RequestApproval(taskId, scope, reason, now, lifetime),
+            cancellationToken);
+    }
+
     public async Task<TaskResult> DecideAsync(
         Guid approvalId,
         ApprovalState decision,
@@ -121,6 +181,31 @@ public sealed class DurableTaskService(ITaskStore store)
                     && !string.Equals(record.Plan.OwnerUserId, actor, StringComparison.Ordinal)
                     ? new TaskResult(TaskError.GrantDenied, record.Snapshot(), null, "actor is not the task owner")
                     : runtime.Decide(approvalId, decision, actor, now),
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<TaskResult> DecideAsync(
+        Guid taskId,
+        Guid approvalId,
+        string ownerUserId,
+        Guid agentId,
+        ApprovalState decision,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        Guid? actualTaskId = await store.FindApprovalTaskIdAsync(approvalId, cancellationToken)
+            .ConfigureAwait(false);
+        if (actualTaskId != taskId)
+        {
+            return new TaskResult(TaskError.NotFound, null, null, "approval not found");
+        }
+
+        return await ExecuteOwnedAsync(
+                taskId,
+                ownerUserId,
+                agentId,
+                (_, runtime) => runtime.Decide(approvalId, decision, ownerUserId, now),
                 cancellationToken)
             .ConfigureAwait(false);
     }
@@ -158,6 +243,38 @@ public sealed class DurableTaskService(ITaskStore store)
             ? new TaskResult(TaskError.NotFound, null, null, "task not found")
             : TaskRuntime.Restore(record).Get(taskId, now);
     }
+
+    public async Task<TaskResult> GetAsync(
+        Guid taskId,
+        string ownerUserId,
+        Guid agentId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        await using ITaskStoreTransaction transaction = await store.BeginAsync(taskId, cancellationToken)
+            .ConfigureAwait(false);
+        TaskStateRecord? record = await transaction.LoadAsync(cancellationToken).ConfigureAwait(false);
+        return record is null || !Owns(record, ownerUserId, agentId)
+            ? new TaskResult(TaskError.NotFound, null, null, "task not found")
+            : TaskRuntime.Restore(record).Get(taskId, now);
+    }
+
+    private Task<TaskResult> ExecuteOwnedAsync(
+        Guid taskId,
+        string ownerUserId,
+        Guid agentId,
+        Func<TaskStateRecord?, TaskRuntime, TaskResult> apply,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(
+            taskId,
+            (record, runtime) => record is not null && !Owns(record, ownerUserId, agentId)
+                ? new TaskResult(TaskError.NotFound, null, null, "task not found")
+                : apply(record, runtime),
+            cancellationToken);
+
+    private static bool Owns(TaskStateRecord record, string ownerUserId, Guid agentId) =>
+        string.Equals(record.Plan.OwnerUserId, ownerUserId, StringComparison.Ordinal)
+        && record.Plan.AgentId == agentId;
 
     private async Task<TaskResult> ExecuteAsync(
         Guid taskId,
