@@ -98,6 +98,9 @@ builder.Services.AddSingleton<IChatSystemPromptSource, HostChatSystemPromptSourc
 builder.Services.AddSingleton(_ => new PostgresWorldStore(configuration.ConnectionString));
 builder.Services.AddSingleton<ITaskStore>(_ => new PostgresTaskStore(configuration.ConnectionString));
 builder.Services.AddSingleton<DurableTaskService>();
+builder.Services.AddSingleton(_ => new PostgresToolGrantStore(configuration.ConnectionString));
+builder.Services.AddSingleton(_ => new HostMcpRegistry(configuration));
+builder.Services.AddSingleton(_ => new HostSkillCatalog(configuration));
 builder.Services.AddSingleton(_ => new PostgresEvolutionStore(configuration.ConnectionString));
 builder.Services.AddSingleton(_ => new PostgresDiscoveryStore(configuration.ConnectionString));
 builder.Services.AddSingleton(_ => new PostgresRadarTopicStore(configuration.ConnectionString));
@@ -230,6 +233,7 @@ HostEvolutionEndpoints.Map(app, configuration);
 HostRadarEndpoints.Map(app, configuration);
 HostCognitionEndpoints.Map(app, configuration);
 HostInboxEndpoints.Map(app, configuration);
+HostToolEndpoints.Map(app, configuration);
 
 string webRoot = Path.IsPathRooted(configuration.WebRoot)
     ? configuration.WebRoot

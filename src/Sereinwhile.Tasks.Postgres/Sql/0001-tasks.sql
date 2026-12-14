@@ -68,4 +68,22 @@ CREATE TABLE IF NOT EXISTS sereinwhile.task_approval (
 CREATE INDEX IF NOT EXISTS task_approval_task_idx
     ON sereinwhile.task_approval (task_id, state);
 
+CREATE TABLE IF NOT EXISTS sereinwhile.tool_grant (
+    grant_id        uuid        NOT NULL,
+    owner_user_id   text        NOT NULL,
+    agent_id        uuid        NOT NULL,
+    tool_name       text        NOT NULL,
+    resource_prefix text        NOT NULL,
+    tool_class      text        NOT NULL
+        CHECK (tool_class IN ('ReadOnly', 'Mutating', 'External')),
+    issued_at       timestamptz NOT NULL,
+    expires_at      timestamptz NOT NULL,
+    revoked_at      timestamptz NULL,
+    version         bigint      NOT NULL CHECK (version >= 1),
+    CONSTRAINT tool_grant_pkey PRIMARY KEY (grant_id)
+);
+
+CREATE INDEX IF NOT EXISTS tool_grant_scope_idx
+    ON sereinwhile.tool_grant (owner_user_id, agent_id, tool_name, tool_class, expires_at);
+
 COMMIT;

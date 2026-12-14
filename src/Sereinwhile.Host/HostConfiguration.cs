@@ -54,7 +54,10 @@ public sealed class HostConfiguration
         bool imageInputEnabled,
         int? radarIntervalSeconds,
         IReadOnlyList<Uri> radarFeeds,
-        IReadOnlyList<string> radarAllowedHostSuffixes)
+        IReadOnlyList<string> radarAllowedHostSuffixes,
+        string? mcpConfigFile,
+        string? skillsRoot,
+        string? skillsCatalogFile)
     {
         OwnerUserId = ownerUserId;
         ConnectionString = connectionString;
@@ -85,6 +88,9 @@ public sealed class HostConfiguration
         RadarIntervalSeconds = radarIntervalSeconds;
         RadarFeeds = radarFeeds;
         RadarAllowedHostSuffixes = radarAllowedHostSuffixes;
+        McpConfigFile = mcpConfigFile;
+        SkillsRoot = skillsRoot;
+        SkillsCatalogFile = skillsCatalogFile;
     }
 
     public string OwnerUserId { get; }
@@ -191,6 +197,16 @@ public sealed class HostConfiguration
     public IReadOnlyList<Uri> RadarFeeds { get; }
 
     public IReadOnlyList<string> RadarAllowedHostSuffixes { get; }
+
+    /// <summary>
+    /// Optional host-owned JSON file listing allowlisted MCP servers. No server is
+    /// started at startup; each execution connects to one configured server.
+    /// </summary>
+    public string? McpConfigFile { get; }
+
+    public string? SkillsRoot { get; }
+
+    public string? SkillsCatalogFile { get; }
 
     public ChatAuthorizationOptions Authorization =>
         new(Capability, Operation, Purpose, ScopeId, BudgetCategory.UserInteraction, PolicyVersion);
@@ -421,6 +437,14 @@ public sealed class HostConfiguration
             radarIntervalSeconds = interval;
         }
 
+        string? skillsRoot = OptionalPath("SEREINWHILE_SKILLS_ROOT");
+        string? skillsCatalogFile = OptionalPath("SEREINWHILE_SKILLS_CATALOG_FILE");
+        if ((skillsRoot is null) != (skillsCatalogFile is null))
+        {
+            throw new InvalidOperationException(
+                "SEREINWHILE_SKILLS_ROOT and SEREINWHILE_SKILLS_CATALOG_FILE must be set together.");
+        }
+
         ModelProviderRoute? route = LoadRoute();
         if (bootstrapScenario is not null && route is null)
         {
@@ -457,7 +481,10 @@ public sealed class HostConfiguration
             imageInputEnabled,
             radarIntervalSeconds,
             radarFeeds,
-            radarAllowedHosts);
+            radarAllowedHosts,
+            OptionalPath("SEREINWHILE_MCP_CONFIG_FILE"),
+            skillsRoot,
+            skillsCatalogFile);
     }
 
     private static ModelProviderRoute? LoadRoute()
@@ -516,6 +543,17 @@ public sealed class HostConfiguration
         }
 
         return route;
+    }
+
+    private static string? OptionalPath(string name)
+    {
+        string? value = Optional(name);
+        if (value is not null && (value.Length > 512 || value.Any(char.IsControl)))
+        {
+            throw new InvalidOperationException($"{name} is invalid.");
+        }
+
+        return value;
     }
 
     private static string Require(string name) =>
