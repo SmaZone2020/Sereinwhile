@@ -421,12 +421,22 @@ After the first usable chat MVP, continue with SW-0010 cognitive kernel, SW-0011
 ## SW-0037 — Durable completion draft and startup recovery
 - Milestone: MVP
 - Priority: P0
-- Status: Review (Option A merged into `feature/SW-0034-integration`; gates passed; local main merge pending)
+- Status: Done (Option A merged into local `main`; residual windows documented)
 - Dependencies: SW-0035
 - [x] Implementation
 - [x] Acceptance: A settled assistant completion is durably staged before the chat turn write; draft save requires a Pending owner/Agent/conversation-matching turn; a finalize failure leaves the turn Pending with the draft intact; the stale sweep preserves drafted turns; Host startup retries transient failures and completes Pending drafts at most once, removes drafts for matching Completed turns, and reports terminal/mismatched/corrupt drafts without overwriting them; a recorded reservation must be Settled/Released; draft sources are revalidated; the Admin report tolerates a previous schema and lists owner-scoped drafts; the residual windows are documented.
 - Evidence: 2026-12-13 implementation; 2026-12-14 integration and hardening. Added `chat_completion_draft` (migration `20261213013211_AddCompletionDrafts`), draft save/delete/recovery store methods, ChatService staging and failure handling, draft-aware stale sweep, Host startup recovery before the sweep, and the Admin draft group. Merged via `8987c56`; the follow-up fix records a draft-save failure as a typed error and surfaces it when direct finalization also fails. On the merged+fixed tree, `node scripts/quality.mjs` passed; `node tests/contracts/SW-0017/runner.mjs` passed including the new failure-injection test and all draft/recovery/restart groups; `node tests/contracts/SW-0017/browser.mjs` passed 40 matrix cases plus interaction, request-boundary and Host-restart resume checks; `node tests/contracts/SW-0036/runner.mjs` passed with the draft report group; `node tests/contracts/SW-0032/runner.mjs` passed with Docker Engine 29.7.2, Compose v5.5.0 and the Host-container startup draft-recovery phase. Residual windows are documented in [P0-ATOMICITY.md](P0-ATOMICITY.md). Not Run: a real process kill between settlement commit and draft write; a live long-running Host recovery trigger.
 - Commit: `227db5a`; review hardening `923139f`; docs `26206c6`; Admin group rename `794f0e1`; integration merge `8987c56`
+
+## SW-0039 — Real model configuration and packaged Admin CLI
+- Milestone: MVP
+- Priority: P0
+- Status: Done (local Compose real-provider path verified; reasoning-effort/image-input deferred)
+- Dependencies: SW-0031, SW-0032, SW-0036
+- [x] Implementation
+- [x] Acceptance: Compose maps `AI_BASEURL`/`AI_MODEL`/`AI_APIKEY` into the Host route without leaking the credential to the browser or database; the Admin CLI is packaged in the Host image; an existing demo volume can be reconfigured without data loss; one real streamed chat turn settles usage and budget and resumes after Host restart.
+- Evidence: 2026-12-14. `compose.yaml` maps `AI_*` with synthetic fallback for isolated tests, `Dockerfile` publishes `/app/admin`, and `HostBootstrap` tolerates the create-fingerprint `IdempotencyConflict` when an existing demo Agent row is present after a route change. Existing demo Agents were reconfigured in the running volume with `docker compose exec -T host dotnet /app/admin/Sereinwhile.Admin.dll configure`. Real `deepseek-flash` smoke on the Compose stack: memory fact injected, streaming `accepted/started/delta/completed`, usage 92/32 settled 156 units, budget settled increased, Host restart preserved the conversation and a resumed turn returned the persisted codeword, paused/revoked fail-closed, Admin `recovery` empty. Not Run: full regression matrix; `AI_EFFORT` and `AI_MODEL_IMGINPUT` are not yet supported by the text adapter.
+- Commit: `c361d5c`
 
 ## Backlog
 - Decide the host authentication/identity binding that supplies `owner_user_id` before the control plane is exposed beyond the local trusted host. SW-0017 is loopback-only and rejects non-loopback binding; broader exposure also needs TLS, origin/CSRF protection, per-route authorization, rate limiting and a multi-user data review.

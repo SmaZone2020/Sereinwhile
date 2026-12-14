@@ -21,9 +21,8 @@ never in the repository, browser or logs.
 
 ## Current integration state
 
-- Integration branch: `feature/SW-0034-integration` now includes merged SW-0037
-  completion drafts (see `git log` for exact hashes; untracked local test logs
-  remain). The owner authorized local merge into `main`; nothing is pushed,
+- Local `main` includes the verified integration and SW-0037 Option A
+  completion drafts (`c75ef46`, then SW-0039 `c361d5c`). Nothing is pushed,
   tagged or released.
 - Base: `feature/SW-0032-docker-composition` at `9ec4f47`
 - Included:
@@ -71,11 +70,13 @@ startup-only recovery and conflict-draft retention) are documented in
   restoration. Plain HTTP/no-auth is for the trusted local LAN only; restore the
   decision-B profile before any broader exposure.
 - Local URL: `http://127.0.0.1:5217/`; LAN URL: `http://10.17.227.179:5217/`
-  (no password in test mode). Before the host restart the final stack was
-  healthy (`up=0`, health 200) and the HTTP UI chat passed.
-- After the host restart Docker Desktop is not running, so the live stack is
-  currently stopped and those URLs are not reachable. Start Docker Desktop and
-  run `docker compose up -d --wait` in the integration worktree to restore it.
+  (no password in test mode). The stack is currently running on local `main`
+  from `compose.yaml` and serves the real configured provider; `docker compose
+  ps` showed all three services healthy after the 2026-12-14 model switch.
+- Existing demo Agents were reconfigured to `openai-compatible/deepseek-flash`
+  through the Admin CLI inside the Host container; the revoked seed remains
+  synthetic and fail-closed. `AI_EFFORT` and image input are not wired into the
+  text adapter yet.
 - Decision B profile when restored from `certs/remote-profile.env`: local URL
   `https://127.0.0.1:5217/`, LAN URL `https://10.17.227.179:5217/`, username
   `owner`, password read from git-ignored `certs/access-token.txt` (never stored
