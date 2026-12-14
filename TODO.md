@@ -41,6 +41,19 @@ below and no gate was running at wrap-up.
   does not repair them. The draft-save failure is recorded and surfaced when
   direct finalization also fails. See [P0-ATOMICITY.md](P0-ATOMICITY.md).
 
+## Backend runtime follow-up — 2026-12-14
+
+Local `main` includes SW-0039–SW-0045 after the integration merge: real model
+config mapping and packaged Admin CLI (`c361d5c`), profile persona/facts in
+chat (`f109302`), world claim endpoints (`37fe80d`), task/approval endpoints
+(`62df35a`), evolution/lab endpoints (`81e877b`), Radar discovery listing
+(`4f95795`), and durable cognition store plus opt-in reflection loop
+(`8b5af61`). The dev stack at `0.0.0.0:5217` runs the updated backend with the
+real `deepseek-flash` route; the demo Agents were reconfigured via the Admin
+CLI. Minimal smoke checks passed for real SSE chat/usage/budget settlement,
+the new endpoints, and the cognitive loop (enabled temporarily, then returned
+to default off; state persisted across restart). No push, tag or release.
+
 ## MVP delivery order
 **MVP exit (not yet delivered):** start the local single-user app, create one Agent, configure one provider/model through a host-side secret path, send a message in the Web client, receive a streamed response, resume the persisted conversation after restart, inspect budget/grant state, and pause or revoke the Agent. Every model call must pass the capability and budget gate. Provider credentials never enter the browser or ordinary database records. The first MVP does not enable autonomous external actions, background exploration, or desktop automation. The SW-0032 Docker composition now serves the real local chat, but the full MVP exit still requires host-side Agent/model setup and pause/revoke controls; the old one-button probe is no longer the branch's local run path.
 

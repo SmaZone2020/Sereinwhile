@@ -19,6 +19,33 @@ available; accept that vivo Sans and the Lvy Ma avatar are available for use;
 and keep real model configuration in the untracked local `.env` (`AI_*` keys),
 never in the repository, browser or logs.
 
+## Backend runtime follow-up (2026-12-14)
+
+Local `main` now includes SW-0039/0040/0041/0042/0043/0044/0045 (nothing
+pushed, tagged or released):
+
+- Compose maps the local `.env` `AI_*` provider settings into the Host
+  (`<AI_BASEURL>/chat/completions`, `AI_MODEL`, host-only `AI_APIKEY`) and the
+  Admin CLI is packaged at `/admin/Sereinwhile.Admin.dll` in the Host image.
+  Existing demo Agents were reconfigured to `openai-compatible/deepseek-flash`;
+  a real streamed chat turn returned `OK` with validated usage and settled
+  hard-budget accounting. `AI_EFFORT` and image input are not supported yet.
+- Host endpoints now expose owner/Agent-scoped profile persona/facts (also
+  injected into chat prompts with the reviewed English catalog and default Lvy
+  Ma persona), world claims, durable tasks/approvals, evolution proposals/lab
+  experiments and read-only Radar discoveries. `DurableTaskService` gained
+  owner/Agent-guarded overloads used by the Host routes.
+- `Sereinwhile.Cognition.Postgres` stores the cognitive blackboard, deduped
+  events and committed action. `GET /api/agents/{id}/cognition` reports state.
+  The opt-in `SEREINWHILE_COGNITIVE_INTERVAL_SECONDS` loop runs deterministic
+  rule-based workers with a motivation-gated selector, skips paused/revoked
+  Agents, consolidates memory after Learn/Reflect and makes no model/tool/network
+  call. Motivation snapshots are process-local. The loop is off by default.
+- Still library-only / not wired to Host runtime: Outbox, MCP/Tools, Inbox,
+  network Radar sources, task tool execution, file watcher, and UI for the new
+  endpoints. The fresh Compose build frontend pin issue is unchanged; the
+  running dev image was rebuilt backend-only from the existing image.
+
 ## Current integration state
 
 - Local `main` includes the verified integration and SW-0037 Option A
