@@ -49,7 +49,9 @@ public sealed class HostConfiguration
         bool includeRevokedDemoAgent,
         int? dreamingIntervalSeconds,
         int? cognitiveIntervalSeconds,
-        string? promptsRoot)
+        string? promptsRoot,
+        string? reasoningEffort,
+        bool imageInputEnabled)
     {
         OwnerUserId = ownerUserId;
         ConnectionString = connectionString;
@@ -75,6 +77,8 @@ public sealed class HostConfiguration
         DreamingIntervalSeconds = dreamingIntervalSeconds;
         CognitiveIntervalSeconds = cognitiveIntervalSeconds;
         PromptsRoot = promptsRoot;
+        ReasoningEffort = reasoningEffort;
+        ImageInputEnabled = imageInputEnabled;
     }
 
     public string OwnerUserId { get; }
@@ -160,6 +164,17 @@ public sealed class HostConfiguration
     /// prompts/ tree.
     /// </summary>
     public string? PromptsRoot { get; }
+
+    /// <summary>
+    /// Optional host-selected OpenAI-compatible reasoning effort. Null leaves the
+    /// provider default unchanged; supported values are none/minimal/low/medium/high/max.
+    /// </summary>
+    public string? ReasoningEffort { get; }
+
+    /// <summary>
+    /// True only when the host operator enables inline image input for chat turns.
+    /// </summary>
+    public bool ImageInputEnabled { get; }
 
     public ChatAuthorizationOptions Authorization =>
         new(Capability, Operation, Purpose, ScopeId, BudgetCategory.UserInteraction, PolicyVersion);
@@ -276,6 +291,33 @@ public sealed class HostConfiguration
             cognitiveIntervalSeconds = interval;
         }
 
+        string? reasoningEffort = Optional("SEREINWHILE_REASONING_EFFORT");
+        if (reasoningEffort is not null)
+        {
+            reasoningEffort = reasoningEffort.ToLowerInvariant();
+            if (!ModelReasoningEffort.IsSupported(reasoningEffort))
+            {
+                throw new InvalidOperationException(
+                    "SEREINWHILE_REASONING_EFFORT must be one of none, minimal, low, medium, high, max.");
+            }
+        }
+
+        string? effortOptions = Optional("SEREINWHILE_EFFORT_OPTIONS");
+        if (effortOptions is not null)
+        {
+            string[] options = effortOptions.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (options.Length == 0
+                || options.Any(option => !ModelReasoningEffort.IsSupported(option.ToLowerInvariant()))
+                || (reasoningEffort is not null
+                    && !options.Any(option => string.Equals(option, reasoningEffort, StringComparison.OrdinalIgnoreCase))))
+            {
+                throw new InvalidOperationException(
+                    "SEREINWHILE_EFFORT_OPTIONS must list supported efforts and include the selected reasoning effort.");
+            }
+        }
+
+        bool imageInputEnabled = ReadBoolean("SEREINWHILE_IMAGE_INPUT", fallback: false);
+
         ModelProviderRoute? route = LoadRoute();
         if (bootstrapScenario is not null && route is null)
         {
@@ -307,7 +349,9 @@ public sealed class HostConfiguration
             includeRevokedDemoAgent,
             dreamingIntervalSeconds,
             cognitiveIntervalSeconds,
-            promptsRoot);
+            promptsRoot,
+            reasoningEffort,
+            imageInputEnabled);
     }
 
     private static ModelProviderRoute? LoadRoute()

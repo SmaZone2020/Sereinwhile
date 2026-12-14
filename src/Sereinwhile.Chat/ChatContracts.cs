@@ -189,7 +189,10 @@ public sealed record SendMessageCommand(
     string Text,
     string IdempotencyKey,
     TimeSpan Deadline,
-    int MaxOutputTokens);
+    int MaxOutputTokens,
+    IReadOnlyList<ModelImage>? Images = null);
+
+public sealed record ChatModelOptions(string? ReasoningEffort = null);
 
 public abstract record ChatStreamEvent;
 

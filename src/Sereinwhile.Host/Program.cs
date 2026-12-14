@@ -49,7 +49,7 @@ builder.Services.Configure<HostOptions>(options =>
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.AddServerHeader = false;
-    options.Limits.MaxRequestBodySize = 1_048_576;
+    options.Limits.MaxRequestBodySize = 10_000_000;
     IPAddress address = string.Equals(configuration.BindAddress, "localhost", StringComparison.OrdinalIgnoreCase)
         ? IPAddress.Loopback
         : IPAddress.Parse(configuration.BindAddress);
@@ -86,6 +86,7 @@ builder.Services.AddSingleton<IProviderRouteResolver>(_ =>
 builder.Services.AddSingleton<ModelExecutionService>();
 builder.Services.AddSingleton<AgentControlService>();
 builder.Services.AddSingleton<IChatStore>(_ => new ChatStore(configuration.ConnectionString));
+builder.Services.AddSingleton(new ChatModelOptions(configuration.ReasoningEffort));
 builder.Services.AddSingleton<ChatService>();
 builder.Services.AddSingleton<IMemoryStore>(_ => new PostgresMemoryStore(configuration.ConnectionString));
 builder.Services.AddSingleton<MemoryRetriever>();
@@ -339,6 +340,45 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
             ChatService chat,
             HostConfiguration options) =>
         {
+            List<ModelImage>? images = null;
+            if (request.Images is { Count: > 0 })
+            {
+                if (!options.ImageInputEnabled)
+                {
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    await context.Response.WriteAsJsonAsync(
+                        new ApiError("InvalidRequest", "Image input is not enabled for this Host."),
+                        context.RequestAborted);
+                    return;
+                }
+
+                if (request.Images.Count > ModelImage.MaximumPerMessage)
+                {
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    await context.Response.WriteAsJsonAsync(
+                        new ApiError("InvalidRequest", "Too many images."),
+                        context.RequestAborted);
+                    return;
+                }
+
+                images = new List<ModelImage>(request.Images.Count);
+                foreach (ChatImageInput image in request.Images)
+                {
+                    if (image is null
+                        || !ModelImage.TryCreate(image.MediaType, image.Base64Data, out ModelImage? validated)
+                        || validated is null)
+                    {
+                        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                        await context.Response.WriteAsJsonAsync(
+                            new ApiError("InvalidRequest", "An image is invalid."),
+                            context.RequestAborted);
+                        return;
+                    }
+
+                    images.Add(validated);
+                }
+            }
+
             ConversationReadResult preflight = await chat.GetConversationAsync(
                 options.OwnerUserId,
                 conversationId,
@@ -362,7 +402,8 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
                 request.Text,
                 request.IdempotencyKey,
                 options.Deadline,
-                options.MaxOutputTokens);
+                options.MaxOutputTokens,
+                images);
             var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
             {
                 DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,

@@ -35,6 +35,7 @@ public sealed class ChatService
     private readonly ChatAuthorizationOptions _authorization;
     private readonly IChatContextSource? _context;
     private readonly IChatSystemPromptSource? _systemPrompt;
+    private readonly string? _reasoningEffort;
 
     public ChatService(
         IChatStore chat,
@@ -44,7 +45,8 @@ public sealed class ChatService
         IPolicyClock clock,
         ChatAuthorizationOptions authorization,
         IChatContextSource? context = null,
-        IChatSystemPromptSource? systemPrompt = null)
+        IChatSystemPromptSource? systemPrompt = null,
+        ChatModelOptions? modelOptions = null)
     {
         ArgumentNullException.ThrowIfNull(chat);
         ArgumentNullException.ThrowIfNull(agents);
@@ -70,6 +72,13 @@ public sealed class ChatService
         _authorization = authorization;
         _context = context;
         _systemPrompt = systemPrompt;
+        if (modelOptions?.ReasoningEffort is not null
+            && !ModelReasoningEffort.IsSupported(modelOptions.ReasoningEffort))
+        {
+            throw new ArgumentException("The chat reasoning effort is invalid.", nameof(modelOptions));
+        }
+
+        _reasoningEffort = modelOptions?.ReasoningEffort;
     }
 
     public async Task<ChatAgentListResult> ListAgentsAsync(
@@ -323,7 +332,11 @@ public sealed class ChatService
             || string.IsNullOrWhiteSpace(command.Text)
             || command.Text.Length > MaximumUserTextLength
             || command.Deadline <= TimeSpan.Zero
-            || command.MaxOutputTokens <= 0)
+            || command.MaxOutputTokens <= 0
+            || (command.Images is not null
+                && (command.Images.Count > ModelImage.MaximumPerMessage
+                    || command.Images.Any(image => image is null
+                        || !ModelImage.TryCreate(image.MediaType, image.Base64Data, out _)))))
         {
             yield return new ChatFailed(new ChatFailure(
                 ChatErrorCode.InvalidRequest,
@@ -657,7 +670,10 @@ public sealed class ChatService
                 message.Content));
         }
 
-        messages.Add(new ModelMessage("user", command.Text));
+        messages.Add(new ModelMessage(
+            "user",
+            command.Text,
+            command.Images is { Count: > 0 } ? command.Images : null));
 
         string requestId = $"chat-{Guid.NewGuid():N}";
         var authorization = new AuthorizationRequest(
@@ -675,7 +691,7 @@ public sealed class ChatService
             command.OwnerUserId,
             conversation.AgentId,
             authorization,
-            new ModelChatRequest(messages, command.MaxOutputTokens),
+            new ModelChatRequest(messages, command.MaxOutputTokens, _reasoningEffort),
             command.IdempotencyKey,
             command.Deadline);
 

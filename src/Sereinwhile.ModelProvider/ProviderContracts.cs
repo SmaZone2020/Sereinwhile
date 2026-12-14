@@ -24,15 +24,64 @@ public enum ModelProviderErrorCode
 }
 
 /// <summary>
-/// One chat message. It is data, never a credential or a system instruction.
+/// One validated inline image supplied with a user message. Only bounded common
+/// raster media types encoded as strict base64 are accepted; no URLs or local
+/// paths are fetched by the adapter.
 /// </summary>
-public sealed record ModelMessage(string Role, string Content);
+public sealed record ModelImage(string MediaType, string Base64Data)
+{
+    public const int MaximumBase64Length = 2_000_000;
+    public const int MaximumPerMessage = 4;
+
+    public static bool TryCreate(string? mediaType, string? base64Data, out ModelImage? image)
+    {
+        image = null;
+        string normalizedType = (mediaType ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalizedType is not ("image/png" or "image/jpeg" or "image/webp" or "image/gif"))
+        {
+            return false;
+        }
+
+        string? normalizedData = base64Data?.Trim();
+        if (string.IsNullOrEmpty(normalizedData)
+            || normalizedData.Length > MaximumBase64Length
+            || normalizedData.Length % 4 != 0
+            || normalizedData.All(character => character == '='))
+        {
+            return false;
+        }
+
+        foreach (char character in normalizedData)
+        {
+            if (!char.IsAsciiLetterOrDigit(character) && character is not ('+' or '/' or '='))
+            {
+                return false;
+            }
+        }
+
+        image = new ModelImage(normalizedType, normalizedData);
+        return true;
+    }
+}
+
+/// <summary>
+/// One chat message. It is data, never a credential or a system instruction.
+/// Images are optional inline parts for the current user turn.
+/// </summary>
+public sealed record ModelMessage(
+    string Role,
+    string Content,
+    IReadOnlyList<ModelImage>? Images = null);
 
 /// <summary>
 /// Provider-neutral chat request. The provider adapter selects the endpoint and
-/// credential from trusted host configuration, never from this payload.
+/// credential from trusted host configuration, never from this payload. The
+/// optional reasoning effort is a bounded host-selected adapter option.
 /// </summary>
-public sealed record ModelChatRequest(IReadOnlyList<ModelMessage> Messages, int MaxOutputTokens);
+public sealed record ModelChatRequest(
+    IReadOnlyList<ModelMessage> Messages,
+    int MaxOutputTokens,
+    string? ReasoningEffort = null);
 
 /// <summary>
 /// One typed source reference reported by the provider. It is optional metadata,
@@ -88,6 +137,22 @@ public sealed record ModelSourceReference(string Title, string Url, string? Snip
 public sealed record ModelUsage(int InputTokens, int OutputTokens)
 {
     public long TotalTokens => (long)InputTokens + OutputTokens;
+}
+
+public static class ModelReasoningEffort
+{
+    private static readonly HashSet<string> Values = new(StringComparer.Ordinal)
+    {
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "max",
+    };
+
+    public static bool IsSupported(string? value) =>
+        value is not null && Values.Contains(value);
 }
 
 /// <summary>
@@ -294,6 +359,7 @@ public static class ModelCostCalculator
 {
     private const long TokensPerPriceUnit = 1_000_000;
     private const int MessageOverheadTokens = 8;
+    private const int ImageReservationTokens = 16_384;
 
     public static bool TryCompute(
         ModelPrice price,
@@ -337,10 +403,23 @@ public static class ModelCostCalculator
             return false;
         }
 
+        if (request.ReasoningEffort is not null && !ModelReasoningEffort.IsSupported(request.ReasoningEffort))
+        {
+            return false;
+        }
+
         long inputBytes = 0;
         foreach (ModelMessage message in request.Messages)
         {
             if (message is null || string.IsNullOrEmpty(message.Role))
+            {
+                return false;
+            }
+
+            if (message.Images is not null
+                && (message.Images.Count > ModelImage.MaximumPerMessage
+                    || message.Images.Any(image => image is null
+                        || !ModelImage.TryCreate(image.MediaType, image.Base64Data, out _))))
             {
                 return false;
             }
@@ -351,7 +430,8 @@ public static class ModelCostCalculator
                     inputBytes
                     + MessageOverheadTokens
                     + System.Text.Encoding.UTF8.GetByteCount(message.Role)
-                    + System.Text.Encoding.UTF8.GetByteCount(message.Content ?? string.Empty));
+                    + System.Text.Encoding.UTF8.GetByteCount(message.Content ?? string.Empty)
+                    + ((message.Images?.Count ?? 0) * ImageReservationTokens));
             }
             catch (OverflowException)
             {

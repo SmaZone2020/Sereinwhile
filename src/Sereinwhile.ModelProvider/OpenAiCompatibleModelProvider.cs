@@ -235,7 +235,48 @@ public sealed class OpenAiCompatibleModelProvider : IModelProvider
 
                 writer.WriteStartObject();
                 writer.WriteString("role", message.Role);
-                writer.WriteString("content", message.Content ?? string.Empty);
+                if (message.Images is { Count: > 0 } images)
+                {
+                    if (images.Count > ModelImage.MaximumPerMessage)
+                    {
+                        throw new ArgumentException("Too many images.", nameof(request));
+                    }
+
+                    writer.WritePropertyName("content");
+                    writer.WriteStartArray();
+                    if (!string.IsNullOrEmpty(message.Content))
+                    {
+                        writer.WriteStartObject();
+                        writer.WriteString("type", "text");
+                        writer.WriteString("text", message.Content);
+                        writer.WriteEndObject();
+                    }
+
+                    foreach (ModelImage image in images)
+                    {
+                        if (image is null
+                            || !ModelImage.TryCreate(image.MediaType, image.Base64Data, out ModelImage? validated)
+                            || validated is null)
+                        {
+                            throw new ArgumentException("An image is invalid.", nameof(request));
+                        }
+
+                        writer.WriteStartObject();
+                        writer.WriteString("type", "image_url");
+                        writer.WritePropertyName("image_url");
+                        writer.WriteStartObject();
+                        writer.WriteString("url", $"data:{validated.MediaType};base64,{validated.Base64Data}");
+                        writer.WriteEndObject();
+                        writer.WriteEndObject();
+                    }
+
+                    writer.WriteEndArray();
+                }
+                else
+                {
+                    writer.WriteString("content", message.Content ?? string.Empty);
+                }
+
                 writer.WriteEndObject();
             }
 
@@ -246,6 +287,16 @@ public sealed class OpenAiCompatibleModelProvider : IModelProvider
             writer.WriteBoolean("include_usage", true);
             writer.WriteEndObject();
             writer.WriteNumber("max_tokens", request.MaxOutputTokens);
+            if (request.ReasoningEffort is not null)
+            {
+                if (!ModelReasoningEffort.IsSupported(request.ReasoningEffort))
+                {
+                    throw new ArgumentException("The reasoning effort is invalid.", nameof(request));
+                }
+
+                writer.WriteString("reasoning_effort", request.ReasoningEffort);
+            }
+
             writer.WriteEndObject();
         }
 

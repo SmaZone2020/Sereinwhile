@@ -75,7 +75,14 @@ public sealed record ApiError(string Error, string Message);
 public sealed record CreateConversationRequest(Guid ConversationId, string? Title);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SendMessageRequest(Guid MessageId, string Text, string IdempotencyKey);
+public sealed record ChatImageInput(string MediaType, string Base64Data);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SendMessageRequest(
+    Guid MessageId,
+    string Text,
+    string IdempotencyKey,
+    IReadOnlyList<ChatImageInput>? Images = null);
 
 public sealed record UsageDto(int InputTokens, int OutputTokens, long TotalTokens);
 
