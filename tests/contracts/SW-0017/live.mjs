@@ -288,6 +288,7 @@ async function main() {
       SEREINWHILE_PRICE_OUTPUT_UNITS_PER_MILLION: String(outputPrice),
       SEREINWHILE_MAX_OUTPUT_TOKENS: String(maxOutputTokens),
       SEREINWHILE_DEADLINE_SECONDS: "120",
+      SEREINWHILE_DEV_NO_AUTH: "1",
       SEREINWHILE_BOOTSTRAP_SCENARIO: "demo",
       [SECRET_NAME]: credential,
     };

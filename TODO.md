@@ -86,7 +86,7 @@ packaging that the wizard consumes.
 
 ### Round 2 — Installable product (P0)
 
-- [ ] **SW-0055 — Owner onboarding backend, auth/session and production profile.**
+- [x] **SW-0055 — Owner onboarding backend, auth/session and production profile.**
   Implement the confirmed first-run contract: setup-state detection with
   existing-data preservation, one-time console setup code, owner credential
   hashing/session login/logout/me with cookie/CSRF/origin safety and
@@ -100,6 +100,19 @@ packaging that the wizard consumes.
   dev configuration. Acceptance: fresh-volume onboarding backend contract works
   and is tested without live paid calls or real secrets; existing data is
   preserved; unauthenticated management/setup mutations fail closed.
+  Status: Done (2026-12-15; supervisor verified quality and SW-0055 runner).
+  Evidence: OwnerAuthSchema/owner credential/session store, setup/status +
+  setup/complete + auth login/logout/me + setup/agent endpoints, Admin
+  `init [--check]`, clean `compose.yaml` product default with explicit
+  `compose.dev.yaml`, `.env.example`/bilingual README/API/schema docs and
+  `tests/contracts/SW-0055` runner. Supervisor re-ran `node scripts/quality.mjs`
+  (exit 0, all checks passed) and `node tests/contracts/SW-0055/runner.mjs`
+  (all unit + disposable-PostgreSQL phases passed); subagent also ran SW-0017,
+  SW-0036 and SW-0032 runners through `compose.dev.yaml`. Clean product-default
+  Docker runtime, real TLS handshake, browser wizard UI (SW-0062) and live paid
+  calls remain Not Run. Existing running dev stack and untracked `.env` were
+  intentionally untouched; future dev-stack recreates use
+  `docker compose -f compose.yaml -f compose.dev.yaml ...`.
 
 ### Round 3 — Durable lifecycle and reliability (P0)
 

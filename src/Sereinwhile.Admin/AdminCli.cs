@@ -92,6 +92,11 @@ internal static class AdminCli
         }
 
         await AgentControlStore.MigrateAsync(config.ConnectionString).ConfigureAwait(false);
+        if (command == "init")
+        {
+            await OwnerAuthSchema.ApplyAsync(config.ConnectionString).ConfigureAwait(false);
+        }
+
         var store = new AgentControlStore(config.ConnectionString);
         var service = new AgentControlService(
             store,
@@ -122,6 +127,7 @@ internal static class AdminCli
                 options,
                 AgentControlOperation.Revoke).ConfigureAwait(false),
             "dreaming" => await DreamingAsync(service, config, options).ConfigureAwait(false),
+            "init" => await InitAsync(service, config, options).ConfigureAwait(false),
             _ => throw new AdminUsageException($"Unknown command '{command}'. Run 'help'."),
         };
     }
@@ -535,6 +541,70 @@ internal static class AdminCli
         return 0;
     }
 
+    private static async Task<int> InitAsync(
+        AgentControlService service,
+        AdminConfig config,
+        IReadOnlyDictionary<string, string?> options)
+    {
+        CheckOptions(options, "check");
+        if (options.TryGetValue("check", out string? checkValue) && checkValue is not null)
+        {
+            throw new AdminUsageException("--check does not take a value.");
+        }
+
+        bool checkOnly = options.ContainsKey("check");
+        var authStore = new OwnerAuthStore(config.ConnectionString);
+        bool configured = await authStore
+            .HasCredentialAsync(config.OwnerUserId)
+            .ConfigureAwait(false);
+        bool created = false;
+        if (!checkOnly && !configured)
+        {
+            string? credential = Environment.GetEnvironmentVariable("SEREINWHILE_OWNER_CREDENTIAL");
+            if (string.IsNullOrEmpty(credential))
+            {
+                credential = await Console.In.ReadLineAsync().ConfigureAwait(false);
+            }
+
+            if (!OwnerCredentialRules.IsValid(credential))
+            {
+                throw new AdminUsageException(
+                    "A valid owner credential (12-256 characters) is required via "
+                    + "SEREINWHILE_OWNER_CREDENTIAL or stdin.");
+            }
+
+            string hash = OwnerCredentialHasher.Hash(credential!);
+            created = await authStore
+                .TryCreateCredentialAsync(config.OwnerUserId, hash, DateTimeOffset.UtcNow)
+                .ConfigureAwait(false);
+            configured = await authStore
+                .HasCredentialAsync(config.OwnerUserId)
+                .ConfigureAwait(false);
+        }
+
+        AgentListResult agents = await service
+            .ListAgentsAsync(config.OwnerUserId)
+            .ConfigureAwait(false);
+        if (!agents.Succeeded)
+        {
+            return PrintFailure(agents.Error, PolicyErrorCode.None);
+        }
+
+        bool existing = agents.Agents.Count > 0;
+        Console.WriteLine(
+            JsonSerializer.Serialize(
+                new
+                {
+                    ownerConfigured = configured,
+                    setupRequired = !configured,
+                    existingWorkspace = existing,
+                    existingAgents = existing,
+                    created,
+                },
+                JsonOptions));
+        return 0;
+    }
+
     private static async Task<int> ChangeStatusAsync(
         AgentControlService service,
         AdminConfig config,
@@ -688,6 +758,7 @@ internal static class AdminCli
 
             Commands:
               list
+              init    [--check]
               recovery
               show    --agent <guid>
               export  --agent <guid>
@@ -708,6 +779,13 @@ internal static class AdminCli
 
             The secret-key-name is a host environment variable name, never a credential value.
             The CLI never prints the credential and does not call a model provider.
+
+            init checks or creates the single-owner credential. --check reports state
+            without reading a credential. Otherwise, when no owner credential exists,
+            the credential is read from SEREINWHILE_OWNER_CREDENTIAL or one line of
+            stdin, hashed with PBKDF2-SHA256 and never echoed or printed. Use init
+            before create for a headless bootstrap; first-Agent setup can also be
+            completed through the authenticated Host setup API.
 
             recovery lists active budget reservations, non-completed chat turns with
             a reservation id, settled reservations without a completed chat turn,

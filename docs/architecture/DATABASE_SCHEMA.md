@@ -17,7 +17,7 @@ This document describes the schema the migrations actually create. If this docum
 - All application tables live in schema `sereinwhile`. EF Core migrations create the schema (`InitialAgentControlPlane` calls `EnsureSchema`).
 - EF migration history is pinned to `public."__EFMigrationsHistory"` by `MigrationsHistoryTable("__EFMigrationsHistory", "public")` in `AgentControlStore` and `AgentControlDbContextFactory`. It is the only object the context expects outside `sereinwhile`.
 - `AgentControlDbContext` is the only relational writer (ADR-0006). No other adapter writes these tables.
-- Thirteen EF-managed tables exist (including `chat_completion_draft` from SW-0037). SW-0012 adds three scheduler tables managed by [the scheduler SQL](../../src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql), not by `AgentControlDbContext`; the Host does not apply that script yet. No outbox table, projection or event table is part of the EF model; the SW-0038 producer/consumer use `src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql` (the SW-0008 test spike) and embed it in `Sereinwhile.Outbox`, but it is not applied by EF Core or the Host. Do not treat it as part of this model.
+- Thirteen EF-managed tables exist (including `chat_completion_draft` from SW-0037). SW-0012 adds three scheduler tables managed by [the scheduler SQL](../../src/Sereinwhile.Scheduler/Sql/0001-scheduler.sql), not by `AgentControlDbContext`; the Host does not apply that script yet. SW-0055 adds `owner_credential` and `owner_session` through the idempotent embedded `src/Sereinwhile.Persistence/Sql/0002-owner-auth.sql` (`OwnerAuthSchema`), applied by the Host and Admin `init`, not by EF Core. No outbox table, projection or event table is part of the EF model; the SW-0038 producer/consumer use `src/Sereinwhile.Persistence/Sql/0001-state-and-outbox.sql` (the SW-0008 test spike) and embed it in `Sereinwhile.Outbox`, but it is not applied by EF Core or the Host. Do not treat it as part of this model.
 - The ownership/tenant key is `owner_user_id` (text) on every table except `budget_usage_receipt`, which is scoped only through its `reservation_id`. There is no separate `tenant` table. Agent scope is the pair `(owner_user_id, agent_id)`; conversation scope is `(owner_user_id, agent_id, conversation_id)`.
 - Enum-like values are stored as text and constrained by `CHECK` constraints. Timestamps are `timestamp with time zone` (`timestamptz`) and are written as UTC.
 - Column type shorthand below: `text`, `uuid`, `bigint`, `integer`, `boolean`, `timestamptz`, `varchar(n)`.
@@ -28,6 +28,7 @@ This document describes the schema the migrations actually create. If this docum
 
 | Purpose | Tables | Primary key |
 | --- | --- | --- |
+| Owner auth (SW-0055, SQL-managed) | `owner_credential`, `owner_session` | owner user id; session token hash |
 | Control plane | `agent_instance`, `agent_grant`, `agent_budget_allocation`, `agent_command_receipt`, `agent_audit_event` | composite keys, except audit |
 | Budget ledger | `budget_partition`, `budget_reservation`, `budget_usage_receipt` | partition composite, reservation id, receipt = reservation id |
 | Chat | `conversation`, `chat_message`, `chat_message_source`, `chat_turn` | composite, except turn |
@@ -43,6 +44,30 @@ This document describes the schema the migrations actually create. If this docum
 Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`. The completion draft cascades from `chat_turn`.
 
 Every table except `budget_usage_receipt` carries `owner_user_id`. Where it is part of the primary key it is shown as the first key column. `budget_reservation`, `budget_usage_receipt` and `chat_turn` have single-column primary keys; `budget_reservation` and `chat_turn` still carry `owner_user_id` and are scoped by their composite foreign key, while `budget_usage_receipt` is reachable only through `reservation_id`.
+
+### 2.0 Owner auth tables (SW-0055)
+
+Created by the idempotent embedded SQL `src/Sereinwhile.Persistence/Sql/0002-owner-auth.sql` through `OwnerAuthSchema.ApplyAsync`; the Host applies it at startup and the Admin CLI applies it for `init`. It does not alter any EF-managed table, so existing volumes keep all Agent/chat data.
+
+#### `sereinwhile.owner_credential`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | primary key |
+| `credential_hash` | text | no | `pbkdf2-sha256$600000$<salt>$<hash>`; never the plaintext |
+| `created_at` | timestamptz | no | |
+| `updated_at` | timestamptz | no | |
+
+#### `sereinwhile.owner_session`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `token_hash` | text | no | primary key; SHA-256 hex of the random session token |
+| `owner_user_id` | text | no | FK to `owner_credential` with cascade delete |
+| `created_at` | timestamptz | no | |
+| `expires_at` | timestamptz | no | must be after `created_at`; default lifetime 7 days |
+
+The one-time setup code is never persisted; it exists only in Host memory until consumed/expired/locked. No table stores the plaintext owner credential, session token or setup code.
 
 ### 2.1 Control plane
 
@@ -783,7 +808,7 @@ Migrations are additive and append-only in schema terms. Each migration has a `D
 ## 6. Operational notes
 
 - Backup/restore is not a substitute for an outbox. No outbox or consumer is part of the EF model, so restoring a backup can lose commits made after the backup and cannot replay them. Do not describe restore as event delivery. The SW-0038 library provides an outbox producer/consumer over separate test SQL, not over these EF tables.
-- Schema changes are additive. Apply them by starting the Host or by calling `AgentControlStore.MigrateAsync`; do not hand-edit `public."__EFMigrationsHistory"`. Downgrades are not automated, and the `AddPendingTurnUniqueness` row repair is one-way.
+- Schema changes are additive. Apply them by starting the Host or by calling `AgentControlStore.MigrateAsync`; the owner-auth schema is applied by the Host startup or Admin `init` (`OwnerAuthSchema.ApplyAsync`), and is idempotent. Do not hand-edit `public."__EFMigrationsHistory"`. Downgrades are not automated, and the `AddPendingTurnUniqueness` row repair is one-way. The owner-auth tables contain only hashes; back up the database to keep owner access settings.
 - The ledger tables hold identifiers, scope descriptors, counters, prices and usage only. They must not receive prompts, completions, credentials, connection strings or provider responses.
 - `agent_instance.secret_key_name` is a name/reference, not the secret value. The schema has no secret column.
 - User and assistant text lives in `chat_message.content`; source metadata lives in `chat_message_source`; `chat_turn` holds turn state, error, reservation linkage and usage, not message bodies. Backup, retention and access review must cover the chat tables, because they contain user and assistant text.

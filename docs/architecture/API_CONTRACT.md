@@ -1,34 +1,53 @@
 # HTTP and Streaming Contract
 
-Status: current on `feature/SW-0034-integration` (merged SW-0037 completion drafts; internal only, no wire field change).
+Status: current on local `main` after SW-0055 (owner onboarding/auth/session contract; internal only).
 
-Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`) and
-`Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is the
-code; this document describes the wire contract the Web client actually uses.
+Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`, `HostAuthContracts.cs`)
+and `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is
+the code; this document describes the wire contract the Web client actually uses.
 
 ## 1. Scope and trust boundary
 
-- The Host is a single-owner service. The default bind remains loopback-only
-  with no authentication. The optional remote profile requires a 32+ character
-  access token, a TLS certificate and `SEREINWHILE_ALLOW_REMOTE=1`; the browser
-  can use the native Basic-auth prompt or a Bearer header, and `/api/health`
-  stays open for the container probe. Requests without the token get 401, a
-  cross-origin mutation gets 403, and repeated failures get 429.
+- The Host is a single-owner service. The product default requires owner setup
+  and an owner session/token: `/api/health`, `/api/setup/status`, `POST
+  /api/auth/login` and `POST /api/setup/complete` stay public; every other API
+  route requires the owner session cookie or the optional decision-B access
+  token. Requests without credentials get 401, cross-origin mutations get 403,
+  login failures are rate-limited (429), and an unauthenticated setup mutation
+  fails closed.
+- On startup in owner auth mode with no owner credential, the Host prints one
+  one-time setup code once to its console. The code is single-use, expires after
+  15 minutes, locks after 5 failed attempts, and is not persisted or logged
+  again. `POST /api/setup/complete` exchanges it for the owner credential and an
+  HttpOnly, SameSite=Strict session cookie (`Secure` when HTTPS is enabled).
+  Sessions are random 32-byte tokens stored only as SHA-256 hashes with a
+  7-day lifetime; the owner credential is stored only as a PBKDF2-SHA256 hash.
+- `SEREINWHILE_DEV_NO_AUTH=1` is an explicit local dev/test-only opt-in that
+  disables owner auth and is used by `compose.dev.yaml` and test runners. It
+  cannot be combined with `SEREINWHILE_ALLOW_REMOTE=1` or
+  `SEREINWHILE_ACCESS_TOKEN`, and it is never the clean-install default.
+- The optional remote profile requires a 32+ character access token, a TLS
+  certificate and `SEREINWHILE_ALLOW_REMOTE=1`; owner session cookies are
+  Secure, the decision-B Bearer/Basic token remains compatible, and
+  `/api/health` stays open for the container probe.
 - The owner identity is `SEREINWHILE_OWNER_USER_ID`, read only by the Host. No
   request field, query parameter or browser control selects the owner.
 - The provider route, endpoint, price, model and secret-key name are Host
   configuration. The browser cannot select or read them. `secret_key_name` is a
-  reference, never the secret value.
+  reference, never the secret value. Provider keys are configured only through
+  host env or the Admin CLI; diagnostics never reveal the endpoint, key name or
+  secret and perform no paid test call.
 - Request DTOs use `JsonUnmappedMemberHandling.Disallow`: an unknown field is a
   400 before the handler runs. In particular, sending `ownerUserId`,
-  `endpoint`, `price` or a credential field is rejected.
+  `endpoint`, `price`, provider credentials or autonomy fields is rejected.
 - The default bind is loopback. The explicit remote profile requires the access
   token and TLS certificate above and `SEREINWHILE_ALLOW_REMOTE=1`; a
   container-only opt-in permits the wildcard bind inside Compose. The published
   host port defaults to loopback.
 - This is not a public multi-user API. The remote profile is single-owner; do
   not expose it to multiple users without the identity/authorization work in the
-  backlog.
+  backlog. The browser setup/login/control-center UI is SW-0062 and is not part
+  of this backend slice.
 
 Base URL in the local Compose stack: `http://127.0.0.1:5217/`. The Host also
 serves the built Web client from the same origin; API calls are relative.
@@ -40,8 +59,14 @@ camelCase; null optional fields are omitted.
 
 | Method | Path | Request | Success response | Purpose |
 | --- | --- | --- | --- | --- |
-| GET | `/api/health` | none | `{ "status": "ok" }` | Liveness only; does not check the database or provider. |
-| GET | `/api/host` | none | `HostDto` | Static host mode/boundary description. |
+| GET | `/api/health` | none | `{ "status": "ok" }` | Public liveness only; does not check the database or provider. |
+| GET | `/api/setup/status` | none | `SetupStatusDto` | Public read-only setup state, existing workspace flags and secret-free provider readiness/guidance. |
+| POST | `/api/setup/complete` | `CompleteSetupRequest` | `AuthSessionDto` + session cookie | Public same-origin exchange of the one-time setup code for owner credential/session; closes after setup. |
+| POST | `/api/setup/agent` | `CreateFirstAgentRequest` | `FirstAgentDto` | Owner-authenticated first-Agent creation; only when zero Agents exist and provider is ready; default Lvy Ma/budget/grant; all autonomy off. |
+| POST | `/api/auth/login` | `LoginRequest` | `AuthSessionDto` + session cookie | Public same-origin owner login; failed attempts are rate-limited. |
+| POST | `/api/auth/logout` | none | 204 + cleared cookie | Owner-authenticated logout; revokes the presented session cookie. |
+| GET | `/api/auth/me` | none | `AuthSessionDto` | Owner-authenticated session summary (`access-token`, `session` or explicit `dev-no-auth`). |
+| GET | `/api/host` | none | `HostDto` | Static host mode/boundary description (auth mode may be `owner-session`, token/TLS variants or `dev-no-auth`). |
 | GET | `/api/roster` | none | `{ "agents": AgentDto[] }` | Owner-scoped Agent roster with grant summaries. |
 | GET | `/api/agents/{agentId}/conversations` | none | `ConversationSummaryDto[]` | Owner/Agent-scoped conversation list. |
 | POST | `/api/agents/{agentId}/conversations` | `CreateConversationRequest` | `ConversationDto` | Idempotent create/resume by supplied conversation id. |
@@ -60,8 +85,76 @@ id is reported as not found; existence is not disclosed.
 ### `HostDto`
 
 ```json
-{ "mode": "local", "authentication": "token-basic-tls", "boundary": "single-owner" }
+{ "mode": "local", "authentication": "owner-session", "boundary": "single-owner" }
 ```
+
+`authentication` reflects the active boundary (`owner-session`,
+`owner-session+token-basic`, `owner-session-tls`,
+`owner-session+token-basic-tls` or explicit `dev-no-auth`).
+
+### `SetupStatusDto`, auth and first-Agent contracts
+
+`GET /api/setup/status` returns only booleans, auth mode, provider/model names
+and guidance (never endpoint, secret key name or secret value):
+
+```json
+{
+  "setupRequired": true,
+  "ownerConfigured": false,
+  "existingWorkspace": false,
+  "existingAgents": false,
+  "authMode": "owner",
+  "provider": {
+    "configured": true,
+    "routeValid": true,
+    "secretAvailable": true,
+    "ready": true,
+    "provider": "synthetic",
+    "model": "fixture-model",
+    "guidanceKey": "provider_ready",
+    "guidance": "The host-side provider route and credential are configured. Setup performs no paid provider test call."
+  }
+}
+```
+
+Guidance keys are `provider_ready`, `provider_not_configured`,
+`provider_secret_missing` and `provider_route_invalid`. In explicit dev no-auth
+mode `setupRequired` is false and `authMode` is `dev-no-auth`; setup/auth
+mutations return 409 `SetupDisabled` or `AuthDisabled`.
+
+`POST /api/setup/complete` accepts `{ "setupCode": "...", "credential": "..." }`
+(credential 12-256 characters, no control characters, no leading/trailing
+whitespace). Success returns `AuthSessionDto`, sets the HttpOnly SameSite=Strict
+`sereinwhile_session` cookie (`Secure` over HTTPS), and closes setup. Replays
+return 409 `SetupAlreadyCompleted`; invalid/expired/locked codes return 400
+`InvalidSetupCode`; cross-origin mutations return 403 `OriginRejected`.
+
+`POST /api/auth/login` accepts `{ "credential": "..." }` and returns
+`AuthSessionDto` with a fresh session cookie; wrong credentials return 401
+`InvalidCredentials`, unconfigured owners return 409 `SetupRequired`, and
+repeated failures return 429 `TooManyRequests`. `POST /api/auth/logout` requires
+auth, deletes the presented session row and clears the cookie. `GET
+/api/auth/me` returns:
+
+```json
+{
+  "authenticated": true,
+  "authMode": "owner",
+  "authMethod": "session",
+  "ownerConfigured": true,
+  "setupRequired": false
+}
+```
+
+`authMethod` is `session`, `access-token` (decision-B compatibility) or
+`dev-no-auth`. `POST /api/setup/agent` requires owner auth and an empty
+workspace; it accepts `{ "name": "optional", "budgetLimitUnits": 10000 }` and
+returns `FirstAgentDto` with `agentId`, `name`, `status`, `provider`, `model`,
+`budgetLimitUnits` and the explicit `model.completion` grant summary. When the
+workspace already has Agents it returns 409 `ExistingWorkspace`; when the
+provider is not ready it returns 409 `ProviderNotReady` with the secret-free
+guidance message and creates no Agent. Skipping first-Agent creation is simply
+not calling the endpoint; setup completion already stands.
 
 ### `AgentDto` and grants
 
@@ -217,7 +310,7 @@ the future; delete and supersede take no body. These lifecycle calls return 204,
 Memory conflicts and lifecycle errors use `{ "error": "...", "message": "..." }`
 like the chat API. `InvalidRequest` is 400, `NotFound` is 404, `StoreFailure` is
 503 and `AgentNotFound` is 404. The memory API uses the same Host access boundary
-as chat: open on loopback, or a token over TLS in the remote profile. It has no
+as chat: owner session/token by default, or explicit dev no-auth mode. It has no
 multi-owner authorization.
 
 ## 3. Sending a message
@@ -403,10 +496,12 @@ deterministic local provider. Do not put real credentials in a request.
 
 ## 7. Not implemented
 
-- Multi-owner identity, user accounts, OIDC/session login, per-route roles and
-  a browser admin surface. The remote profile is a single-owner token boundary.
-- HTTP admin/Agent management. Agent lifecycle is the host-side
-  `Sereinwhile.Admin` CLI; there is no browser admin surface.
+- Multi-owner identity, OIDC/roles, per-route roles and a browser setup/login or
+  admin surface. Single-owner setup/session auth is implemented; the browser
+  wizard/login/control-center UI is SW-0062.
+- HTTP admin/Agent management beyond the setup first-Agent endpoint. Agent
+  lifecycle is the host-side `Sereinwhile.Admin` CLI; there is no general HTTP
+  admin management surface.
 - Conversation rename/delete, message pagination, search, attachments, tool
   calls, background jobs, scheduler or outbox delivery.
 - Stream resume/replay from a cursor; the client reloads the conversation.

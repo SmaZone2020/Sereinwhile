@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..", "..", "..");
 const COMPOSE_FILE = join(ROOT, "compose.yaml");
+const COMPOSE_DEV_FILE = join(ROOT, "compose.dev.yaml");
 const BIND_CHECKS = join(HERE, "HostBindChecks.csproj");
 const PROJECT_PREFIX = "sereinwhile-sw0032-smoke-";
 
@@ -99,13 +100,14 @@ function assertRun(result, label) {
   }
 }
 
-function composeArgs(project, args) {
+function composeArgs(project, args, useDevOverride = true) {
   return [
     "compose",
     "--project-name",
     project,
     "--file",
     COMPOSE_FILE,
+    ...(useDevOverride ? ["--file", COMPOSE_DEV_FILE] : []),
     ...args,
   ];
 }
@@ -148,6 +150,20 @@ async function runBindChecks() {
   return true;
 }
 
+async function readComposeConfig(project, args, env, useDevOverride) {
+  const result = await run(
+    "docker",
+    composeArgs(project, ["config", "--format", "json"], useDevOverride),
+    { env, timeout: 60_000 },
+  );
+  assertRun(result, "docker compose config");
+  try {
+    return JSON.parse(result.stdout);
+  } catch {
+    throw new Error("docker compose config did not return JSON.");
+  }
+}
+
 async function checkComposeDefinition(env) {
   const version = await run("docker", ["compose", "version"], { timeout: 30_000 });
   if (version.code !== 0) {
@@ -155,19 +171,33 @@ async function checkComposeDefinition(env) {
     return false;
   }
 
-  const result = await run(
-    "docker",
-    composeArgs("sw0032-config-check", ["config", "--format", "json"]),
-    { env, timeout: 60_000 },
+  const baseConfig = await readComposeConfig(
+    "sw0032-config-check",
+    ["config"],
+    env,
+    false,
   );
-  assertRun(result, "docker compose config");
+  const baseHostEnvironment = environmentMap(baseConfig.services?.host?.environment);
+  assert(
+    baseHostEnvironment.SEREINWHILE_DEV_NO_AUTH === "0",
+    "the clean product Compose default must require owner auth",
+  );
+  assert(
+    !baseHostEnvironment.SEREINWHILE_BOOTSTRAP_SCENARIO,
+    "the clean product Compose default must not seed demo Agents",
+  );
+  assert(
+    !baseHostEnvironment.SEREINWHILE_DEMO_INCLUDE_REVOKED,
+    "the clean product Compose default must not include the demo revoked seed",
+  );
+  pass("Compose product default requires owner setup/auth without demo seeds");
 
-  let config;
-  try {
-    config = JSON.parse(result.stdout);
-  } catch {
-    throw new Error("docker compose config did not return JSON.");
-  }
+  const config = await readComposeConfig(
+    "sw0032-config-check",
+    ["config"],
+    env,
+    true,
+  );
 
   const services = config.services ?? {};
   const hostPorts = services.host?.ports ?? [];
@@ -205,12 +235,16 @@ async function checkComposeDefinition(env) {
     "the Host must use the internal synthetic provider endpoint",
   );
   assert(
+    hostEnvironment.SEREINWHILE_DEV_NO_AUTH === "1",
+    "the explicit dev override must opt into dev no-auth mode",
+  );
+  assert(
     hostEnvironment.SEREINWHILE_BOOTSTRAP_SCENARIO === "demo",
-    "the local composition must use the deterministic demo bootstrap",
+    "the explicit dev override must use the deterministic demo bootstrap",
   );
   assert(
     hostEnvironment.SEREINWHILE_DEMO_INCLUDE_REVOKED === "1",
-    "the local composition must include the revoked-Agent seed",
+    "the explicit dev override must include the revoked-Agent seed",
   );
   assert(
     !JSON.stringify(config).includes("sk-live-"),
@@ -1110,6 +1144,7 @@ async function main() {
     ...process.env,
     SEREINWHILE_PUBLISH_INTERFACE: "127.0.0.1",
     SEREINWHILE_PUBLISH_PORT: "5217",
+    SEREINWHILE_DEV_NO_AUTH: "0",
     SEREINWHILE_ALLOW_REMOTE: "0",
     SEREINWHILE_ACCESS_TOKEN: "",
     SEREINWHILE_TLS_CERT_PATH: "",
@@ -1119,6 +1154,13 @@ async function main() {
     SEREINWHILE_DB_USER: "sereinwhile",
     SEREINWHILE_DB_PASSWORD: "sw0032-config-check-db",
     SEREINWHILE_DEMO_PROVIDER_KEY: "sw0032-config-check-provider",
+    SEREINWHILE_PROVIDER: "openai-compatible",
+    SEREINWHILE_MODEL: "sereinwhile-synthetic-1",
+    SEREINWHILE_SECRET_KEY_NAME: "AI_APIKEY",
+    SEREINWHILE_ENDPOINT: "http://provider:8080/v1/chat/completions",
+    AI_BASEURL: "http://provider:8080/v1",
+    AI_MODEL: "sereinwhile-synthetic-1",
+    AI_APIKEY: "sw0032-config-check-provider",
     SEREINWHILE_DEMO_GRANT_EXPIRY: "2030-12-31T23:59:59Z",
     SEREINWHILE_DREAMING_INTERVAL_SECONDS: "2",
     SEREINWHILE_VOLUME_NAME: "sereinwhile-postgres-data",
@@ -1161,6 +1203,13 @@ async function main() {
     SEREINWHILE_DB_USER: "sereinwhile",
     SEREINWHILE_DB_PASSWORD: `sw0032-smoke-db-${runId}`,
     SEREINWHILE_DEMO_PROVIDER_KEY: demoKey,
+    SEREINWHILE_PROVIDER: "openai-compatible",
+    SEREINWHILE_MODEL: "sereinwhile-synthetic-1",
+    SEREINWHILE_SECRET_KEY_NAME: "AI_APIKEY",
+    SEREINWHILE_ENDPOINT: "http://provider:8080/v1/chat/completions",
+    AI_BASEURL: "http://provider:8080/v1",
+    AI_MODEL: "sereinwhile-synthetic-1",
+    AI_APIKEY: demoKey,
     SEREINWHILE_DEMO_GRANT_EXPIRY: "2030-12-31T23:59:59Z",
     SEREINWHILE_DREAMING_INTERVAL_SECONDS: "2",
     SEREINWHILE_VOLUME_NAME: volumeName,

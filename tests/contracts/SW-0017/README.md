@@ -84,12 +84,13 @@ the full MVP exit is claimed.
 
 ## Authentication decision
 
-The MVP host has no network authentication. It resolves exactly one owner from
-host configuration and binds to loopback only. Before any broader exposure, a
-separate decision must add an identity provider or local user authentication,
-TLS, origin/CSRF protection, authorization for every API route, rate limiting,
-and a review of the single-owner data model. This remains in the TODO Backlog;
-the browser cannot create Agents, change owner identity or choose a provider.
+The original SW-0017 MVP host had no network authentication and resolved exactly
+one owner from host configuration on loopback. SW-0055 adds the product-default
+owner setup/session boundary, while this fixture runner and the SW-0017 browser
+runner explicitly opt into the bounded dev/test mode with
+`SEREINWHILE_DEV_NO_AUTH=1` (and demo bootstrap). The browser still cannot select
+owner identity, endpoint, price or credentials; the broader management API/auth
+work is tracked separately in TODO.
 
 ## Persistence
 

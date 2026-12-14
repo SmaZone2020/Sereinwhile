@@ -1,7 +1,59 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-14 (owner decisions applied)
-Updated by: Codex integration follow-up
+Last updated: 2026-12-15 (SW-0055 committed on local main)
+Updated by: supervised Round 2 implementation, verified by supervisor
+
+## SW-0055 owner onboarding, auth/session and production profile (2026-12-15)
+
+Committed locally on `main`; no push, tag or release was made.
+
+- **Product default vs dev stack:** `compose.yaml` is now the clean product
+  default: owner setup/auth required, no demo seeds, loopback publication. The
+  explicit `compose.dev.yaml` override sets `SEREINWHILE_DEV_NO_AUTH=1` plus the
+  deterministic demo seeds and preserves the pre-SW-0055 plain-HTTP no-auth dev
+  behavior. The currently running dev stack at `0.0.0.0:5217` and its untracked
+  `.env` were NOT edited or restarted; if it is recreated, use
+  `docker compose -f compose.yaml -f compose.dev.yaml up -d --build` and keep the
+  existing `sereinwhile-postgres-data` volume. `SEREINWHILE_DEV_NO_AUTH=1` is
+  local dev/test only and cannot be combined with remote exposure or
+  `SEREINWHILE_ACCESS_TOKEN`.
+- **Owner setup/auth:** fresh owner-auth startup prints a single one-time setup
+  code once to the Host console (single-use, 15 minutes, 5 attempts); it is
+  exchanged at same-origin `POST /api/setup/complete` for the owner credential
+  (PBKDF2-SHA256, 600k iterations, random salt) and an HttpOnly SameSite=Strict
+  session cookie (`Secure` over HTTPS; hashed SHA-256 session tokens, 7 days).
+  `POST /api/auth/login|logout` and `GET /api/auth/me` are implemented; failed
+  logins are rate-limited; mismatched-origin mutations return 403. Decision-B
+  `SEREINWHILE_ACCESS_TOKEN` Bearer/Basic compatibility is preserved.
+- **Diagnostics and first Agent:** `GET /api/setup/status` is public read-only
+  and returns only setup/workspace booleans, provider/model names, route/secret/
+  readiness booleans and guidance keys/text; no endpoint, key name, secret or
+  paid test call. `POST /api/setup/agent` is owner-authenticated, empty-workspace
+  and provider-ready gated; defaults to Lvy Ma, 10,000 user-interaction units,
+  Available status and one explicit `model.completion` grant, with all autonomy
+  loops off. Existing Agents preserve setup skip behavior; provider-pending
+  setups complete but chat fails closed with `ConfigurationUnavailable` guidance.
+- **Admin CLI:** `Sereinwhile.Admin init [--check]` checks/creates the owner
+  credential from `SEREINWHILE_OWNER_CREDENTIAL` or stdin without echoing it;
+  existing `create` remains for headless first Agent creation. Storage is the
+  idempotent SQL-managed `owner_credential`/`owner_session` schema applied by the
+  Host and Admin `init`; existing volumes keep all data.
+- **UI scope:** browser setup/login/wizard/control-center UI is SW-0062 and was
+  not implemented. In product mode the current Web chat has no login screen yet;
+  use the API/curl or Admin CLI until SW-0062.
+- **Verification:** `node scripts/quality.mjs` passed;
+  `node tests/contracts/SW-0055/runner.mjs` passed (unit checks plus Admin init,
+  fresh setup/auth/session/first-Agent/rate-limit/scan, existing-data
+  provider-pending, decision-B token compatibility and explicit dev no-auth
+  phases); SW-0017 and SW-0036 runners passed; SW-0032 passed its bind/Compose
+  checks and the full isolated Docker runtime smoke through `compose.dev.yaml`.
+  Full runtime smoke of the clean product-default Compose profile (definition
+  checked; auth code tested in-process), real TLS handshake, browser UI and
+  live/paid calls are Not Run.
+- **Supervisor attention:** review the compose default/dev split, the new
+  `OwnerAuthSchema` startup SQL (to be folded into SW-0056 ordered migrations
+  later), and commit the atomic change after re-running gates. Do not modify the
+  live dev stack's untracked `.env`; keep the existing volume.
 
 The extended shift targeted 2026-12-13 18:00 Beijing; the host restarted and
 this final wrap-up was completed on 2026-12-14. No production code changed after

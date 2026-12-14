@@ -7,6 +7,10 @@ service, browser or credential value is used.
 
 ## Commands covered
 
+- `init [--check]` for the SW-0055 single-owner credential: checks state without
+  reading a credential, or reads `SEREINWHILE_OWNER_CREDENTIAL`/stdin, stores a
+  PBKDF2-SHA256 hash and never echoes or prints the credential; idempotent when
+  already configured. The SW-0055 runner also covers `init`.
 - `list` on an empty and populated roster
 - `recovery` diagnostic report (active reservations, non-completed turns with
   a reservation id, settled reservations without a completed chat turn) on an
@@ -54,5 +58,9 @@ dotnet run --project src/Sereinwhile.Admin/Sereinwhile.Admin.csproj -c Release -
 ```
 
 `--secret-key-name` is an environment-variable name. The CLI never accepts or
-prints a credential value and never calls a model provider. The HTTP Host still
-has no Agent-management endpoints; this is a deliberate host-side boundary.
+prints a credential value and never calls a model provider. For a headless owner
+bootstrap, `init --check` reports owner/workspace state and `init` creates the
+owner credential from `SEREINWHILE_OWNER_CREDENTIAL` or one stdin line (never a
+CLI option). The HTTP Host exposes only the SW-0055 setup first-Agent endpoint
+and no general Agent-management endpoints; this is a deliberate host-side
+boundary.

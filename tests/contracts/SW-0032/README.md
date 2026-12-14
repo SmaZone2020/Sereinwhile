@@ -2,9 +2,12 @@
 
 This slice runs the real Sereinwhile Host, the built MobileWeb chat client,
 PostgreSQL and a deterministic synthetic OpenAI-compatible provider together with
-Docker Compose. A clean local start opens the real chat page at
-`http://127.0.0.1:5217/`, not the old one-button SW-0003 preview. The old preview
-project remains a historical probe and is not part of this start path.
+Docker Compose. A clean local start opens the real page at
+`http://127.0.0.1:5217/`, not the old one-button SW-0003 preview. Since SW-0055
+the clean product default requires owner setup/auth (one-time console setup code
+and owner session/token); the explicit dev/demo override keeps the pre-SW-0055
+plain-HTTP no-auth demo behavior. The old preview project remains a historical
+probe and is not part of this start path.
 
 The browser talks only to the Host. The Host resolves one owner, the provider
 route, the integer price and the credential name from host environment. The
@@ -21,33 +24,40 @@ external model endpoint. No live provider, paid call or real credential is used.
 
 ## Start
 
-Windows PowerShell from the repository root:
+Clean product default (owner auth/setup), from the repository root:
 
 ```powershell
-Copy-Item .env.example .env
 docker compose up -d --build --wait
 docker compose ps
+docker compose logs host   # prints the one-time setup code once on first start
 Start-Process "http://127.0.0.1:5217/"
 ```
 
-Linux or WSL from the repository root:
+The clean default has no seeded demo Agents. Complete owner setup through the
+SW-0055 API (`GET /api/setup/status` then same-origin `POST /api/setup/complete`
+with the printed setup code and a chosen owner credential) or the headless Admin
+`init`; browser wizard/login/control-center UI is SW-0062. After owner auth,
+`POST /api/setup/agent` creates the optional first Agent (default Lvy Ma/budget/
+`model.completion` grant) when the workspace is empty and the provider is ready.
 
-```bash
-cp .env.example .env
-docker compose up -d --build --wait
-docker compose ps
-xdg-open http://127.0.0.1:5217/   # or open in your browser
-```
-
-`Copy-Item`/`cp` is optional because every Compose default is already local-only.
-Use `.env` only when you want explicit local overrides.
-
-Watch the Host log, then stop the stack:
+Explicit dev/demo stack (preserves the pre-SW-0055 plain-HTTP no-auth behavior):
 
 ```powershell
-docker compose logs -f host
-docker compose down
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait
+docker compose -f compose.yaml -f compose.dev.yaml logs -f host
+docker compose -f compose.yaml -f compose.dev.yaml down
 ```
+
+The dev override sets `SEREINWHILE_DEV_NO_AUTH=1` and the demo bootstrap; it is
+for trusted local/LAN development only, cannot be combined with remote exposure
+or an access token, and must not be exposed publicly. The existing dev stack and
+its untracked `.env` are intentionally not edited; recreate it with the dev
+override when needed.
+
+`Copy-Item .env.example .env` is optional because every Compose default is already
+local-only. Use `.env` only when you want explicit local overrides. The named
+database volume survives `docker compose down`; never run `down -v` on data you
+want to keep.
 
 The database survives `docker compose down`. Remove the named local database
 volume only when you intentionally want a fresh demo database:
@@ -66,6 +76,7 @@ project. It does not run a global volume prune.
 | `SEREINWHILE_PUBLISH_INTERFACE` | `127.0.0.1` | Host interface on the Docker host. Keep this loopback; broader exposure is unsupported. |
 | `SEREINWHILE_PUBLISH_PORT` | `5217` | Host port on the Docker host. |
 | `SEREINWHILE_OWNER_USER_ID` | `local-owner` | The single owner resolved by the Host. The browser cannot choose it. |
+| `SEREINWHILE_DEV_NO_AUTH` | `0` | Explicit dev/test no-auth opt-in (also set by `compose.dev.yaml`). Must not be combined with remote exposure or the access token; never the clean-install default. Set to `1` only for trusted local development/tests. |
 | `SEREINWHILE_DB_NAME` | `sereinwhile` | Local database name. |
 | `SEREINWHILE_DB_USER` | `sereinwhile` | Local database user. |
 | `SEREINWHILE_DB_PASSWORD` | `sereinwhile-local-dev-only` | Clearly non-secret local development password. Do not reuse it. |
@@ -73,7 +84,7 @@ project. It does not run a global volume prune.
 | `SEREINWHILE_DEMO_GRANT_EXPIRY` | `2030-12-31T23:59:59Z` | Fixed synthetic demo grant expiry. It keeps repeated starts on the original grant. Changing it after a demo volume exists changes the idempotent create payload; reset the local volume or expect a fail-closed idempotency conflict. |
 | `SEREINWHILE_DREAMING_INTERVAL_SECONDS` | empty | Opt-in Host Dreaming loop period (1-3600 seconds). Empty disables the loop; the smoke runner uses 2 seconds. |
 | `SEREINWHILE_ALLOW_REMOTE` | `0` | `1` enables the remote single-owner profile and requires the token and TLS certificate below. It also permits a specific LAN bind address. |
-| `SEREINWHILE_ACCESS_TOKEN` | empty | 32-256 non-whitespace characters. When set, every route except `/api/health` requires `Authorization: Bearer <token>` or the browser's native Basic prompt (`owner:<token>`). |
+| `SEREINWHILE_ACCESS_TOKEN` | empty | 32-256 non-whitespace characters. When set, API routes accept `Authorization: Bearer <token>` or the browser's native Basic prompt (`owner:<token>`) alongside owner session cookies. |
 | `SEREINWHILE_TLS_CERT_PATH` | empty | TLS certificate path, usually `/certs/sereinwhile.pfx` inside Compose. Enables HTTPS. |
 | `SEREINWHILE_TLS_CERT_PASSWORD` | empty | PFX password. Keep it in a local `.env` or environment, never in the repository. |
 | `SEREINWHILE_CERT_DIR` | `./certs` | Host directory mounted read-only at `/certs` for the certificate. It is git-ignored. |
@@ -95,10 +106,12 @@ allowance for the dependencies.
 
 ## Demo bootstrap and restart behavior
 
-`SEREINWHILE_BOOTSTRAP_SCENARIO=demo` creates four deterministic Agents and,
-because the Compose environment sets `SEREINWHILE_DEMO_INCLUDE_REVOKED=1`, one
-revoked Agent for fail-closed inspection. The bootstrap uses stable Agent IDs and
-command keys. Repeated starts reuse existing rows instead of creating duplicates.
+`SEREINWHILE_BOOTSTRAP_SCENARIO=demo` is allowed only with the explicit dev
+`SEREINWHILE_DEV_NO_AUTH=1` (provided by `compose.dev.yaml`). It creates four
+deterministic Agents and, because the dev override sets
+`SEREINWHILE_DEMO_INCLUDE_REVOKED=1`, one revoked Agent for fail-closed
+inspection. The bootstrap uses stable Agent IDs and command keys. Repeated
+starts reuse existing rows instead of creating duplicates.
 The deterministic demo status is applied only while the Agent is still at version
 1, so a crash between create and the status write is repaired on the next start,
 while an operator pause/resume/revoke at a later version survives. The demo grant
@@ -112,17 +125,19 @@ remain in the named PostgreSQL volume and resume after the Host restarts.
 
 ## Remote single-owner profile
 
-The default stack stays loopback-only over HTTP. The remote profile is opt-in:
-set `SEREINWHILE_ALLOW_REMOTE=1`, a 32+ character `SEREINWHILE_ACCESS_TOKEN`, a
-PFX `SEREINWHILE_TLS_CERT_PATH`, its `SEREINWHILE_TLS_CERT_PASSWORD`, and publish
-on the desired interface (for example
-`SEREINWHILE_PUBLISH_INTERFACE=0.0.0.0`). A self-signed certificate produces a
-browser warning that must be accepted; do not reuse the demo password or token
-for anything public. The browser receives the native Basic-auth prompt; API
-clients can send `Authorization: Bearer <token>`. Requests without credentials
-get 401 with a Basic challenge, cross-origin mutations get 403, and repeated
-failures get 429. `/api/health` remains open for the container probe. The Host
-still has one owner and no multi-user authorization; keep the token private.
+The clean product stack stays loopback-only and requires owner setup/session
+auth over HTTP (session cookie not Secure when TLS is off). The remote profile is
+opt-in: set `SEREINWHILE_ALLOW_REMOTE=1`, a 32+ character
+`SEREINWHILE_ACCESS_TOKEN`, a PFX `SEREINWHILE_TLS_CERT_PATH`, its
+`SEREINWHILE_TLS_CERT_PASSWORD`, and publish on the desired interface (for
+example `SEREINWHILE_PUBLISH_INTERFACE=0.0.0.0`). A self-signed certificate
+produces a browser warning that must be accepted; do not reuse the demo password
+or token for anything public. Owner session cookies are `Secure` over HTTPS; the
+decision-B Bearer/Basic token remains compatible for API clients and the native
+Basic prompt. `/api/health`, `/api/setup/status`, `/api/auth/login` and
+`/api/setup/complete` are public; all other API routes require credentials,
+cross-origin mutations get 403, and repeated failures get 429. The Host still
+has one owner and no multi-user authorization; keep the token private.
 
 The EF migration history table is pinned to `public.__EFMigrationsHistory`. This
 keeps a second start from moving the history table into the `sereinwhile` schema
@@ -216,10 +231,14 @@ it with `docker compose down`.
 
 ## Current limitations
 
-- No host authentication, TLS, origin/CSRF protection, per-route authorization or
-  multi-user identity. This stack is local-only and single-owner.
-- The provider is synthetic and deterministic. There is no live provider, paid
-  call, production price or real credential path in this composition.
+- Single-owner owner setup/session auth, rate limiting, origin/CSRF checks and
+  optional token/TLS are implemented (SW-0055); multi-user/OIDC/roles and the
+  browser setup/login/control-center UI (SW-0062) are not. The explicit dev
+  no-auth profile is only for trusted local development/tests.
+- The provider is synthetic and deterministic by default. There is no live
+  provider, paid call, production price or real credential path in this
+  composition; provider readiness diagnostics are secret-free and perform no
+  paid test call. Real provider settings remain host-side env/Admin CLI only.
 - The browser still cannot create Agents, pause/resume/revoke an Agent, select an
   owner, or choose a provider endpoint, price or credential. The paused and
   revoked seeds are host-side demo fixtures.

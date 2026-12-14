@@ -21,6 +21,7 @@ internal static class Program
         "SEREINWHILE_DATABASE",
         "SEREINWHILE_BIND_ADDRESS",
         "SEREINWHILE_ALLOW_CONTAINER_BIND",
+        "SEREINWHILE_DEV_NO_AUTH",
         "SEREINWHILE_ALLOW_REMOTE",
         "SEREINWHILE_ACCESS_TOKEN",
         "SEREINWHILE_TLS_CERT_PATH",
@@ -113,6 +114,40 @@ internal static class Program
             Overrides(("SEREINWHILE_ALLOW_CONTAINER_BIND", "yes")),
             "0 or 1");
 
+        ExpectSuccess(
+            "the product default requires owner authentication",
+            Overrides(),
+            configuration =>
+            {
+                False(configuration.DevNoAuth);
+                True(configuration.RequiresAuth);
+            });
+
+        ExpectSuccess(
+            "explicit dev no-auth mode is accepted for local development",
+            Overrides(("SEREINWHILE_DEV_NO_AUTH", "1")),
+            configuration =>
+            {
+                True(configuration.DevNoAuth);
+                False(configuration.RequiresAuth);
+            });
+
+        ExpectFailure(
+            "dev no-auth cannot be combined with remote exposure",
+            Overrides(
+                ("SEREINWHILE_DEV_NO_AUTH", "1"),
+                ("SEREINWHILE_ALLOW_REMOTE", "1"),
+                ("SEREINWHILE_ACCESS_TOKEN", "0123456789abcdef0123456789abcdef01234567"),
+                ("SEREINWHILE_TLS_CERT_PATH", "C:\\certs\\sereinwhile.pfx")),
+            "cannot be combined with SEREINWHILE_ALLOW_REMOTE");
+
+        ExpectFailure(
+            "dev no-auth cannot be combined with an access token",
+            Overrides(
+                ("SEREINWHILE_DEV_NO_AUTH", "1"),
+                ("SEREINWHILE_ACCESS_TOKEN", "0123456789abcdef0123456789abcdef01234567")),
+            "cannot be combined with SEREINWHILE_ACCESS_TOKEN");
+
         ExpectFailure(
             "a non-IP bind address is rejected",
             Overrides(("SEREINWHILE_BIND_ADDRESS", "not-an-ip")),
@@ -183,7 +218,9 @@ internal static class Program
 
         ExpectSuccess(
             "demo grant expiry and revoked seed have deterministic defaults",
-            Overrides(("SEREINWHILE_BOOTSTRAP_SCENARIO", "demo")),
+            Overrides(
+                ("SEREINWHILE_DEV_NO_AUTH", "1"),
+                ("SEREINWHILE_BOOTSTRAP_SCENARIO", "demo")),
             configuration =>
             {
                 Equal(
@@ -199,6 +236,7 @@ internal static class Program
         ExpectSuccess(
             "demo grant expiry and revoked seed are configurable",
             Overrides(
+                ("SEREINWHILE_DEV_NO_AUTH", "1"),
                 ("SEREINWHILE_BOOTSTRAP_SCENARIO", "demo"),
                 ("SEREINWHILE_DEMO_GRANT_EXPIRY", "2031-01-01T00:00:00Z"),
                 ("SEREINWHILE_DEMO_INCLUDE_REVOKED", "1")),
@@ -213,6 +251,11 @@ internal static class Program
                 True(configuration.IncludeRevokedDemoAgent);
             },
             addRoute: true);
+
+        ExpectFailure(
+            "demo bootstrap requires the explicit dev no-auth opt-in",
+            Overrides(("SEREINWHILE_BOOTSTRAP_SCENARIO", "demo")),
+            "SEREINWHILE_DEV_NO_AUTH=1");
 
         ExpectFailure(
             "an invalid demo grant expiry is rejected",

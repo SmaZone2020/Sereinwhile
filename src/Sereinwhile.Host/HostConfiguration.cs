@@ -8,13 +8,15 @@ namespace Sereinwhile.Host;
 /// <summary>
 /// Trusted host configuration. Owner identity, provider endpoint, credential key
 /// name, integer price and chat authorization values are read only from the
-/// environment. The browser never supplies them. The host is deliberately
-/// loopback-only in this slice; broader exposure requires an authentication
-/// decision that is not implemented here.
+/// environment. The browser never supplies them. The product default requires
+/// owner authentication; the explicit <c>SEREINWHILE_DEV_NO_AUTH=1</c> opt-in is
+/// reserved for local development/test stacks and cannot be combined with remote
+/// exposure or a host access token.
 /// </summary>
 public sealed class HostConfiguration
 {
     public const string DefaultBindAddress = HostBindPolicy.DefaultBindAddress;
+    public const string DevNoAuthVariable = "SEREINWHILE_DEV_NO_AUTH";
     public const int DefaultPort = 5217;
     public const int DefaultMaxOutputTokens = 512;
     public const int DefaultDeadlineSeconds = 120;
@@ -31,6 +33,7 @@ public sealed class HostConfiguration
         string bindAddress,
         bool allowContainerBind,
         bool allowRemote,
+        bool devNoAuth,
         string? accessToken,
         string? tlsCertPath,
         string? tlsCertPassword,
@@ -65,6 +68,7 @@ public sealed class HostConfiguration
         BindAddress = bindAddress;
         AllowContainerBind = allowContainerBind;
         AllowRemote = allowRemote;
+        DevNoAuth = devNoAuth;
         AccessToken = accessToken;
         TlsCertPath = tlsCertPath;
         TlsCertPassword = tlsCertPassword;
@@ -115,13 +119,20 @@ public sealed class HostConfiguration
     /// </summary>
     public bool AllowRemote { get; }
 
+    /// <summary>
+    /// Explicit local development/test opt-in. It disables owner authentication
+    /// and is rejected together with remote exposure or an access token. The
+    /// product default is false and requires owner setup/session authentication.
+    /// </summary>
+    public bool DevNoAuth { get; }
+
     public string? AccessToken { get; }
 
     public string? TlsCertPath { get; }
 
     public string? TlsCertPassword { get; }
 
-    public bool RequiresAuth => AccessToken is not null;
+    public bool RequiresAuth => !DevNoAuth;
 
     public bool UsesHttps => TlsCertPath is not null;
 
@@ -236,6 +247,7 @@ public sealed class HostConfiguration
         string connectionString = Require("SEREINWHILE_DATABASE");
         bool allowContainerBind = ReadBoolean(HostBindPolicy.ContainerOptInVariable, fallback: false);
         bool allowRemote = ReadBoolean("SEREINWHILE_ALLOW_REMOTE", fallback: false);
+        bool devNoAuth = ReadBoolean(DevNoAuthVariable, fallback: false);
         string bindAddress = HostBindPolicy.Resolve(
             Optional("SEREINWHILE_BIND_ADDRESS"),
             allowContainerBind,
@@ -254,6 +266,18 @@ public sealed class HostConfiguration
         {
             throw new InvalidOperationException(
                 "SEREINWHILE_ALLOW_REMOTE=1 requires SEREINWHILE_ACCESS_TOKEN and SEREINWHILE_TLS_CERT_PATH.");
+        }
+
+        if (devNoAuth && allowRemote)
+        {
+            throw new InvalidOperationException(
+                "SEREINWHILE_DEV_NO_AUTH=1 cannot be combined with SEREINWHILE_ALLOW_REMOTE=1.");
+        }
+
+        if (devNoAuth && accessToken is not null)
+        {
+            throw new InvalidOperationException(
+                "SEREINWHILE_DEV_NO_AUTH=1 cannot be combined with SEREINWHILE_ACCESS_TOKEN.");
         }
 
         int port = ReadInt("SEREINWHILE_PORT", DefaultPort, 1, 65_535);
@@ -280,6 +304,12 @@ public sealed class HostConfiguration
             && !string.Equals(bootstrapScenario, "demo", StringComparison.Ordinal))
         {
             throw new InvalidOperationException("SEREINWHILE_BOOTSTRAP_SCENARIO supports only 'demo'.");
+        }
+
+        if (bootstrapScenario is not null && !devNoAuth)
+        {
+            throw new InvalidOperationException(
+                "SEREINWHILE_BOOTSTRAP_SCENARIO=demo requires SEREINWHILE_DEV_NO_AUTH=1 and is for local development only.");
         }
 
         DateTimeOffset demoGrantExpiry = ReadDateTimeOffset(
@@ -466,6 +496,7 @@ public sealed class HostConfiguration
             bindAddress,
             allowContainerBind,
             allowRemote,
+            devNoAuth,
             accessToken,
             tlsCertPath,
             tlsCertPassword,

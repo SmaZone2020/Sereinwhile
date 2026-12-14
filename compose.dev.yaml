@@ -1,0 +1,16 @@
+# Explicit local development/test override (SW-0055).
+#
+# Preserves the pre-SW-0055 plain-HTTP no-auth demo stack behavior:
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+# This mode disables owner authentication and seeds deterministic demo Agents.
+# It is only for trusted local/LAN development and test runners. It cannot be
+# combined with SEREINWHILE_ALLOW_REMOTE=1 or SEREINWHILE_ACCESS_TOKEN, and it
+# must never be used for an exposed or production deployment.
+
+services:
+  host:
+    environment:
+      SEREINWHILE_DEV_NO_AUTH: "1"
+      SEREINWHILE_BOOTSTRAP_SCENARIO: demo
+      SEREINWHILE_DEMO_GRANT_EXPIRY: ${SEREINWHILE_DEMO_GRANT_EXPIRY:-2030-12-31T23:59:59Z}
+      SEREINWHILE_DEMO_INCLUDE_REVOKED: "1"

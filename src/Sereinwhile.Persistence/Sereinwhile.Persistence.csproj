@@ -19,6 +19,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Sql\0002-owner-auth.sql" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="SW0013.AgentControlChecks" />
     <InternalsVisibleTo Include="SW0017.ChatChecks" />
   </ItemGroup>

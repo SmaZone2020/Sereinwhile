@@ -1,4 +1,9 @@
-# SW-0032 local application composition.
+# SW-0032/SW-0055 local application composition.
+#
+# Product/clean-install default: the Host requires owner setup and an owner
+# session/token. A one-time setup code is printed once to the Host console when
+# setup is required. Use compose.dev.yaml explicitly for the pre-SW-0055
+# plain-HTTP no-auth demo stack (SEREINWHILE_DEV_NO_AUTH=1 plus demo seeds).
 #
 # The Host, PostgreSQL and deterministic synthetic provider run on a private
 # Docker network. The provider and database publish no host port. Only the Host
@@ -93,6 +98,7 @@ services:
       SEREINWHILE_DATABASE: "Host=db;Port=5432;Database=${SEREINWHILE_DB_NAME:-sereinwhile};Username=${SEREINWHILE_DB_USER:-sereinwhile};Password=${SEREINWHILE_DB_PASSWORD:-sereinwhile-local-dev-only};SSL Mode=Disable;Pooling=false;Timeout=15;Command Timeout=30"
       SEREINWHILE_BIND_ADDRESS: "0.0.0.0"
       SEREINWHILE_ALLOW_CONTAINER_BIND: "1"
+      SEREINWHILE_DEV_NO_AUTH: ${SEREINWHILE_DEV_NO_AUTH:-0}
       SEREINWHILE_ALLOW_REMOTE: ${SEREINWHILE_ALLOW_REMOTE:-0}
       SEREINWHILE_ACCESS_TOKEN: ${SEREINWHILE_ACCESS_TOKEN:-}
       SEREINWHILE_TLS_CERT_PATH: ${SEREINWHILE_TLS_CERT_PATH:-}
@@ -120,9 +126,7 @@ services:
       SEREINWHILE_SKILLS_ROOT: ${SEREINWHILE_SKILLS_ROOT:-}
       SEREINWHILE_SKILLS_CATALOG_FILE: ${SEREINWHILE_SKILLS_CATALOG_FILE:-}
       SEREINWHILE_WORLD_WATCH_CONFIG_FILE: ${SEREINWHILE_WORLD_WATCH_CONFIG_FILE:-}
-      SEREINWHILE_BOOTSTRAP_SCENARIO: demo
-      SEREINWHILE_DEMO_GRANT_EXPIRY: ${SEREINWHILE_DEMO_GRANT_EXPIRY:-2030-12-31T23:59:59Z}
-      SEREINWHILE_DEMO_INCLUDE_REVOKED: "1"
+      SEREINWHILE_BOOTSTRAP_SCENARIO: ${SEREINWHILE_BOOTSTRAP_SCENARIO:-}
       SEREINWHILE_DEMO_PROVIDER_KEY: ${SEREINWHILE_DEMO_PROVIDER_KEY:-local-demo-not-a-secret}
       AI_APIKEY: ${AI_APIKEY:-${SEREINWHILE_DEMO_PROVIDER_KEY:-local-demo-not-a-secret}}
     volumes:

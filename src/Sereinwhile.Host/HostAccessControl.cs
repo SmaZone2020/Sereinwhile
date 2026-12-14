@@ -83,22 +83,52 @@ public static class HostAccessControl
 /// </summary>
 public sealed class AuthFailureLimiter
 {
-    private const int MaxFailuresPerWindow = 20;
-    private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
+    private const int DefaultMaxFailuresPerWindow = 20;
+    private static readonly TimeSpan DefaultWindow = TimeSpan.FromMinutes(1);
     private readonly ConcurrentDictionary<string, WindowState> _state = new(StringComparer.Ordinal);
+    private readonly int _maxFailures;
+    private readonly TimeSpan _window;
+
+    public AuthFailureLimiter(int maxFailures = DefaultMaxFailuresPerWindow, TimeSpan? window = null)
+    {
+        int actualMax = maxFailures > 0 ? maxFailures : throw new ArgumentOutOfRangeException(nameof(maxFailures));
+        TimeSpan actualWindow = window ?? DefaultWindow;
+        if (actualWindow <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(window));
+        }
+
+        _maxFailures = actualMax;
+        _window = actualWindow;
+    }
+
+    public bool IsBlocked(string? address)
+    {
+        string key = Normalize(address);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        if (!_state.TryGetValue(key, out WindowState? existing))
+        {
+            return false;
+        }
+
+        return existing.Start + _window > now && existing.Count >= _maxFailures;
+    }
 
     public bool TryAcquire(string? address)
     {
-        string key = string.IsNullOrWhiteSpace(address) ? "unknown" : address;
+        string key = Normalize(address);
         DateTimeOffset now = DateTimeOffset.UtcNow;
         WindowState state = _state.AddOrUpdate(
             key,
             _ => new WindowState(1, now),
-            (_, existing) => existing.Start + Window <= now
+            (_, existing) => existing.Start + _window <= now
                 ? new WindowState(1, now)
                 : existing with { Count = existing.Count + 1 });
-        return state.Count <= MaxFailuresPerWindow;
+        return state.Count <= _maxFailures;
     }
+
+    private static string Normalize(string? address) =>
+        string.IsNullOrWhiteSpace(address) ? "unknown" : address;
 
     private sealed record WindowState(int Count, DateTimeOffset Start);
 }

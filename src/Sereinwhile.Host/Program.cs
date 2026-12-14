@@ -144,6 +144,7 @@ builder.Services.AddSingleton<HostBootstrap>();
 var app = builder.Build();
 
 await AgentControlStore.MigrateAsync(configuration.ConnectionString);
+await OwnerAuthSchema.ApplyAsync(configuration.ConnectionString);
 await MemorySchema.ApplyAsync(configuration.ConnectionString);
 await ProfileSchema.ApplyAsync(configuration.ConnectionString);
 await WorldSchema.ApplyAsync(configuration.ConnectionString);
@@ -181,6 +182,20 @@ if (stale > 0)
 
 await app.Services.GetRequiredService<HostBootstrap>().RunAsync(configuration);
 
+var ownerAuthStore = new OwnerAuthStore(configuration.ConnectionString);
+SetupCodeChallenge? setupChallenge = null;
+if (!configuration.DevNoAuth
+    && !await ownerAuthStore.HasCredentialAsync(configuration.OwnerUserId).ConfigureAwait(false))
+{
+    setupChallenge = SetupCodeChallenge.Create(TimeProvider.System);
+}
+var ownerAuth = new OwnerAuthService(
+    configuration.OwnerUserId,
+    ownerAuthStore,
+    TimeProvider.System,
+    configuration.DevNoAuth,
+    setupChallenge);
+
 app.Use(async (context, next) =>
 {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -188,44 +203,11 @@ app.Use(async (context, next) =>
     await next();
 });
 
-if (configuration.RequiresAuth)
+if (!configuration.DevNoAuth)
 {
     var authLimiter = new AuthFailureLimiter();
-    app.Use(async (context, next) =>
-    {
-        if (context.Request.Path.Equals("/api/health", StringComparison.Ordinal))
-        {
-            await next();
-            return;
-        }
-
-        if (!HostAccessControl.IsAuthorized(context.Request, configuration.AccessToken!))
-        {
-            if (!authLimiter.TryAcquire(context.Connection.RemoteIpAddress?.ToString()))
-            {
-                context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-                await context.Response.WriteAsJsonAsync(
-                    new ApiError("TooManyRequests", "Too many failed authentication attempts."));
-                return;
-            }
-
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            context.Response.Headers.WWWAuthenticate = "Basic realm=\"Sereinwhile\", charset=\"UTF-8\"";
-            await context.Response.WriteAsJsonAsync(
-                new ApiError("Unauthorized", "A local access token is required."));
-            return;
-        }
-
-        if (HostAccessControl.IsMutating(context.Request) && !HostAccessControl.IsSameOrigin(context.Request))
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(
-                new ApiError("OriginRejected", "The request origin is not allowed."));
-            return;
-        }
-
-        await next();
-    });
+    app.Use((context, next) =>
+        HostAuthMiddleware.InvokeAsync(context, next, configuration, ownerAuth, authLimiter));
 }
 
 MapChatEndpoints(app, configuration);
@@ -238,6 +220,7 @@ HostRadarEndpoints.Map(app, configuration);
 HostCognitionEndpoints.Map(app, configuration);
 HostInboxEndpoints.Map(app, configuration);
 HostToolEndpoints.Map(app, configuration);
+HostAuthEndpoints.Map(app, configuration, ownerAuth, new AuthFailureLimiter());
 
 string webRoot = Path.IsPathRooted(configuration.WebRoot)
     ? configuration.WebRoot
@@ -254,11 +237,13 @@ else
     Console.WriteLine($"Web root not found at {webRoot}; serving API only.");
 }
 
-string bindBoundary = configuration.AllowRemote
-    ? $"remote single-owner profile (token required{(configuration.UsesHttps ? ", TLS" : string.Empty)})"
-    : configuration.AllowContainerBind
-        ? "container bind opt-in active; publish only to a loopback host interface"
-        : "loopback only";
+string bindBoundary = configuration.DevNoAuth
+    ? "explicit dev no-auth test mode"
+    : configuration.AllowRemote
+        ? $"remote single-owner profile (owner session/token required{(configuration.UsesHttps ? ", TLS" : string.Empty)})"
+        : configuration.AllowContainerBind
+            ? "owner auth required; container bind opt-in active; publish only to a loopback host interface"
+            : "owner auth required; loopback only";
 Console.WriteLine(
     $"Sereinwhile host listening on {configuration.ListenUrl} ({bindBoundary}, single local owner).");
 Console.WriteLine(
@@ -269,6 +254,15 @@ Console.WriteLine(
     prompts.IsAvailable
         ? "The reviewed prompt catalog is loaded; only English runtime templates are read."
         : "No prompt catalog was found; chat uses stored profile data only.");
+if (ownerAuth.SetupChallenge is { } challenge)
+{
+    Console.WriteLine(
+        "Owner setup is required. One-time setup code (single use, expires in 15 minutes):");
+    Console.WriteLine(challenge.Code);
+    Console.WriteLine(
+        "Use the setup flow once to establish the owner credential; the code is not printed again. "
+        + "Restart the Host if it expires or locks.");
+}
 
 await app.RunAsync();
 
@@ -279,9 +273,15 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
     app.MapGet("/api/host", () =>
         Results.Ok(new HostDto(
             "local",
-            configuration.RequiresAuth
-                ? configuration.UsesHttps ? "token-basic-tls" : "token-basic"
-                : "not-implemented-loopback-only",
+            configuration.DevNoAuth
+                ? "dev-no-auth"
+                : configuration.UsesHttps
+                    ? configuration.AccessToken is not null
+                        ? "owner-session+token-basic-tls"
+                        : "owner-session-tls"
+                    : configuration.AccessToken is not null
+                        ? "owner-session+token-basic"
+                        : "owner-session",
             "single-owner")));
 
     app.MapGet("/api/roster", async (ChatService chat, CancellationToken cancellationToken) =>
@@ -699,7 +699,8 @@ static string ErrorMessage(ChatErrorCode error) => error switch
     ChatErrorCode.ContextTooLong => "The conversation is too long for the configured context.",
     ChatErrorCode.TurnInProgress => "A turn with this request key is already in progress.",
     ChatErrorCode.IdempotencyConflict => "The request key conflicts with an existing turn.",
-    ChatErrorCode.ConfigurationUnavailable => "The host provider configuration is unavailable.",
+    ChatErrorCode.ConfigurationUnavailable =>
+        "The host provider is not configured or ready. Configure the host-side provider route and credential, then retry.",
     ChatErrorCode.PolicyDenied => "The capability policy denied the request.",
     ChatErrorCode.BudgetDenied => "The hard budget denied the request.",
     ChatErrorCode.ProviderFailure => "The provider call failed.",
