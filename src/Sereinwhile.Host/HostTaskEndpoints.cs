@@ -222,6 +222,7 @@ internal static class HostTaskEndpoints
                 RequestToolApprovalRequest request,
                 AgentControlService control,
                 DurableTaskService tasks,
+                HostEventPublisher publisher,
                 CancellationToken cancellationToken) =>
             {
                 (AgentSnapshot? agent, IResult? error) = await HostAgentGuard.RequireAsync(
@@ -265,9 +266,26 @@ internal static class HostTaskEndpoints
                         DateTimeOffset.UtcNow,
                         lifetime,
                         cancellationToken);
-                    return result.Error == TaskError.None
-                        ? Results.Ok(TaskDtoMapper.FromResult(result))
-                        : ErrorResult(result.Error);
+                    if (result.Error != TaskError.None)
+                    {
+                        return ErrorResult(result.Error);
+                    }
+
+                    if (result.Approval is { State: ApprovalState.Pending } approval)
+                    {
+                        await publisher.PublishAsync(
+                            approval.ApprovalId,
+                            "task.approval.requested",
+                            agentId,
+                            "Approval",
+                            "Tool approval requested",
+                            $"Task {taskId:D} requests approval for {approval.Scope.ToolName} on {approval.Scope.Resource}.",
+                            [$"task:{taskId:D}", $"approval:{approval.ApprovalId:D}"],
+                            "tasks",
+                            cancellationToken).ConfigureAwait(false);
+                    }
+
+                    return Results.Ok(TaskDtoMapper.FromResult(result));
                 }
                 catch (NpgsqlException)
                 {
@@ -284,6 +302,7 @@ internal static class HostTaskEndpoints
                 DecideToolApprovalRequest request,
                 AgentControlService control,
                 DurableTaskService tasks,
+                HostEventPublisher publisher,
                 CancellationToken cancellationToken) =>
             {
                 (AgentSnapshot? agent, IResult? error) = await HostAgentGuard.RequireAsync(
@@ -311,9 +330,26 @@ internal static class HostTaskEndpoints
                         decision,
                         DateTimeOffset.UtcNow,
                         cancellationToken);
-                    return result.Error == TaskError.None
-                        ? Results.Ok(TaskDtoMapper.FromResult(result))
-                        : ErrorResult(result.Error);
+                    if (result.Error != TaskError.None)
+                    {
+                        return ErrorResult(result.Error);
+                    }
+
+                    if (result.Approval is { } approval)
+                    {
+                        await publisher.PublishAsync(
+                            Guid.NewGuid(),
+                            "task.approval.decided",
+                            agentId,
+                            "Progress",
+                            "Tool approval decided",
+                            $"Approval {approvalId:D} for task {taskId:D} is {approval.State}.",
+                            [$"task:{taskId:D}", $"approval:{approvalId:D}"],
+                            "tasks",
+                            cancellationToken).ConfigureAwait(false);
+                    }
+
+                    return Results.Ok(TaskDtoMapper.FromResult(result));
                 }
                 catch (NpgsqlException)
                 {

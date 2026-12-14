@@ -6,6 +6,7 @@ using Microsoft.Extensions.FileProviders;
 using Sereinwhile.Chat;
 using Sereinwhile.Cognition;
 using Sereinwhile.Cognition.Postgres;
+using Sereinwhile.Communication.Postgres;
 using Sereinwhile.ControlPlane;
 using Sereinwhile.Evolution.Postgres;
 using Sereinwhile.Exploration.Postgres;
@@ -13,6 +14,7 @@ using Sereinwhile.Host;
 using Sereinwhile.Memory;
 using Sereinwhile.Memory.Postgres;
 using Sereinwhile.ModelProvider;
+using Sereinwhile.Outbox;
 using Sereinwhile.Persistence;
 using Sereinwhile.Policy;
 using Sereinwhile.Profile.Postgres;
@@ -98,6 +100,12 @@ builder.Services.AddSingleton<ITaskStore>(_ => new PostgresTaskStore(configurati
 builder.Services.AddSingleton<DurableTaskService>();
 builder.Services.AddSingleton(_ => new PostgresEvolutionStore(configuration.ConnectionString));
 builder.Services.AddSingleton(_ => new PostgresDiscoveryStore(configuration.ConnectionString));
+builder.Services.AddSingleton(_ => new PostgresInboxStore(configuration.ConnectionString));
+builder.Services.AddSingleton(new PostgresOutboxConsumer(configuration.ConnectionString, "host-inbox-projection"));
+builder.Services.AddSingleton<HostEventPublisher>();
+builder.Services.AddSingleton<HostInboxProjectionHandler>();
+builder.Services.AddSingleton<IOutboxHandler>(services => services.GetRequiredService<HostInboxProjectionHandler>());
+builder.Services.AddHostedService<HostOutboxHostedService>();
 builder.Services.AddSingleton<ICognitiveStore>(_ => new PostgresCognitiveStore(configuration.ConnectionString));
 builder.Services.AddSingleton<HostMotivatedConsciousnessWorker>();
 builder.Services.AddSingleton<IConsciousnessWorker>(
@@ -131,6 +139,9 @@ await TaskSchema.ApplyAsync(configuration.ConnectionString);
 await EvolutionSchema.ApplyAsync(configuration.ConnectionString);
 await RadarSchema.ApplyAsync(configuration.ConnectionString);
 await CognitiveSchema.ApplyAsync(configuration.ConnectionString);
+await OutboxSchema.ApplyAsync(configuration.ConnectionString);
+await InboxSchema.ApplyAsync(configuration.ConnectionString);
+await HostTenant.EnsureTenantAsync(configuration.ConnectionString, configuration.OwnerUserId, default);
 if (configuration.DreamingIntervalSeconds is not null)
 {
     await SchedulerSchema.ApplyAsync(configuration.ConnectionString);
@@ -213,6 +224,7 @@ HostTaskEndpoints.Map(app, configuration);
 HostEvolutionEndpoints.Map(app, configuration);
 HostRadarEndpoints.Map(app, configuration);
 HostCognitionEndpoints.Map(app, configuration);
+HostInboxEndpoints.Map(app, configuration);
 
 string webRoot = Path.IsPathRooted(configuration.WebRoot)
     ? configuration.WebRoot

@@ -448,7 +448,7 @@ public sealed class InboxService
     private static DateTimeOffset FromLocal(DateTime local, TimeZoneInfo timeZone) =>
         new(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), timeZone.GetUtcOffset(local));
 
-    private static bool ValidateMessage(ProactiveMessage message)
+    public static bool ValidateMessage(ProactiveMessage message)
     {
         return message.MessageId != Guid.Empty
             && !string.IsNullOrWhiteSpace(message.OwnerUserId)

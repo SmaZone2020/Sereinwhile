@@ -16,6 +16,9 @@
     <ProjectReference Include="..\Sereinwhile.Chat\Sereinwhile.Chat.csproj" />
     <ProjectReference Include="..\Sereinwhile.Cognition\Sereinwhile.Cognition.csproj" />
     <ProjectReference Include="..\Sereinwhile.Cognition.Postgres\Sereinwhile.Cognition.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Communication\Sereinwhile.Communication.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Communication.Postgres\Sereinwhile.Communication.Postgres.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Outbox\Sereinwhile.Outbox.csproj" />
     <ProjectReference Include="..\Sereinwhile.ControlPlane\Sereinwhile.ControlPlane.csproj" />
     <ProjectReference Include="..\Sereinwhile.Evolution\Sereinwhile.Evolution.csproj" />
     <ProjectReference Include="..\Sereinwhile.Evolution.Postgres\Sereinwhile.Evolution.Postgres.csproj" />

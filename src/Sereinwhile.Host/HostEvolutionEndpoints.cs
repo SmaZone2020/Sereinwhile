@@ -91,6 +91,7 @@ internal static class HostEvolutionEndpoints
                 ReviewEvolutionProposalRequest request,
                 AgentControlService control,
                 PostgresEvolutionStore evolution,
+                HostEventPublisher publisher,
                 CancellationToken cancellationToken) =>
             {
                 if (await RejectAgentAsync(control, configuration, agentId, cancellationToken) is { } agentError)
@@ -112,9 +113,28 @@ internal static class HostEvolutionEndpoints
                         request.Approve,
                         DateTimeOffset.UtcNow,
                         cancellationToken);
-                    return result.Error == EvolutionError.None
-                        ? Results.Ok(EvolutionDtoMapper.FromResult(result))
-                        : ErrorResult(result.Error);
+                    if (result.Error != EvolutionError.None)
+                    {
+                        return ErrorResult(result.Error);
+                    }
+
+                    if (result.Proposal is { } proposal)
+                    {
+                        await publisher.PublishAsync(
+                            Guid.NewGuid(),
+                            "evolution.reviewed",
+                            agentId,
+                            "Proposal",
+                            request.Approve
+                                ? "Evolution proposal approved"
+                                : "Evolution proposal rejected",
+                            $"Proposal {proposal.ProposalId:D} was {proposal.State} by the owner.",
+                            [$"evolution:{proposal.ProposalId:D}"],
+                            "evolution",
+                            cancellationToken).ConfigureAwait(false);
+                    }
+
+                    return Results.Ok(EvolutionDtoMapper.FromResult(result));
                 }
                 catch (NpgsqlException)
                 {
