@@ -125,15 +125,24 @@ export type ChatEvent =
     }
   | { type: "failed"; failure: ChatFailure };
 
+export const UNAUTHORIZED_EVENT = "sereinwhile:unauthorized";
+
 export class ApiRequestError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly retryAfterSeconds: number | null;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    retryAfterSeconds: number | null = null,
+  ) {
     super(message);
     this.name = "ApiRequestError";
     this.status = status;
     this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -144,25 +153,45 @@ function requestFailedText(status: number): string {
   );
 }
 
+function retryAfterFrom(response: Response): number | null {
+  const header = response.headers.get("retry-after");
+  if (header === null || !/^\d+$/.test(header.trim())) {
+    return null;
+  }
+  return Number(header.trim());
+}
+
 async function readError(response: Response): Promise<ApiRequestError> {
+  const retryAfterSeconds = retryAfterFrom(response);
   try {
     const body = (await response.json()) as { error?: string; message?: string };
     return new ApiRequestError(
       response.status,
       body.error ?? "HttpError",
       body.message ?? requestFailedText(response.status),
+      retryAfterSeconds,
     );
   } catch {
     return new ApiRequestError(
       response.status,
       "HttpError",
       requestFailedText(response.status),
+      retryAfterSeconds,
     );
   }
 }
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+interface RequestOptions {
+  notifyUnauthorized?: boolean;
+}
+
+async function requestJson<T>(
+  path: string,
+  init?: RequestInit,
+  options?: RequestOptions,
+): Promise<T> {
   const response = await fetch(path, {
+    credentials: "same-origin",
     ...init,
     headers: {
       accept: "application/json",
@@ -171,7 +200,11 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!response.ok) {
-    throw await readError(response);
+    const error = await readError(response);
+    if (response.status === 401 && options?.notifyUnauthorized !== false) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw error;
   }
   return (await response.json()) as T;
 }
@@ -195,10 +228,14 @@ export async function fetchMessageImage(
 ): Promise<Blob> {
   const response = await fetch(
     `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/images/${encodeURIComponent(imageId)}`,
-    { signal, headers: { accept: "image/*" } },
+    { signal, credentials: "same-origin", headers: { accept: "image/*" } },
   );
   if (!response.ok) {
-    throw await readError(response);
+    const error = await readError(response);
+    if (response.status === 401) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw error;
   }
   return response.blob();
 }
@@ -270,6 +307,7 @@ export async function streamMessage(
     `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
     {
       method: "POST",
+      credentials: "same-origin",
       headers: {
         accept: "text/event-stream",
         "content-type": "application/json",
@@ -279,7 +317,11 @@ export async function streamMessage(
     },
   );
   if (!response.ok) {
-    throw await readError(response);
+    const error = await readError(response);
+    if (response.status === 401) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw error;
   }
   if (response.body === null) {
     throw new ApiRequestError(
@@ -329,4 +371,274 @@ function dispatchFrame(frame: string, onEvent: (event: ChatEvent) => void): void
     return;
   }
   onEvent(JSON.parse(data) as ChatEvent);
+}
+
+export interface ProviderReadiness {
+  configured: boolean;
+  routeValid: boolean;
+  secretAvailable: boolean;
+  ready: boolean;
+  provider?: string | null;
+  model?: string | null;
+  guidanceKey: string;
+  guidance: string;
+}
+
+export interface SetupStatus {
+  setupRequired: boolean;
+  ownerConfigured: boolean;
+  existingWorkspace: boolean;
+  existingAgents: boolean;
+  authMode: string;
+  provider: ProviderReadiness;
+}
+
+export interface AuthSession {
+  authenticated: boolean;
+  authMode: string;
+  authMethod?: string | null;
+  ownerConfigured: boolean;
+  setupRequired: boolean;
+}
+
+export interface FirstAgent {
+  agentId: string;
+  name: string;
+  status: string;
+  provider: string;
+  model: string;
+  budgetLimitUnits: number;
+  grants: AgentGrant[];
+}
+
+export interface ManagementGrant {
+  grantId: string;
+  capability: string;
+  operation: string;
+  purpose: string;
+  scope: string;
+  approvalMode: string;
+  expiresAt: string;
+  revoked: boolean;
+}
+
+export interface ManagementBudgetAllocation {
+  category: string;
+  limitUnits: number;
+}
+
+export interface ManagementAgent {
+  agentId: string;
+  name: string;
+  status: string;
+  version: number;
+  policyVersion: number;
+  provider: string;
+  model: string;
+  createdAt: string;
+  updatedAt: string;
+  grants: ManagementGrant[];
+  budgets: ManagementBudgetAllocation[];
+  budget?: Budget | null;
+  wasIdempotent?: boolean | null;
+}
+
+export interface ManagementAuditEvent {
+  auditId: string;
+  agentId?: string | null;
+  occurredAt: string;
+  category: string;
+  action: string;
+  targetKind?: string | null;
+  targetId?: string | null;
+  resourcePrefix?: string | null;
+  toolClass?: string | null;
+  outcome: string;
+  errorCode?: string | null;
+}
+
+export interface ManagementAuditList {
+  events: ManagementAuditEvent[];
+  nextCursor?: string | null;
+}
+
+export interface LoopConfigItem {
+  enabled: boolean;
+  intervalSeconds?: number | null;
+}
+
+export interface OperationsStats {
+  outbox: {
+    pending: number;
+    processed: number;
+    receipts: number;
+    effects: number;
+  };
+  inbox: {
+    total: number;
+    queued: number;
+    deferred: number;
+    delivered: number;
+    read: number;
+    suppressed: number;
+  };
+  cognition: {
+    agents: number;
+    events: number;
+    commits: number;
+  };
+  loops: {
+    dreaming: LoopConfigItem;
+    cognitive: LoopConfigItem;
+    radar: LoopConfigItem;
+    worldWatch: LoopConfigItem;
+  };
+}
+
+export async function getSetupStatus(signal?: AbortSignal): Promise<SetupStatus> {
+  return requestJson<SetupStatus>("/api/setup/status", { signal });
+}
+
+export async function completeSetup(
+  setupCode: string,
+  credential: string,
+  signal?: AbortSignal,
+): Promise<AuthSession> {
+  return requestJson<AuthSession>(
+    "/api/setup/complete",
+    {
+      method: "POST",
+      body: JSON.stringify({ setupCode, credential }),
+      signal,
+    },
+    { notifyUnauthorized: false },
+  );
+}
+
+export async function login(
+  credential: string,
+  signal?: AbortSignal,
+): Promise<AuthSession> {
+  return requestJson<AuthSession>(
+    "/api/auth/login",
+    {
+      method: "POST",
+      body: JSON.stringify({ credential }),
+      signal,
+    },
+    { notifyUnauthorized: false },
+  );
+}
+
+export async function getAuthMe(signal?: AbortSignal): Promise<AuthSession> {
+  return requestJson<AuthSession>(
+    "/api/auth/me",
+    { signal },
+    { notifyUnauthorized: false },
+  );
+}
+
+export async function logout(): Promise<void> {
+  const response = await fetch("/api/auth/logout", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { accept: "application/json" },
+  });
+  if (!response.ok) {
+    throw await readError(response);
+  }
+}
+
+export async function createFirstAgent(
+  name: string,
+  budgetLimitUnits: number,
+  signal?: AbortSignal,
+): Promise<FirstAgent> {
+  return requestJson<FirstAgent>(
+    "/api/setup/agent",
+    {
+      method: "POST",
+      body: JSON.stringify({ name, budgetLimitUnits }),
+      signal,
+    },
+    { notifyUnauthorized: false },
+  );
+}
+
+export async function listManagementAgents(
+  signal?: AbortSignal,
+): Promise<ManagementAgent[]> {
+  const body = await requestJson<{ agents: ManagementAgent[] }>(
+    "/api/management/agents",
+    { signal },
+  );
+  return body.agents;
+}
+
+export async function getManagementAgent(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<ManagementAgent> {
+  return requestJson<ManagementAgent>(
+    `/api/management/agents/${encodeURIComponent(agentId)}`,
+    { signal },
+  );
+}
+
+export async function createManagementAgent(
+  input: { commandId: string; name: string; budgetLimitUnits: number },
+  signal?: AbortSignal,
+): Promise<ManagementAgent> {
+  return requestJson<ManagementAgent>("/api/management/agents", {
+    method: "POST",
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+export async function configureManagementAgentModel(
+  agentId: string,
+  input: { commandId: string; expectedVersion: number },
+  signal?: AbortSignal,
+): Promise<ManagementAgent> {
+  return requestJson<ManagementAgent>(
+    `/api/management/agents/${encodeURIComponent(agentId)}/model`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+}
+
+export async function changeManagementAgentStatus(
+  agentId: string,
+  action: "pause" | "resume" | "revoke",
+  input: { commandId: string; expectedVersion: number },
+  signal?: AbortSignal,
+): Promise<ManagementAgent> {
+  return requestJson<ManagementAgent>(
+    `/api/management/agents/${encodeURIComponent(agentId)}/${action}`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+}
+
+export async function getManagementAudit(
+  limit = 20,
+  signal?: AbortSignal,
+): Promise<ManagementAuditList> {
+  return requestJson<ManagementAuditList>(
+    `/api/management/audit?limit=${encodeURIComponent(String(limit))}`,
+    { signal },
+  );
+}
+
+export async function getManagementStats(
+  signal?: AbortSignal,
+): Promise<OperationsStats> {
+  return requestJson<OperationsStats>("/api/management/stats", { signal });
 }

@@ -2,10 +2,24 @@ import { ChatView } from "./ChatView";
 import { AgentRoster, ConversationList } from "./WorkspaceLists";
 import type { useChatWorkspace } from "./useChatWorkspace";
 import { locale } from "./i18n";
+import { DesktopNavButtons, SidebarLogout } from "./OwnerNav";
 
 type Workspace = ReturnType<typeof useChatWorkspace>;
 
-export function RealDesktopShell({ workspace }: { workspace: Workspace }) {
+export interface DesktopOwnerChrome {
+  onOpenControlCenter: () => void;
+  onLogout: () => void;
+  logoutBusy: boolean;
+  logoutError: string | null;
+}
+
+export function RealDesktopShell({
+  workspace,
+  owner,
+}: {
+  workspace: Workspace;
+  owner?: DesktopOwnerChrome;
+}) {
   const activeAgent = workspace.activeAgent;
   const conversation = workspace.conversation;
   const selected = workspace.selectedConversationId !== null;
@@ -30,6 +44,19 @@ export function RealDesktopShell({ workspace }: { workspace: Workspace }) {
             {locale.appName}
           </span>
         </div>
+
+        {owner !== undefined ? (
+          <div className="shrink-0 px-2 pb-2 pt-1">
+            <DesktopNavButtons
+              section="chat"
+              onNavigate={(next) => {
+                if (next === "control") {
+                  owner.onOpenControlCenter();
+                }
+              }}
+            />
+          </div>
+        ) : null}
 
         <div className="scroll-region flex min-h-0 flex-1 flex-col px-2 pb-3">
           <section className="shrink-0">
@@ -62,6 +89,14 @@ export function RealDesktopShell({ workspace }: { workspace: Workspace }) {
             />
           </section>
         </div>
+
+        {owner !== undefined ? (
+          <SidebarLogout
+            onLogout={owner.onLogout}
+            busy={owner.logoutBusy}
+            error={owner.logoutError}
+          />
+        ) : null}
       </aside>
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">

@@ -1,6 +1,6 @@
 # Web Client and UI Baseline
 
-Status: current on `feature/SW-0034-integration` after merging SW-0037; the completion draft is backend-internal and did not change the client contract.
+Status: current on local `main` after SW-0062 (owner setup wizard, login/logout, provider guidance and control center over the SW-0055/SW-0057 owner auth and management contracts).
 
 Owner: `src/Sereinwhile.MobileWeb` (React 19 + Vite + Tailwind 4). This is the
 working local chat client, not a finished product design. The UI pages will be
@@ -11,7 +11,13 @@ boundaries and constraints so a redesign does not break the backend contract.
 
 `index.html` loads `main.tsx`. The client has two top-level modes:
 
-- `?mode=chat` (default): the real Host client in `RealChatApp`.
+- `?mode=chat` (default): the real Host client in `AppRoot`. On load it calls
+  `GET /api/setup/status` and then (when owner auth is configured) `GET
+  /api/auth/me` with same-origin cookies, so chat/management data is not
+  requested or rendered before auth resolves. `dev-no-auth` opens the chat
+  workstation directly; fresh owner setup opens `SetupWizard`; configured but
+  unauthenticated visits open `LoginScreen`; owner sessions open `OwnerWorkspace`
+  (chat, provider-pending/empty guidance and `ControlCenter`).
 - `?mode=fixture`: a local-only visual fixture shell in `FixtureApp`. It uses
   synthetic data in `fixtures.ts` and makes no API calls. Do not treat fixture
   copy or components as product behavior.
@@ -34,22 +40,52 @@ as the API; all API paths are relative.
 
 | File | Responsibility |
 | --- | --- |
-| `app/RealChatApp.tsx` | Picks the desktop or mobile shell, owns mobile view state, sets `data-layout`/`data-theme`/`data-mobile-view`. |
-| `app/useChatWorkspace.ts` | The single data hook: roster, chat capabilities, conversations, selected Agent/conversation, conversation snapshot, budget, stream state, pending user, draft restoration, image/effort send payload and send/stop/retry. |
-| `app/api.ts` | Wire DTO types, JSON fetch wrapper, typed `ApiRequestError`, SSE parser. |
-| `app/RealDesktopShell.tsx` | Desktop three-pane workspace: roster/conversation rail, chat, session inspector, header/footer. |
-| `app/RealMobileShell.tsx` | Mobile stack: roster -> conversations -> chat, plus a host panel; safe-area-aware header and bottom navigation. |
+| `app/AppRoot.tsx` | Bootstrap/auth gate (`setup/status` + `auth/me`), same-origin cookie fetches, 401 unauthorized event -> login with session-expired notice, dev-no-auth/chat routing. |
+| `app/SetupWizard.tsx` | Confirmed three-step owner setup: setup code + credential/confirm, secret-free provider diagnostics with host env guidance and provider-pending finish, editable/skippable default Lvy Ma first Agent, existing-workspace preservation. |
+| `app/LoginScreen.tsx` | Owner credential login with official Input + Base Button show/hide, typed errors/Retry-After feedback and session-expired notice. |
+| `app/OwnerWorkspace.tsx` | Owner shell state: chat vs control center vs mobile account, logout, provider-pending/no-Agent read-only guidance, desktop owner nav + sidebar logout, mobile bottom nav. |
+| `app/ControlCenter.tsx` | Owner-authenticated Agent list/detail, route-safe create, model route reset, version-guarded pause/resume/revoke with revoke confirmation, budget/grants, recent audit and stats; loading/empty/error/offline/provider-pending states. |
+| `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout, mobile bottom nav (Chat/Control center/Account) and safe-area bottom padding. |
+| `app/RealChatApp.tsx` | Dev-no-auth real chat wrapper picking RealDesktopShell/RealMobileShell and mobile view state. |
+| `app/useChatWorkspace.ts` | The single chat data hook: roster (with reload key after management changes), chat capabilities, conversations, selected Agent/conversation, conversation snapshot, budget, stream state, pending user, draft restoration, image/effort payload and send/stop/retry. |
+| `app/api.ts` | Wire DTO types, JSON fetch wrapper with same-origin credentials and `UNAUTHORIZED_EVENT`, typed `ApiRequestError` including `retryAfterSeconds`, setup/auth/management APIs and SSE parser. |
+| `app/RealDesktopShell.tsx` | Desktop chat workspace: roster/conversation rail, optional owner nav + logout, chat main area. |
+| `app/RealMobileShell.tsx` | Mobile chat stack: roster -> conversations -> chat; optional owner bottom nav and composer inset handling. |
 | `app/WorkspaceLists.tsx` | `AgentRoster` and `ConversationList` with loading, error, empty and populated states; create-conversation action. |
 | `app/ChatView.tsx` | Conversation log, optimistic user bubble, streaming assistant bubble, persisted/optimistic image rendering, attachment previews, reasoning-effort selector, sources, failure/retry block, activity and `PromptInput` composer. |
-| `app/SessionInspector.tsx` | Desktop inspector for status, model, budget, last turn, usage and grants. |
-| `app/navigation.tsx`, `app/sections.tsx`, `app/FixtureApp.tsx`, `app/fixtures.ts` | Fixture-only shell and synthetic content. Not part of the real API path. |
-| `locale.en.json` | English UI strings and error-code labels. Runtime strings should stay in locale resources. |
+| `app/errors.ts`, `app/fieldClasses.ts`, `app/i18n.ts` | Error-code/Retry-After mapping, documented Input classNames tokens, locale + status label + date formatting helpers. |
+| `app/FixtureApp.tsx`, `app/fixtures.ts`, `app/navigation.tsx`, `app/sections.tsx` | Fixture-only shell and synthetic content. Not part of the real API path. |
+| `locale.en.json`, `locale.zh-CN.json` | Runtime UI strings/error labels in both languages (parity checked by SW-0060 foundation test). |
 
 The desktop and mobile shells share `useChatWorkspace` and the same presentational
 pieces where practical. They are deliberately different layouts, not one layout
-scaled down.
+scaled down. Setup/login/control center use the official beUI Card, Input and
+Base Button components through documented props/classNames/slots only.
 
 ## 3. Data flow
+
+### Bootstrap, setup and auth
+
+1. `AppRoot` calls `GET /api/setup/status`. In `dev-no-auth` it calls `GET
+   /api/auth/me` and renders `RealChatApp` (no owner nav; management stays
+   fail-closed 403 on the Host). In owner mode with `setupRequired` it renders
+   `SetupWizard`; otherwise it calls `GET /api/auth/me` and renders
+   `OwnerWorkspace` on 200 or `LoginScreen` on 401 without requesting chat data.
+2. `SetupWizard` exchanges the one-time setup code and credential via `POST
+   /api/setup/complete`, clears code/credential component state, shows the
+   read-only provider booleans/provider/model and env guidance (`GET
+   /api/setup/status`), and either creates the first Agent via `POST
+   /api/setup/agent` or skips; existing workspaces skip creation. Provider-pending
+   finishes into read-only guidance.
+3. `LoginScreen` posts `POST /api/auth/login`, maps `InvalidCredentials`,
+   `TooManyRequests` (`Retry-After`) and other typed codes, and `OwnerWorkspace`
+   signs out with `POST /api/auth/logout`; protected-route 401 responses dispatch
+   `sereinwhile:unauthorized`, returning to login with a session-expired notice.
+4. `ControlCenter` loads `GET /api/management/agents`, `GET
+   /api/management/audit?limit=20` and `GET /api/management/stats`; mutations use
+   generated command ids + `expectedVersion`, omit route fields so the Host
+   trusted route applies, refresh audit/stats and trigger a roster reload in the
+   shared chat hook.
 
 ### Load
 
@@ -115,6 +151,18 @@ new key after a terminal failure can start a second provider call.
 
 Implemented in the real client:
 
+- Bootstrap/auth gate with same-origin cookie fetches, dev-no-auth direct chat,
+  owner setup wizard (one-time console setup code, credential/confirm, secret-free
+  provider diagnostics + host env guidance, provider-pending read-only finish),
+  existing-workspace skip, editable/skippable Lvy Ma first Agent, login/logout,
+  session-expiry notice and no chat-data flicker before auth resolution.
+- Owner-authenticated control center with Agent list/detail (status, version,
+  provider/model, budget ledger/allocations, grants), route-safe create
+  (name/budget; model defaults to Host trusted route; no secret key fields),
+  model route reset, expectedVersion/commandId pause/resume/revoke with explicit
+  revoke confirmation, recent owner-scoped audit events, operational stats,
+  loading/empty/error/offline states and provider-pending disabled create/chat
+  guidance; dev no-auth remains chat-only.
 - Owner-scoped Agent roster with status, provider/model and grant count.
 - Conversation list with create, select, empty/loading/error states.
 - Chat transcript with user/assistant roles, persisted image metadata rendered
@@ -125,29 +173,24 @@ Implemented in the real client:
   official Dropdown Menu/Base Button reasoning-effort selector populated from
   capabilities, stop/send, IME/safe-area handling in the mobile shell, retry
   block, restored draft and error-code copy.
-- Desktop session inspector: status, model, budget (available/limit, settled/
-  reserved), last turn, usage, grants.
-- Mobile host panel: local mode, authentication boundary, Agent count, budget.
-- Desktop and mobile layouts are independent; both share the same hook and wire
-  contract.
+- Desktop owner sidebar nav + sign out; mobile bottom nav (Chat / Control center /
+  Account with sign out) with safe-area bottom padding; independent layouts
+  sharing data hooks and the wire contract.
 
-Not implemented as UI pages (this is the gap the next design should address):
+Not implemented as UI pages:
 
-- Agent create/edit/configure/pause/resume/revoke. This is the host-side
-  `Sereinwhile.Admin` CLI only; there is no browser admin surface.
-- Recovery/health diagnostics, budget top-up, provider/route/price/credential
-  setup, backup/restore.
+- Recovery/health diagnostics, budget top-up, provider route/endpoint/price/
+  credential setup, backup/restore. Provider keys never enter the browser.
 - Conversation rename/delete, search, pagination, pinning or folders.
-- Tool calls, approvals, background jobs, discovery, memory or proactive
-  notifications. Image attachments are limited to the chat composer and
-  persisted user-message history described above.
-- Sign-in, multi-user/tenant switching, roles or per-route authorization. The
-  Host is single-owner and loopback-only.
+- Tool calls, approvals, background jobs, discovery, memory, persona/profile,
+  evolution, Radar or proactive notification pages (future SW-0063+ rounds).
+- Multi-user/tenant switching, roles, OIDC or per-route authorization. The Host
+  is single-owner; remote single-owner TLS/token remains a host profile.
 - A production theme/settings surface. Theme and layout are URL parameters.
 
-The real mobile shell has only `Agents` and `Host` bottom navigation. `Home`,
-`Discovery` and `More` exist only in the fixture shell and must not be presented
-as implemented product pages.
+`Home`, `Discovery` and `More` exist only in the fixture shell and must not be
+presented as implemented product pages. Fixture mode remains synthetic and makes
+no API calls.
 
 ## 5. Design-system constraints
 
@@ -193,8 +236,12 @@ not change these without a backend contract review:
   reload.
 - Preserve `userMessagePersisted` and `reservationRetained` semantics in failure
   UI. Do not describe retained budget as a refund.
-- Do not invent REST endpoints for Agent management or recovery. Use the
-  host-side CLI until an authenticated admin surface is designed.
+- Use only the owner-authenticated `/api/management/*` endpoints for Agent
+  management and never send owner, endpoint, price, model-route or credential
+  fields from the browser; route-safe create/model reset omit
+  provider/model/secretKeyName so the Host trusted route applies, while explicit
+  mismatches fail `ModelRouteMismatch`. Provider route/key configuration stays
+  host env or Admin CLI only. Use the host-side CLI for recovery/retention.
 - Keep the API DTO field names and casing; the client types in `api.ts` mirror
   the Host DTOs. Additive server fields should be backward-compatible, but no
   formal versioning is claimed.
@@ -218,13 +265,24 @@ It covers 40 layout/state cases, the request boundary, Host-restart resume and
 desktop/mobile light/dark screenshots under
 `tests/contracts/SW-0017/screenshots/`. The browser runner modifies those
 screenshots; restore them after a run unless the visual change is intentional.
-The Docker end-to-end path is `node tests/contracts/SW-0032/runner.mjs`.
+The owner setup/login/control-center browser contract is:
+
+```sh
+$env:PG_BIN='C:\Program Files\PostgreSQL\18\bin'
+node tests/contracts/SW-0062/runner.mjs
+```
+
+It builds Host/Admin/Web, starts a disposable PostgreSQL cluster, a loopback
+synthetic provider and real Host processes for pending/ready/skip/existing/
+dev-no-auth phases, and writes 34 screenshots under
+`tests/contracts/SW-0062/screenshots/`. The Docker end-to-end path is `node
+tests/contracts/SW-0032/runner.mjs`.
 
 Not Run / not claimed: native MAUI/WebView, real Android WebView or iOS
 WKWebView, real OS IME/keyboard, device rotation, safe-area on a physical device,
-screen reader, high-contrast or 200% zoom, a live provider through the browser
-matrix and production authentication. The browser matrix is Chromium automation,
-not native validation; the API-level live provider smoke is opt-in and separate.
+screen reader, high-contrast or 200% zoom, Docker UI smoke, live paid provider
+calls or release packaging. Browser matrices are Chromium automation, not native
+validation; owner auth/session/management is covered by SW-0055/SW-0057/SW-0062.
 
 See [API_CONTRACT.md](API_CONTRACT.md) for the wire contract and
 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for persisted state.

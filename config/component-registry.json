@@ -45,7 +45,8 @@
         "SW-0006",
         "SW-0017",
         "SW-0060",
-        "SW-0061"
+        "SW-0061",
+        "SW-0062"
       ],
       "notes": "Only the base variant is vendored. The SW-0003 probe pins remain historical; the active MobileWeb product uses the 44-file snapshot whose base.tsx matches the current official source. SW-0060 applies the approved superellipse shape through the documented className prop.",
       "pins": {
@@ -123,7 +124,8 @@
         "SW-0006",
         "SW-0017",
         "SW-0060",
-        "SW-0061"
+        "SW-0061",
+        "SW-0062"
       ],
       "notes": "SW-0017 uses the official composer for the real chat path. SW-0061 passes the documented leadingAction slot on the real chat composer for official Base Button attachment and Dropdown Menu effort controls without modifying vendor files. models, actions, commands and leadingAction are not supplied, so model and slash menus stay hidden; per-Agent model selection is host configuration displayed as text. Transport is the SW-0017 Host API, not the component. SW-0060 passes labels and the documented className for superellipse/focus theming without altering vendor files.",
       "pins": {
@@ -265,6 +267,127 @@
           "components/motion/dropdown-menu/placement.ts": "06E648F5DFC4A8080D8F3B199C7B5215B61C32D6751EE62A82A210DFE46A0D7F"
         }
       }
+    },
+    {
+      "id": "beui-input",
+      "name": "Input",
+      "installSlug": "@beui/input",
+      "variantSlugs": [
+        "input"
+      ],
+      "sourceUrls": {
+        "index": "https://beui.dev/llms.txt",
+        "docs": "https://beui.dev/components/motion/input.md",
+        "registry": "https://beui.dev/r/input",
+        "raw": "https://beui.dev/r/input/raw",
+        "theme": "https://beui.dev/theme.css",
+        "registryDocs": "https://beui.dev/r/input.md",
+        "detail": "https://beui.dev/r/input"
+      },
+      "license": "MIT",
+      "licenseUrl": "https://github.com/starc007/ui-components/blob/main/LICENSE",
+      "verifiedExports": [
+        "Input"
+      ],
+      "documentedPropsUsed": [
+        "label",
+        "type",
+        "value",
+        "onChange",
+        "error",
+        "reserveErrorLine",
+        "rightIcon",
+        "className",
+        "classNames.field",
+        "classNames.input",
+        "disabled",
+        "autoComplete",
+        "placeholder",
+        "onKeyDown",
+        "aria-label"
+      ],
+      "dependencies": [
+        "clsx",
+        "lucide-react",
+        "motion",
+        "react",
+        "tailwind-merge"
+      ],
+      "iconUsage": "The Input source imports no lucide-react icons. App-provided left/right icons use @gravity-ui/icons through the documented slots; the built-in success check SVG renders only with the unused success prop.",
+      "usedBy": [
+        "SW-0062"
+      ],
+      "verifiedAt": "2026-12-15",
+      "officialDocsUpdatedAt": "2026-11-24",
+      "notes": "SW-0062 adds the official Input for setup, login and management forms. Superellipse and semantic token focus/error borders use documented classNames.field/field input utilities plus approved global CSS tokens; reserveErrorLine is used for stable validation layout and the password show/hide control is an official Base Button in the documented rightIcon slot. No vendored internals were edited.",
+      "pins": {
+        "file": "src/Sereinwhile.MobileWeb/registry-pins.json",
+        "files": {
+          "components/motion/input.tsx": "3ACF288C3549F4D1F0BFA4356AEFD46E78CF65419602F551FD8F577F5DC86360",
+          "components/previews/motion/input.preview.tsx": "FB03CD5CA5E3DB29397880CB1B344B064EB83B8554DA4B46D52BBB4534E03106"
+        },
+        "notes": "lib/ease.ts and lib/utils.ts havehes match the existing prompt-input pins; the 44 original pins/vendor files were not modified."
+      }
+    },
+    {
+      "id": "beui-card",
+      "name": "Card",
+      "installSlug": "@beui/card",
+      "variantSlugs": [
+        "card"
+      ],
+      "sourceUrls": {
+        "index": "https://beui.dev/llms.txt",
+        "docs": "https://beui.dev/components/motion/card.md",
+        "registry": "https://beui.dev/r/card",
+        "raw": "https://beui.dev/r/card/raw",
+        "theme": "https://beui.dev/theme.css",
+        "registryDocs": "https://beui.dev/r/card.md",
+        "detail": "https://beui.dev/r/card"
+      },
+      "license": "MIT",
+      "licenseUrl": "https://github.com/starc007/ui-components/blob/main/LICENSE",
+      "verifiedExports": [
+        "Card",
+        "CardHeader",
+        "CardTitle",
+        "CardDescription",
+        "CardAction",
+        "CardContent",
+        "CardFooter",
+        "CARD_TARGET_CLASS"
+      ],
+      "documentedPropsUsed": [
+        "variant",
+        "size",
+        "className",
+        "as"
+      ],
+      "dependencies": [
+        "clsx",
+        "lucide-react",
+        "motion",
+        "react",
+        "tailwind-merge"
+      ],
+      "iconUsage": "Card source imports no icon library and renders no icons. The registry file set also includes checkbox/switch helper sources; SW-0062 vendors them as pinned files but does not render them.",
+      "usedBy": [
+        "SW-0062"
+      ],
+      "verifiedAt": "2026-12-15",
+      "officialDocsUpdatedAt": "2026-11-25",
+      "notes": "SW-0062 adds the official Card for setup/login/control-center panels with shape-card/shape-surface superellipse className and compact density on mobile. The official registry includes checkbox.tsx, switch.tsx and lib/sounds/toggle.ts files; they are pinned/vendored verbatim but not used. No vendored internals were edited and no self-drawn card/control was added.",
+      "pins": {
+        "file": "src/Sereinwhile.MobileWeb/registry-pins.json",
+        "files": {
+          "components/motion/card.tsx": "841358089AF908A9FE031923D86F89AEBB74D98B9B645A679A5C34382314FC27",
+          "components/previews/motion/card.preview.tsx": "C669E6AED0E18011681F7A3DDC720D88FC64C94A565B50F5D77A59418921191C",
+          "components/motion/checkbox.tsx": "007D7533C436ECB7EEFFAA759322F24A3DBDBA53114B2D530F0967514E640C32",
+          "components/motion/switch.tsx": "3383FCB5B1F937C186918E1DAA03103A84D2A8B54316C3E957166B660268BDC0",
+          "lib/sounds/toggle.ts": "6343A38C72A14C2EEA27F980388C5931B1461A9D7FEC0ABB44FC5880C3B1F3A5"
+        },
+        "notes": "Shared dependency files (button, ease, utils, sound, i18n, etc.) retain their existing pinned hashes from the 44-file prompt-input snapshot."
+      }
     }
   ],
   "iconLibraries": [
@@ -303,5 +426,6 @@
     "verifiedAt": "2026-12-15",
     "hash": "2F1B46DC7AA2E09B060F3F83F0AC513E54CEEC2A1F8FDE6C5177CC84E4612A84",
     "note": "Vendored theme.css is unchanged and pinned; Digital Humanism approved-v1 token overrides live in src/Sereinwhile.MobileWeb/style.css."
-  }
+  },
+  "sw0062Review": "SW-0062 rechecked https://beui.dev/llms.txt, https://beui.dev/r, https://beui.dev/r/input.md, https://beui.dev/r/card.md, the Input and Card registry detail JSONs and https://beui.dev/theme.css on 2026-12-15. Only the existing Base Button, Prompt Input and Dropdown Menu plus new official Input and Card components are used through documented exports/props/slots/className. Input docs updated 2026-11-24 and Card docs updated 2026-11-25; the 44 existing pins/vendor files were re-verified unchanged and 7 new registry files were added verbatim (51 total pins). No vendor internals were edited, no lucide-react import or custom visible control was added, and built-in icon usage is limited to Prompt Input/Dropdown Menu under EX-0006-ICON-001 while Input success check is unused."
 }

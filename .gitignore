@@ -3,3 +3,5 @@
 !.env.example
 
 certs/
+__pycache__/
+*.pyc

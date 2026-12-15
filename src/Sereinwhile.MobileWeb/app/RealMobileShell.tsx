@@ -4,21 +4,28 @@ import { ChatView } from "./ChatView";
 import { AgentRoster, ConversationList } from "./WorkspaceLists";
 import type { useChatWorkspace } from "./useChatWorkspace";
 import { locale } from "./i18n";
+import { MobileBottomNav, type OwnerSection } from "./OwnerNav";
 
 type Workspace = ReturnType<typeof useChatWorkspace>;
 
 export type MobileView = "roster" | "conversations" | "chat";
 
+export interface MobileOwnerChrome {
+  onNavigate: (section: OwnerSection) => void;
+}
+
 interface RealMobileShellProps {
   workspace: Workspace;
   view: MobileView;
   onViewChange: (view: MobileView) => void;
+  owner?: MobileOwnerChrome;
 }
 
 export function RealMobileShell({
   workspace,
   view,
   onViewChange,
+  owner,
 }: RealMobileShellProps) {
   const activeAgent = workspace.activeAgent;
   const conversation = workspace.conversation;
@@ -115,6 +122,7 @@ export function RealMobileShell({
           ) : (
             <ChatView
               variant="mobile"
+              mobileBottomInset={owner !== undefined ? "nav" : "safe"}
               agentName={agentName}
               conversation={conversation}
               conversationState={workspace.conversationState}
@@ -135,6 +143,10 @@ export function RealMobileShell({
           )
         ) : null}
       </main>
+
+      {owner !== undefined ? (
+        <MobileBottomNav section="chat" onNavigate={owner.onNavigate} />
+      ) : null}
     </div>
   );
 }

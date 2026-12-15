@@ -364,6 +364,7 @@ interface AttachedImage {
 
 interface ChatViewProps {
   variant: "mobile" | "desktop";
+  mobileBottomInset?: "safe" | "nav";
   agentName: string;
   conversation: Conversation | null;
   conversationState: LoadState;
@@ -382,6 +383,7 @@ interface ChatViewProps {
 
 export function ChatView({
   variant,
+  mobileBottomInset = "safe",
   agentName,
   conversation,
   conversationState,
@@ -670,7 +672,11 @@ export function ChatView({
       <div
         className={cn(
           "shrink-0 px-3 pt-2 sm:px-6",
-          variant === "mobile" ? "pb-[max(0.75rem,var(--safe-bottom))]" : "pb-5",
+          variant === "mobile"
+            ? mobileBottomInset === "nav"
+              ? "pb-3"
+              : "pb-[max(0.75rem,var(--safe-bottom))]"
+            : "pb-5",
         )}
       >
         <div className="mx-auto w-full max-w-3xl">

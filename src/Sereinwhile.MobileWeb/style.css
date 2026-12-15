@@ -192,6 +192,27 @@ body {
   border-color: var(--control-border);
 }
 
+.input-field {
+  border-color: var(--control-border);
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+.input-field:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--ring);
+}
+
+.input-field:has(input[aria-invalid="true"]) {
+  border-color: var(--destructive);
+}
+
+.input-field:has(input[aria-invalid="true"]):focus-within {
+  border-color: var(--destructive);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--destructive);
+}
+
 .composer-surface {
   background-color: var(--composer);
   border-color: var(--control-border);
@@ -286,7 +307,10 @@ html[data-right-dragging="true"] body {
   }
 
   .shape-control,
-  .composer-surface {
+  .composer-surface,
+  .shape-card,
+  .shape-surface,
+  .input-field {
     transition: none;
   }
 }

@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on local `main` after SW-0057 (owner onboarding/auth/session, tracked migrations, owner-authenticated management API, durable audit, rate limits, readiness/stats and host-side retention/reconcile operator commands; internal only).
+Status: current on local `main` after SW-0062 (owner onboarding/auth/session and browser setup/login/control-center client over the SW-0057 owner-authenticated management API, durable audit, rate limits, readiness/stats and host-side retention/reconcile operator commands; internal only).
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`, `HostAuthContracts.cs`)
 and `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is
@@ -53,8 +53,8 @@ the code; this document describes the wire contract the Web client actually uses
   host port defaults to loopback.
 - This is not a public multi-user API. The remote profile is single-owner; do
   not expose it to multiple users without the identity/authorization work in the
-  backlog. The browser setup/login/control-center UI is SW-0062 and is not part
-  of this backend slice.
+  backlog. The browser setup/login/control-center UI (SW-0062) consumes these
+  contracts same-origin; provider route/secret configuration stays host-side.
 
 Base URL in the local Compose stack: `http://127.0.0.1:5217/`. The Host also
 serves the built Web client from the same origin; API calls are relative.
@@ -367,7 +367,9 @@ Replays return the same snapshot with `wasIdempotent: true`; same command id
 with a different payload returns 409 `IdempotencyConflict`.
 
 `PUT /api/management/agents/{agentId}/model` accepts `commandId`,
-`expectedVersion` and the optional route-matched model triple.
+`expectedVersion` and the optional route-matched model triple; when the triple
+is omitted the model resolves to the host trusted route without exposing
+`secretKeyName` to the browser.
 `POST .../pause|resume|revoke` accepts `{ "commandId", "expectedVersion" }`.
 Version mismatch returns 409 `VersionConflict`; paused/revoked/configure
 transitions reuse the ControlPlane rules (`AgentRevoked` is terminal); unknown
@@ -400,6 +402,44 @@ address; defaults per minute are chat send 60
 (`SEREINWHILE_RATE_LIMIT_RADAR_PER_MINUTE`), each validated 1-100000. Existing
 auth failure limiters also return numeric `Retry-After`. Limits are cleared on
 Host restart and do not affect single-turn default tests.
+
+### 2.10 Browser onboarding, auth and control center client (SW-0062)
+
+The real Web client (`src/Sereinwhile.MobileWeb`) gates all chat/management
+reads behind `GET /api/setup/status` and `GET /api/auth/me` (same-origin
+cookies) so no chat data is requested or rendered before auth resolves. An
+explicit `dev-no-auth` Host opens the chat workstation directly; a fresh owner
+Host opens the setup wizard; a configured but unauthenticated owner gets the
+login screen; an authenticated owner with missing/unready provider or no Agents
+gets read-only provider-pending/empty-workspace guidance with a control-center
+path.
+
+The wizard exchanges `POST /api/setup/complete` (one-time setup code plus
+owner credential with confirm validation; the code/credential remain only in
+component state and are cleared after success, never in web storage/logs),
+shows secret-free provider diagnostics (`configured`, `routeValid`,
+`secretAvailable`, `ready`, provider/model names) with exact host env guidance
+and no paid test call, and offers `POST /api/setup/agent` with default Lvy Ma,
+editable name and 100000 user-interaction budget, explicit `model.completion`
+grant, all autonomy off, or skip. Existing workspaces skip Agent creation with
+clear preservation copy; provider-pending setup finishes into read-only
+guidance. Login uses `POST /api/auth/login` with show/hide credential, typed
+`InvalidCredentials`/`TooManyRequests` (Retry-After) feedback, `POST
+/api/auth/logout` from desktop sidebar and mobile account, and returns to login
+with a session-expired notice on protected-route 401.
+
+The control center lists `GET /api/management/agents` with status/version/
+provider/model/budget ledger/allocations/grants, creates Agents with only
+`commandId`, `name` and `budgetLimitUnits` (the omitted model triple defaults to
+the host trusted route; explicit mismatches still fail `ModelRouteMismatch`),
+resets the model route via `PUT .../model` with only `commandId` and
+`expectedVersion`, and pauses/resumes/revokes with version guards and generated
+command ids (idempotent network retry; revoke requires explicit confirmation
+with consequences). It shows recent `GET /api/management/audit` events and
+`GET /api/management/stats`; provider-pending disables create/model configure
+while pause/resume/revoke remain available; management responses never expose
+`secretKeyName`, endpoint or credential values. Explicit dev no-auth keeps
+chat only and management returns 403 `ManagementRequiresOwnerAuth`.
 
 ### Chat capabilities and message images
 
@@ -667,12 +707,9 @@ tracked ordered schema catalog) and:
 
 ## 8. Not implemented
 
-- Multi-owner identity, OIDC/roles, per-route roles and a browser setup/login or
-  admin surface. Single-owner setup/session auth is implemented; the browser
-  wizard/login/control-center UI is SW-0062.
-- Browser control-center/wizard UI (SW-0062). The owner-authenticated management
-  HTTP API and first-Agent setup endpoint are implemented; secret/provider config
-  creation remains host env or Admin CLI only.
+- Multi-owner identity, OIDC/roles and per-route roles. Browser onboarding/login
+  and the owner-authenticated control center are implemented in SW-0062;
+  provider route/endpoint/key creation remains host env or Admin CLI only.
 - Conversation rename/delete, message pagination, search, attachments, tool
   calls, background jobs, scheduler or outbox delivery.
 - Stream resume/replay from a cursor; the client reloads the conversation.

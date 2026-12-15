@@ -87,7 +87,7 @@ function failureFrom(error: unknown): ChatFailure {
   };
 }
 
-export function useChatWorkspace(autoSelectConversation: boolean) {
+export function useChatWorkspace(autoSelectConversation: boolean, reloadKey = 0) {
   const [agents, setAgents] = useState<ChatAgent[]>([]);
   const [agentsState, setAgentsState] = useState<LoadState>("loading");
   const [agentsError, setAgentsError] = useState<string | null>(null);
@@ -183,7 +183,7 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
         );
       });
     return () => controller.abort();
-  }, []);
+  }, [reloadKey]);
 
   useEffect(() => {
     if (selectedAgentId === null) {

@@ -1,7 +1,79 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0061 committed on local main; supervisor verified)
-Updated by: supervised Round 7 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0062 committed on local main; supervisor verified)
+Updated by: supervised Round 8 implementation, verified by supervisor
+
+## SW-0062 setup wizard, login and control center UI (2026-12-15)
+
+Committed locally on `main`; no push/tag/release. Supervisor re-ran
+`node scripts/quality.mjs` (51 pinned files) and
+`node tests/contracts/SW-0062/runner.mjs` (all five real-Host browser phases
+passed). No Git identity, `.env`/`certs/`, Docker volumes or release files
+changed.
+
+- **Bootstrap/state gate:** `AppRoot` calls `GET /api/setup/status` and (when
+  owner auth is configured) `GET /api/auth/me` with same-origin cookies before
+  any chat/management load, so chat data cannot flicker before auth resolves.
+  Dev-no-auth opens the existing chat workstation directly; fresh owner setup
+  opens the wizard; configured-unauthenticated opens login; authenticated owner
+  sessions open chat/guidance/control center. Protected-route 401s dispatch
+  `sereinwhile:unauthorized` and return to login with a session-expired alert
+  while preserving error clarity.
+- **Setup wizard:** one-time setup code + 12-256 owner credential with
+  confirm/match validation (errors via Input role=alert/aria-invalid; code and
+  credential held only in component state and cleared after success; no web
+  storage/logs), `POST /api/setup/complete`, secret-free provider readiness
+  booleans/provider/model and exact host env guidance (never collects endpoint/
+  key/secretKeyName, no paid test call), provider-pending read-only finish,
+  editable default Lvy Ma first Agent with editable 100000 default budget,
+  explicit `model.completion` grant/all-autonomy-off explanation, `POST
+  /api/setup/agent`, skip, and existing-workspace skip with preservation copy.
+- **Login/logout:** official Input + Base Button show/hide credential, typed
+  `InvalidCredentials`/`TooManyRequests` (Retry-After) feedback, session-expired
+  notice, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`,
+  logout in desktop sidebar and mobile Account/settings view.
+- **Control center:** owner-authenticated list/detail with status/version/
+  provider/model/budget ledger/allocations/grants; create form (name/budget;
+  model defaults to Host trusted route; request body only
+  `commandId`/`name`/`budgetLimitUnits`, no provider/model/secretKeyName);
+  route reset request only `commandId`/`expectedVersion`; pause/resume/revoke
+  with `expectedVersion` + generated commandId, idempotent network retry,
+  confirmation with permanent-revoke consequences; recent owner-scoped audit
+  and operational stats; loading/empty/error/offline/provider-pending states;
+  provider-pending disables chat/create cleanly with guidance; dev no-auth stays
+  chat-only and management fails closed 403. No backend change was needed:
+  management create/model already default omitted route fields to
+  `HostConfiguration.Route` while explicit mismatches return `ModelRouteMismatch`;
+  browser responses never expose secret key name/value/endpoint.
+- **Components/UI:** added official beUI Input (`@beui/input`) and Card
+  (`@beui/card`) after rechecking llms.txt/docs/registry detail/license/hash;
+  7 new registry files pinned/vendored verbatim (51 total pins; original 44
+  pins/vendor files unchanged; `prepare.mjs` now verifies prompt-input, input and
+  card registries on clean builds; `npm run verify` verifies all 51). No vendor
+  internals edited, no custom visible controls, app icons remain
+  `@gravity-ui/icons`; Input's built-in success check is unused so no new icon
+  exception was needed. Superellipse shapes use documented className/classNames
+  slots with approved tokens; reduced-motion disables reveal/status transitions;
+  desktop/mobile layouts are independent (desktop sidebar nav/logout, mobile
+  bottom nav Chat/Control center/Account with safe-area padding); en + zh-CN
+  copy with browser language detection; right-drag guard remains active.
+- **Verification in working tree:** `node scripts/quality.mjs` passed (all backend
+  builds/formats, web build/verify, 51 pinned files, SW-0060 foundation);
+  `node scripts/backend-contracts.mjs` passed SW-0058/0057/0056/0055;
+  `node tests/contracts/SW-0061/runner.mjs` passed; `node
+  tests/contracts/SW-0017/browser.mjs` passed 40 matrix cases + resume; `node
+  tests/contracts/SW-0062/runner.mjs` passed pending/ready/skip/existing/
+  dev-no-auth phases with 34 screenshots under
+  `tests/contracts/SW-0062/screenshots/`. Existing SW-0017/SW-0061 screenshot
+  baselines were restored unchanged after nondeterministic captures.
+- **Not Run:** native MAUI/WebView, real OS keyboard/IME, physical device safe
+  areas/rotation, screen reader/high-contrast/200% zoom, Docker UI smoke,
+  live/paid provider calls, release packaging, 2FA/multi-user.
+- **Supervisor attention:** review the 7 new pinned vendor files and
+  multi-registry prepare handling, AppRoot/session-expiry/control-center state
+  behavior, no-backend-change confirmation for omitted route fields, 34
+  screenshots, API/public docs updates, and commit atomically with
+  `Refs: SW-0062` after re-running gates.
 
 ## SW-0061 chat images and reasoning effort (2026-12-15)
 

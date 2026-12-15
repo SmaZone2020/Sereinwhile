@@ -1,6 +1,6 @@
-// SW-0006 preparation: verify every pinned beUI prompt-input file and theme hash,
-// then write only those files into a fresh vendor/. An existing vendor/ is
-// re-verified instead of overwritten so a stale checkout cannot be built.
+// SW-0006/SW-0062 preparation: verify every pinned beUI source file and theme
+// hash, then write only those files into a fresh vendor/. An existing vendor/
+// is re-verified instead of overwritten so a stale checkout cannot be built.
 
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
@@ -10,7 +10,11 @@ import { fileURLToPath } from "node:url";
 const SCRIPT_DIR = fileURLToPath(new URL(".", import.meta.url));
 const PINS_PATH = path.join(SCRIPT_DIR, "registry-pins.json");
 const VENDOR_DIR = path.join(SCRIPT_DIR, "vendor");
-const REGISTRY_URL = "https://beui.dev/r/prompt-input";
+const REGISTRIES = [
+  { url: "https://beui.dev/r/prompt-input", slug: "prompt-input" },
+  { url: "https://beui.dev/r/input", slug: "input" },
+  { url: "https://beui.dev/r/card", slug: "card" },
+];
 const THEME_URL = "https://beui.dev/theme.css";
 const TIMEOUT_MS = 20_000;
 
@@ -75,24 +79,31 @@ async function readPins() {
 }
 
 async function collectPinnedFiles(pins) {
-  const registry = JSON.parse(
-    new TextDecoder("utf-8", { fatal: true }).decode(
-      await fetchBytes(REGISTRY_URL, "application/json"),
-    ),
-  );
-  if (!registry || registry.slug !== "prompt-input" || !Array.isArray(registry.files)) {
-    fail("Registry must describe prompt-input and contain a files array");
-  }
   const files = new Map();
+  for (const { url, slug } of REGISTRIES) {
+    const registry = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(
+        await fetchBytes(url, "application/json"),
+      ),
+    );
+    if (!registry || registry.slug !== slug || !Array.isArray(registry.files)) {
+      fail(`Registry must describe ${slug} and contain a files array`);
+    }
+    for (const entry of registry.files) {
+      if (!pins.has(entry?.path)) continue;
+      if (typeof entry.content !== "string") {
+        fail(`Bad registry entry: ${entry.path}`);
+      }
+      const bytes = Buffer.from(entry.content, "utf8");
+      const existing = files.get(entry.path);
+      if (existing && !existing.equals(bytes)) {
+        fail(`Conflicting registry content for pinned file: ${entry.path}`);
+      }
+      files.set(entry.path, bytes);
+    }
+  }
   if (pins.has("theme.css")) {
     files.set("theme.css", Buffer.from(await fetchBytes(THEME_URL, "text/css,*/*;q=0.1")));
-  }
-  for (const entry of registry.files) {
-    if (!pins.has(entry?.path)) continue;
-    if (typeof entry.content !== "string" || files.has(entry.path)) {
-      fail(`Bad registry entry: ${entry.path}`);
-    }
-    files.set(entry.path, Buffer.from(entry.content, "utf8"));
   }
   for (const [file, digest] of pins) {
     const bytes = files.get(file);

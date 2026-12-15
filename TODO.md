@@ -298,7 +298,7 @@ packaging that the wizard consumes.
 
 ### Round 8 — Control center UI (P0)
 
-- [ ] **SW-0062 — Setup wizard, login and control center UI.**
+- [x] **SW-0062 — Setup wizard, login and control center UI.**
   The confirmed first-run wizard (setup code, owner credential/session,
   provider diagnostics with exact env/CLI guidance, default Lvy Ma first
   Agent editable/skippable) plus login/logout, Agent creation/configuration,
@@ -307,6 +307,39 @@ packaging that the wizard consumes.
   configured. Acceptance: a user can complete onboarding and pause/revoke flow
   in the UI; server-side secret handling is unchanged; desktop/mobile
   light/dark and accessibility screenshots recorded.
+  Status: Done (2026-12-15; supervisor re-ran quality and all SW-0062 browser phases).
+  Evidence: `app/AppRoot.tsx` bootstrap gate (`setup/status` + `auth/me`,
+  dev-no-auth straight to chat, setup/login/owner routing, 401
+  `UNAUTHORIZED_EVENT` -> login session-expired notice without chat flicker);
+  `SetupWizard.tsx` setup code + 12-256 credential/confirm, secret-free
+  provider booleans/provider/model + exact host env guidance, pending finish,
+  editable/skippable default Lvy Ma first Agent (100000 budget, explicit
+  model.completion grant, autonomy off), existing-workspace skip and no browser
+  storage of code/credential; `LoginScreen.tsx` official Input + Base Button
+  show/hide, typed credential/rate-limit feedback, logout; `ControlCenter.tsx`
+  owner management list/detail, route-safe create (body only
+  commandId/name/budgetLimitUnits; Host route default verified), model reset
+  (commandId/expectedVersion only), expectedVersion+commandId pause/resume/
+  revoke with confirmation/idempotent retry, budget/grants/audit/stats,
+  provider-pending disabled create/chat and dev-no-auth 403 fail-closed;
+  official beUI Input + Card added with 7 new pinned registry files (51 total;
+  existing 44 pins/vendor unchanged; multi-registry `prepare.mjs`, documented
+  provenance, no new icon exception), en/zh-CN browser-detected copy,
+  superellipse/focus/reduced-motion/safe-area/right-drag checks. E2E
+  `tests/contracts/SW-0062` runner passed pending/ready/skip/existing/
+  dev-no-auth phases with 34 screenshots. Subagent ran
+  `node scripts/quality.mjs` (passed), `node scripts/backend-contracts.mjs`
+  (SW-0058/0057/0056/0055 passed), `node tests/contracts/SW-0061/runner.mjs`
+  (passed), `node tests/contracts/SW-0017/browser.mjs` (40 matrix + resume
+  passed), `node tests/contracts/SW-0062/runner.mjs` (all phases passed). No
+  backend change was needed: management create/model already default omitted
+  route fields to `HostConfiguration.Route` with explicit mismatch rejection.
+  Existing SW-0017/SW-0061 screenshot baselines restored unchanged after runs.
+  Not Run: native MAUI/WebView, real OS keyboard/IME, physical safe-area/
+  rotation, screen reader/high-contrast/200% zoom, Docker UI smoke, live/paid
+  calls, release packaging. Supervisor attention: review new vendor/pin files,
+  AppRoot/session-expiry routing, control-center mutation behavior, docs and
+  screenshots; commit atomically with `Refs: SW-0062` after re-running gates.
 
 ### Round 9 — Memory, profile and cognition UI (P1)
 

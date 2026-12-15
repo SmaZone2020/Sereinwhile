@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { RealChatApp, type ChatLayout } from "./app/RealChatApp";
+import { AppRoot } from "./app/AppRoot";
+import type { ChatLayout } from "./app/RealChatApp";
 import { FixtureApp } from "./app/FixtureApp";
 import {
   fixtureStates,
@@ -78,7 +79,7 @@ function App() {
     );
   }
 
-  return <RealChatApp layout={initialLayout} theme={theme} />;
+  return <AppRoot layout={initialLayout} theme={theme} />;
 }
 
 const rootElement = document.getElementById("root");
