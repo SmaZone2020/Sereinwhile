@@ -22,6 +22,7 @@ import { formatDateTime, locale } from "./i18n";
 import type { OwnerSection } from "./OwnerNav";
 import { OwnerScopedShell, type OwnerScopeData } from "./OwnerScopedShell";
 import type { ChatLayout } from "./RealChatApp";
+import { useEscapeToCancel, useFocusWhenOpen } from "./useConfirmationKeys";
 
 const ERROR_TABLE = locale.plugins.errors as unknown as Record<string, string>;
 const PLUGIN_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -51,6 +52,11 @@ type ConfirmAction = "enable" | "disable" | "revoke";
 function statusLabel(status: string): string {
   const table = locale.plugins.statuses as unknown as Record<string, string>;
   return table[status] ?? status;
+}
+
+function runtimeLabel(runtime: string): string {
+  const table = locale.plugins.runtimeValues as unknown as Record<string, string>;
+  return table[runtime] ?? runtime;
 }
 
 function splitList(value: string): string[] {
@@ -97,8 +103,26 @@ export function PluginsView({
 
   const [confirm, setConfirm] = useState<{ record: PluginRecord; action: ConfirmAction } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
 
   const loadEpoch = useRef(0);
+
+  useFocusWhenOpen(confirm !== null, confirmCancelRef);
+  useEscapeToCancel(confirm !== null, () => {
+    if (!confirmBusy) {
+      setConfirm(null);
+    }
+  });
+  const confirmTitle =
+    confirm === null
+      ? ""
+      : (confirm.action === "enable"
+          ? locale.plugins.enableConfirmTitle
+          : confirm.action === "disable"
+            ? locale.plugins.disableConfirmTitle
+            : locale.plugins.revokeConfirmTitle)
+          .replace("{id}", confirm.record.pluginId)
+          .replace("{version}", confirm.record.version);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const epoch = ++loadEpoch.current;
@@ -294,15 +318,9 @@ export function PluginsView({
             ) : null}
 
             {confirm !== null ? (
-              <div className="flex flex-col gap-3 border-l-2 border-warning pl-3" role="alertdialog" aria-label={`${confirm.action} ${confirm.record.pluginId}@${confirm.record.version}`} data-plugins="confirm" data-confirm-action={confirm.action}>
+              <div className="flex flex-col gap-3 border-l-2 border-warning pl-3" role="alertdialog" aria-label={confirmTitle} data-plugins="confirm" data-confirm-action={confirm.action}>
                 <h3 className="font-heading text-base">
-                  {(confirm.action === "enable"
-                    ? locale.plugins.enableConfirmTitle
-                    : confirm.action === "disable"
-                      ? locale.plugins.disableConfirmTitle
-                      : locale.plugins.revokeConfirmTitle)
-                    .replace("{id}", confirm.record.pluginId)
-                    .replace("{version}", confirm.record.version)}
+                  {confirmTitle}
                 </h3>
                 <p className="text-break text-sm text-muted-foreground">
                   {confirm.action === "enable"
@@ -317,7 +335,7 @@ export function PluginsView({
                       ? confirm.action === "enable" ? locale.plugins.enabling : confirm.action === "disable" ? locale.plugins.disabling : locale.plugins.revoking
                       : confirm.action === "enable" ? locale.plugins.enableConfirmSubmit : confirm.action === "disable" ? locale.plugins.disableConfirmSubmit : locale.plugins.revokeConfirmSubmit}
                   </Button>
-                  <Button type="button" variant="ghost" size="md" disabled={confirmBusy} onClick={() => setConfirm(null)} className="shape-control h-11" data-plugins-action="confirm-cancel">
+                  <Button ref={confirmCancelRef} type="button" variant="ghost" size="md" disabled={confirmBusy} onClick={() => setConfirm(null)} className="shape-control h-11" data-plugins-action="confirm-cancel">
                     {locale.plugins.confirmCancel}
                   </Button>
                 </div>
@@ -360,7 +378,7 @@ export function PluginsView({
                       <p className="text-break text-xs text-muted-foreground">{locale.plugins.entrypointValue.replace("{value}", record.entrypoint ?? locale.plugins.entrypointNone)}</p>
                       <p className="text-break text-xs text-muted-foreground">{locale.plugins.manifestHashLabel}: <span className="font-mono">{record.manifestHash}</span></p>
                       <p className="text-xs text-muted-foreground">
-                        {locale.plugins.runtimeLabel}: {record.runtimeExecution} · {locale.plugins.codeLoadedLabel}: {record.codeLoaded ? "yes" : locale.plugins.codeLoadedFalse} · {locale.plugins.revisionLabel.replace("{revision}", String(record.revision))} · {record.reviewedBy ? locale.plugins.reviewedByLabel.replace("{by}", record.reviewedBy) : locale.plugins.reviewedNever} · {formatDateTime(record.updatedAt)}
+                        {locale.plugins.runtimeLabel}: {runtimeLabel(record.runtimeExecution)} · {locale.plugins.codeLoadedLabel}: {record.codeLoaded ? locale.plugins.codeLoadedTrue : locale.plugins.codeLoadedFalse} · {locale.plugins.revisionLabel.replace("{revision}", String(record.revision))} · {record.reviewedBy ? locale.plugins.reviewedByLabel.replace("{by}", record.reviewedBy) : locale.plugins.reviewedNever} · {formatDateTime(record.updatedAt)}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         {record.status === "Quarantined" ? (

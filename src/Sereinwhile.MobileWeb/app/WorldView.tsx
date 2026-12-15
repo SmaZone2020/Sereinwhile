@@ -26,6 +26,7 @@ import { formatDateTime, locale } from "./i18n";
 import type { OwnerSection } from "./OwnerNav";
 import { AgentScopeGate, OwnerScopedShell, type OwnerScopeData } from "./OwnerScopedShell";
 import type { ChatLayout } from "./RealChatApp";
+import { useEscapeToCancel } from "./useConfirmationKeys";
 
 const ERROR_TABLE = locale.world.errors as unknown as Record<string, string>;
 const UUID_PATTERN =
@@ -355,6 +356,13 @@ function WorldPanel({
     }
     cancelRef.current?.focus();
   }, [confirmation]);
+
+  useEscapeToCancel(confirmation !== null, () => {
+    if (mutationBusy === null) {
+      setConfirmation(null);
+      setMutationError(null);
+    }
+  });
 
   const setFilterField = (field: RecallField, value: string) => {
     setFilters((current) => ({ ...current, [field]: value }));

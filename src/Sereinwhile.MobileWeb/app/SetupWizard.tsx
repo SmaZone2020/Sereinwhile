@@ -367,7 +367,12 @@ export function SetupWizard({
               className="view-reveal shape-surface border-border bg-card"
               data-setup-panel="access"
             >
-              <form className="flex flex-col gap-5" onSubmit={submitAccess} noValidate>
+              <form
+                className="flex flex-col gap-5"
+                onSubmit={submitAccess}
+                noValidate
+                aria-busy={accessBusy}
+              >
                 <CardHeader>
                   <CardTitle as="h2" className="font-heading text-xl">
                     {locale.setup.access.title}
@@ -449,7 +454,7 @@ export function SetupWizard({
                           type="button"
                           variant="secondary"
                           size="md"
-                          className="shape-control control-outline self-start"
+                          className="shape-control control-outline h-11 self-start"
                           onClick={onGoToSignIn}
                         >
                           {locale.setup.access.goToSignIn}
@@ -568,7 +573,12 @@ export function SetupWizard({
               className="view-reveal shape-surface border-border bg-card"
               data-setup-panel="agent"
             >
-              <form className="flex flex-col gap-5" onSubmit={submitAgent} noValidate>
+              <form
+                className="flex flex-col gap-5"
+                onSubmit={submitAgent}
+                noValidate
+                aria-busy={agentBusy}
+              >
                 <CardHeader>
                   <CardTitle as="h2" className="font-heading text-xl">
                     {locale.setup.agent.title}

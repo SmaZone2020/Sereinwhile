@@ -1,0 +1,30 @@
+{
+  "status": "approved-v1",
+  "measuredAt": "2026-12-15",
+  "scope": "v0.1 Web client production build and Chromium/Playwright synthetic-Host automation; native shells are Not Run",
+  "assets": {
+    "indexHtmlRawBytes": 2048,
+    "javascriptRawBytes": 1600000,
+    "javascriptGzipBytes": 420000,
+    "cssRawBytes": 90000,
+    "cssGzipBytes": 25000,
+    "totalRawBytes": 1900000
+  },
+  "browser": {
+    "initialLoadMs": 15000,
+    "initialApiRequests": 20,
+    "initialDomNodes": 2500,
+    "viewSwitchApiRequests": 12,
+    "maxDomNodes": 4000,
+    "domNodeGrowthAfterCycles": 150,
+    "activeListenerGrowth": 16,
+    "activeIntervalGrowth": 1,
+    "touchTargetPx": 44
+  },
+  "soak": {
+    "apiIterations": 30,
+    "viewCycles": 8,
+    "maxApiResponseMs": 5000,
+    "p95ApiResponseMs": 3000
+  }
+}

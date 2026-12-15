@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AppRoot } from "./app/AppRoot";
 import type { ChatLayout } from "./app/RealChatApp";
@@ -36,9 +36,12 @@ const initialMode = readChoice(
   parameters.get("mode"),
   "chat",
 ) as "chat" | "fixture";
+const layoutParameter = parameters.get("layout");
+const hasExplicitLayout =
+  layoutParameter === "mobile" || layoutParameter === "desktop";
 const initialLayout = readChoice<ChatLayout>(
   layouts,
-  parameters.get("layout"),
+  layoutParameter,
   window.matchMedia("(max-width: 767px)").matches ? "mobile" : "desktop",
 );
 const initialTheme = readChoice<Theme>(
@@ -67,11 +70,28 @@ document.title =
 function App() {
   const [mode] = useState(initialMode);
   const [theme] = useState(initialTheme);
+  const [layout, setLayout] = useState<ChatLayout>(initialLayout);
+
+  useEffect(() => {
+    document.documentElement.dataset.layout = layout;
+    document.documentElement.dataset.theme = theme;
+  }, [layout, theme]);
+
+  useEffect(() => {
+    if (hasExplicitLayout) {
+      return undefined;
+    }
+    const query = window.matchMedia("(max-width: 767px)");
+    const apply = () => setLayout(query.matches ? "mobile" : "desktop");
+    apply();
+    query.addEventListener("change", apply);
+    return () => query.removeEventListener("change", apply);
+  }, []);
 
   if (mode === "fixture") {
     return (
       <FixtureApp
-        layout={initialLayout}
+        layout={layout}
         theme={theme}
         initialView={initialView}
         initialState={initialState}
@@ -79,7 +99,7 @@ function App() {
     );
   }
 
-  return <AppRoot layout={initialLayout} theme={theme} />;
+  return <AppRoot layout={layout} theme={theme} />;
 }
 
 const rootElement = document.getElementById("root");

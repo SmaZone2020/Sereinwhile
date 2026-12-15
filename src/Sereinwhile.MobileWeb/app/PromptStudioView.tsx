@@ -30,6 +30,7 @@ import { formatDateTime, locale } from "./i18n";
 import type { OwnerSection } from "./OwnerNav";
 import { AgentScopeGate, OwnerScopedShell, type OwnerScopeData } from "./OwnerScopedShell";
 import type { ChatLayout } from "./RealChatApp";
+import { useEscapeToCancel, useFocusWhenOpen } from "./useConfirmationKeys";
 
 const ERROR_TABLE = locale.prompts.errors as unknown as Record<string, string>;
 const NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -111,6 +112,14 @@ function PromptStudioPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLa
   const versionsEpoch = useRef(0);
   const templatesEpoch = useRef(0);
   const detailEpoch = useRef(0);
+  const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
+
+  useFocusWhenOpen(confirm !== null, confirmCancelRef);
+  useEscapeToCancel(confirm !== null, () => {
+    if (!confirmBusy) {
+      setConfirm(null);
+    }
+  });
 
   const loadTemplates = useCallback(async (signal?: AbortSignal) => {
     const epoch = ++templatesEpoch.current;
@@ -376,7 +385,7 @@ function PromptStudioPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLa
                     ? confirm.action === "activate" ? locale.prompts.activating : locale.prompts.rollingBack
                     : confirm.action === "activate" ? locale.prompts.activateConfirmSubmit : locale.prompts.rollbackConfirmSubmit}
                 </Button>
-                <Button type="button" variant="ghost" size="md" disabled={confirmBusy} onClick={() => setConfirm(null)} className="shape-control h-11" data-prompts-action="confirm-cancel">
+                <Button ref={confirmCancelRef} type="button" variant="ghost" size="md" disabled={confirmBusy} onClick={() => setConfirm(null)} className="shape-control h-11" data-prompts-action="confirm-cancel">
                   {locale.prompts.confirmCancel}
                 </Button>
               </div>
@@ -408,7 +417,7 @@ function PromptStudioPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLa
                   <article key={rowKey} className="flex min-w-0 flex-col gap-2 border-t border-border/70 pt-3" data-prompts="row" data-prompt-key={rowKey}>
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-medium" data-prompts-field="name">{row.name}</span>
-                      <span className="text-xs text-muted-foreground" data-prompts-field="version">v{row.version}</span>
+                      <span className="text-xs text-muted-foreground" data-prompts-field="version">{locale.prompts.versionShort.replace("{version}", String(row.version))}</span>
                       <span className="text-xs" data-prompts-field="status" data-status={row.status}>{statusLabel(row.status)}</span>
                     </div>
                     <p className="text-break text-xs text-muted-foreground">

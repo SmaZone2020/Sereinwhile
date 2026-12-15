@@ -38,3 +38,9 @@ Sereinwhile 为产品品牌，Lvy Ma 为可替换的默认人格；头像使用 
 ## SW-0071 视图边界
 
 桌面侧栏与移动端溢出菜单新增 Mind（状态+Journal）、Prompt Studio、Skill Studio & Lab、Plugins 视图（共享 Agent 选择器，Plugins 为 owner 级）；移动端底部导航保持 6 个 ≥44px 目标且不压缩为桌面布局。所有新视图仅复用既有已固定官方 beUI Base Button/Card/Input/Dropdown Menu（无新组件/固定项/例外变更），沿用超椭圆 token、焦点可见、减少动画、安全区与 en/zh-CN 文案一致性。插件页明确仅元数据、不加载代码；Prompt 激活/回滚、Skill 激活/禁用/撤销与插件启用/禁用/撤销均有内联确认及后果说明；Lab 明确仅确定性本地检查且不自动应用。空/加载/错误/离线/冲突/拒绝状态均来自真实 API 错误。
+
+## SW-0073 v0.1 Web 无障碍、本地化与性能/浸泡预算
+
+v0.1 的受支持且已验证 UI 面仅为 **Host 同源 Web 浏览器**；Windows/macOS/Android/iOS 原生 MAUI/WebView 壳、原生桥、真实 OS IME/键盘、物理安全区、真实屏幕阅读器、OS 高对比度与原生 200% zoom 均 **Not Run / Not Implemented**，不作任何未测平台发布声明（详见 [平台矩阵](platform/PLATFORM_MATRIX.md) 与 `USER_ATTENTION.md`）。
+
+Web 端当前硬化：中文/英文 locale 资源完整性与静态引用检查（`config/locales.json`、`tests/spikes/SW-0060/check-foundation.mjs` 检查重复键/空值/占位符/缺失引用并报告计数）；`html[lang]` 跟随语言检测/`?lang=` override；引导/登录/错误态补齐 `main`/`h1`、`aria-busy`、`aria-invalid` 与 error `role=alert`；owner 桌面/移动导航与关键动作触控目标 ≥44px；官方 Base Button/Card/Input/Dropdown Menu/Switch 未改动（51 pinned files 不变），无新图标/例外；内联确认框焦点移到 Cancel 且 Escape 取消（`app/useConfirmationKeys.ts`）；`prefers-reduced-motion` 禁用 reveal/过渡；全局 `@media (forced-colors: active)` 禁用装饰渐变并保留系统焦点/边界；无显式 `layout` 参数时按 767px 视口/缩放动态切换独立移动/桌面布局，避免 200%/320px 横向溢出；`config/performance-budgets.json` 记录资源体积/初始加载/API 请求/DOM/监听器/浸泡预算，`tests/contracts/SW-0073/runner.mjs` 在真实 Host + 一次性 PostgreSQL + 回环 synthetic provider 上验证。真实 OS/原生/屏幕阅读器验证仍为 Not Run，浏览器仿真不替代原生测试。按 beUI Only 政策未新增自绘 skip-to-main 可见链接（官方无 Skip Link 组件），记录为缺口；Prompt Input 内部发送/停止 32px 与 Switch 28px 轨道高度属于既有官方组件缺口，未修改内部。

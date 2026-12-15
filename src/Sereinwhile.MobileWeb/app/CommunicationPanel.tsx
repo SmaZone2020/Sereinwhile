@@ -30,6 +30,7 @@ import { errorCode, errorMessageFor, isAbortError } from "./errors";
 import { inputClassNames } from "./fieldClasses";
 import { formatDateTime, locale } from "./i18n";
 import type { ChatLayout } from "./RealChatApp";
+import { useEscapeToCancel, useFocusWhenOpen } from "./useConfirmationKeys";
 
 const ERROR_TABLE = locale.communication.errors as unknown as Record<string, string>;
 
@@ -152,6 +153,14 @@ export function CommunicationPanel({
   const valueRef = useRef<HTMLInputElement | null>(null);
   const channelsRef = useRef<HTMLInputElement | null>(null);
   const mutedRef = useRef<HTMLInputElement | null>(null);
+  const policyCancelRef = useRef<HTMLButtonElement | null>(null);
+
+  useFocusWhenOpen(pendingSave !== null, policyCancelRef);
+  useEscapeToCancel(pendingSave !== null, () => {
+    if (!saving) {
+      setPendingSave(null);
+    }
+  });
 
   const loadPolicy = useCallback(
     async (signal?: AbortSignal): Promise<void> => {
@@ -673,6 +682,7 @@ export function CommunicationPanel({
                         : locale.communication.confirmSave}
                     </Button>
                     <Button
+                      ref={policyCancelRef}
                       type="button"
                       variant="secondary"
                       size="md"

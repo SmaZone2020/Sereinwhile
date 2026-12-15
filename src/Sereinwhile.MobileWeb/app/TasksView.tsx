@@ -43,6 +43,7 @@ import { formatDateTime, locale } from "./i18n";
 import type { OwnerSection } from "./OwnerNav";
 import { AgentScopeGate, OwnerScopedShell, type OwnerScopeData } from "./OwnerScopedShell";
 import type { ChatLayout } from "./RealChatApp";
+import { useEscapeToCancel } from "./useConfirmationKeys";
 import {
   isSafeResourcePath,
   localDateTimeInput,
@@ -478,6 +479,22 @@ function TasksPanel({
       executeCancelRef.current?.focus();
     }
   }, [executeConfirm]);
+
+  useEscapeToCancel(cancelConfirm, () => {
+    if (actionBusy === null) {
+      setCancelConfirm(false);
+    }
+  });
+  useEscapeToCancel(decisionConfirm !== null, () => {
+    if (actionBusy === null) {
+      setDecisionConfirm(null);
+    }
+  });
+  useEscapeToCancel(executeConfirm, () => {
+    if (actionBusy === null) {
+      setExecuteConfirm(false);
+    }
+  });
 
   const handleActionError = (error: unknown) => {
     const code = errorCode(error);

@@ -214,21 +214,23 @@ export function AppRoot({ layout, theme }: AppRootProps) {
 
   if (boot.kind === "loading") {
     return (
-      <div
+      <main
         className="app-shell workstation-shell flex flex-col items-center justify-center px-4 pl-[var(--safe-left)] pr-[var(--safe-right)] text-foreground"
         data-boot="loading"
         data-shell={layout}
+        aria-busy="true"
       >
+        <h1 className="sr-only">{locale.appName}</h1>
         <p role="status" className="text-sm text-muted-foreground">
           {locale.boot.loading}
         </p>
-      </div>
+      </main>
     );
   }
 
   if (boot.kind === "error") {
     return (
-      <div
+      <main
         className="app-shell workstation-shell flex flex-col items-center justify-center px-4 py-[max(1.5rem,var(--safe-top))] pb-[max(1.5rem,var(--safe-bottom))] pl-[var(--safe-left)] pr-[var(--safe-right)] text-foreground"
         data-boot="error"
         data-shell={layout}
@@ -252,14 +254,14 @@ export function AppRoot({ layout, theme }: AppRootProps) {
               type="button"
               variant="primary"
               size="md"
-              className="shape-control w-full sm:w-auto"
+              className="shape-control h-11 w-full sm:w-auto"
               onClick={() => setReloadKey((key) => key + 1)}
             >
               {locale.boot.retry}
             </Button>
           </CardFooter>
         </Card>
-      </div>
+      </main>
     );
   }
 

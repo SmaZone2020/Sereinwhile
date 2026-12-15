@@ -45,6 +45,7 @@ import { formatDateTime, locale } from "./i18n";
 import type { OwnerSection } from "./OwnerNav";
 import { AgentScopeGate, OwnerScopedShell, type OwnerScopeData } from "./OwnerScopedShell";
 import type { ChatLayout } from "./RealChatApp";
+import { useEscapeToCancel, useFocusWhenOpen } from "./useConfirmationKeys";
 
 const ERROR_TABLE = locale.workspace.errors as unknown as Record<string, string>;
 
@@ -152,6 +153,26 @@ function rootIsRevoked(root: WorkspaceRoot): boolean {
 
 function grantIsRevoked(grant: WorkspaceGrant): boolean {
   return grant.revokedAt != null && grant.revokedAt.length > 0;
+}
+
+function rootStateLabel(state: string): string {
+  const table = locale.workspace.rootStates as unknown as Record<string, string>;
+  return table[state] ?? state;
+}
+
+function operationsLabel(operations: string[]): string {
+  const table = locale.workspace.operations as unknown as Record<string, string>;
+  return operations.map((operation) => table[operation] ?? operation).join(", ");
+}
+
+function statKindLabel(kind: string): string {
+  if (kind === "directory") {
+    return locale.workspace.entryKindDirectory;
+  }
+  if (kind === "file") {
+    return locale.workspace.entryKindFile;
+  }
+  return kind;
 }
 
 export function WorkspaceView({
@@ -282,6 +303,35 @@ function WorkspacePanel({
   const rootsEpoch = useRef(0);
   const grantsEpoch = useRef(0);
   const commandsEpoch = useRef(0);
+  const cancelRootRef = useRef<HTMLButtonElement | null>(null);
+  const cancelGrantRef = useRef<HTMLButtonElement | null>(null);
+  const cancelWriteRef = useRef<HTMLButtonElement | null>(null);
+  const cancelExecuteRef = useRef<HTMLButtonElement | null>(null);
+
+  useFocusWhenOpen(confirmRootId !== null, cancelRootRef);
+  useFocusWhenOpen(confirmGrantId !== null, cancelGrantRef);
+  useFocusWhenOpen(writeConfirm !== null, cancelWriteRef);
+  useFocusWhenOpen(executeConfirm !== null, cancelExecuteRef);
+  useEscapeToCancel(confirmRootId !== null, () => {
+    if (!rootBusy) {
+      setConfirmRootId(null);
+    }
+  });
+  useEscapeToCancel(confirmGrantId !== null, () => {
+    if (!grantBusy) {
+      setConfirmGrantId(null);
+    }
+  });
+  useEscapeToCancel(writeConfirm !== null, () => {
+    if (!writeBusy) {
+      setWriteConfirm(null);
+    }
+  });
+  useEscapeToCancel(executeConfirm !== null, () => {
+    if (!executeBusy) {
+      setExecuteConfirm(null);
+    }
+  });
 
   const loadRoots = useCallback(async (signal?: AbortSignal) => {
     const epoch = ++rootsEpoch.current;
@@ -936,7 +986,7 @@ function WorkspacePanel({
                           {locale.workspace.rootStateLabel}:{" "}
                           {revoked
                             ? locale.workspace.rootRevokedBadge
-                            : root.state}
+                            : rootStateLabel(root.state)}
                         </span>
                         <span className="text-xs text-muted-foreground">
                           {locale.workspace.rootVersionLabel.replace(
@@ -965,7 +1015,7 @@ function WorkspacePanel({
                             {locale.workspace.rootOperationsLabel}
                           </dt>
                           <dd className="text-break">
-                            {root.allowedOperations.join(", ")}
+                            {operationsLabel(root.allowedOperations)}
                           </dd>
                         </div>
                       </dl>
@@ -1005,6 +1055,7 @@ function WorkspacePanel({
                                 : locale.workspace.confirmRevokeRoot}
                             </Button>
                             <Button
+                              ref={cancelRootRef}
                               type="button"
                               variant="secondary"
                               size="md"
@@ -1274,7 +1325,7 @@ function WorkspacePanel({
                             {locale.workspace.grantOperationsLabelShort}
                           </dt>
                           <dd className="text-break">
-                            {grant.operations.join(", ")}
+                            {operationsLabel(grant.operations)}
                           </dd>
                         </div>
                       </dl>
@@ -1300,7 +1351,7 @@ function WorkspacePanel({
                               )
                               .replace(
                                 "{operations}",
-                                grant.operations.join(", "),
+                                operationsLabel(grant.operations),
                               )}
                           </p>
                           <div className="flex flex-wrap gap-2">
@@ -1320,6 +1371,7 @@ function WorkspacePanel({
                                 : locale.workspace.confirmRevokeGrant}
                             </Button>
                             <Button
+                              ref={cancelGrantRef}
                               type="button"
                               variant="secondary"
                               size="md"
@@ -1478,7 +1530,7 @@ function WorkspacePanel({
                 data-workspace="selected-grant"
               >
                 {selectedGrant !== null
-                  ? `${selectedGrant.grantId} · ${selectedGrant.workspaceId} · ${selectedGrant.relativePrefixes.join(", ")} · ${selectedGrant.operations.join(", ")}`
+                  ? `${selectedGrant.grantId} · ${selectedGrant.workspaceId} · ${selectedGrant.relativePrefixes.join(", ")} · ${operationsLabel(selectedGrant.operations)}`
                   : locale.workspace.noGrantSelected}
               </span>
             </div>
@@ -1636,7 +1688,7 @@ function WorkspacePanel({
                   <dt className="text-muted-foreground">
                     {locale.workspace.statKind}
                   </dt>
-                  <dd className="text-break">{statResult.kind}</dd>
+                  <dd className="text-break">{statKindLabel(statResult.kind)}</dd>
                 </div>
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <dt className="text-muted-foreground">
@@ -1788,6 +1840,7 @@ function WorkspacePanel({
                         : locale.workspace.confirmWrite}
                     </Button>
                     <Button
+                      ref={cancelWriteRef}
                       type="button"
                       variant="secondary"
                       size="md"
@@ -1978,6 +2031,7 @@ function WorkspacePanel({
                         : locale.workspace.confirmExecute}
                     </Button>
                     <Button
+                      ref={cancelExecuteRef}
                       type="button"
                       variant="secondary"
                       size="md"
@@ -2027,7 +2081,9 @@ function WorkspacePanel({
                         {locale.workspace.timedOutLabel}
                       </dt>
                       <dd data-workspace="execute-timed-out">
-                        {String(executeResult.timedOut)}
+                        {executeResult.timedOut
+                          ? locale.workspace.yes
+                          : locale.workspace.no}
                       </dd>
                     </div>
                     <div className="flex min-w-0 flex-col gap-0.5">
@@ -2035,7 +2091,9 @@ function WorkspacePanel({
                         {locale.workspace.outputTruncatedLabel}
                       </dt>
                       <dd data-workspace="execute-truncated">
-                        {String(executeResult.outputTruncated)}
+                        {executeResult.outputTruncated
+                          ? locale.workspace.yes
+                          : locale.workspace.no}
                       </dd>
                     </div>
                   </dl>

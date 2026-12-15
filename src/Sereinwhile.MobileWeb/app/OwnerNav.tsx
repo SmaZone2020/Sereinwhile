@@ -126,7 +126,7 @@ export function DesktopNavButtons({ section, onNavigate }: OwnerNavProps) {
             size="lg"
             aria-current={active ? "page" : undefined}
             onClick={() => onNavigate(item)}
-            className="shape-control h-10 w-full justify-start gap-2 px-3 text-sm font-normal"
+            className="shape-control h-11 w-full justify-start gap-2 px-3 text-sm font-normal"
             data-nav-item={item}
           >
             <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -217,7 +217,7 @@ export function SidebarLogout({
         size="lg"
         disabled={busy}
         onClick={onLogout}
-        className="shape-control control-outline h-10 w-full justify-start gap-2 px-3 text-sm font-normal"
+        className="shape-control control-outline h-11 w-full justify-start gap-2 px-3 text-sm font-normal"
         data-auth="logout"
       >
         <ArrowRightFromSquare aria-hidden="true" className="size-4 shrink-0" />

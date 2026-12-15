@@ -1,6 +1,6 @@
 # Web Client and UI Baseline
 
-Status: current on local `main` after SW-0072 working tree (adds Inbox communication policy/local notifications, richer Radar source/search/edit controls and a Workspace view on desktop sidebar + mobile overflow using existing 51 pinned beUI controls only; after SW-0071 plugin/studios, SW-0075 tool-calling/memory UI and SW-0070 autonomy; internal only).
+Status: current on local `main` after SW-0073 working tree (browser accessibility, localization completeness and performance/soak hardening on the v0.1 Web surface; after SW-0072 communication/Radar/Workspace, SW-0071 plugin/studios, SW-0075 tool-calling/memory UI and SW-0070 autonomy; internal only, uncommitted review). v0.1 supported UI surface is the Web browser only; native MAUI/WebView shells and native bridges are Not Implemented / Not Run (see `docs/platform/PLATFORM_MATRIX.md`).
 
 Owner: `src/Sereinwhile.MobileWeb` (React 19 + Vite + Tailwind 4). This is the
 working local chat client, not a finished product design. The UI pages will be
@@ -27,14 +27,19 @@ Supported query parameters:
 | Parameter | Values | Default |
 | --- | --- | --- |
 | `mode` | `chat`, `fixture` | `chat` |
-| `layout` | `mobile`, `desktop` | `mobile` below 768px, otherwise `desktop` |
+| `layout` | `mobile`, `desktop` | `mobile` below 768px, otherwise `desktop`; when omitted, switches automatically on viewport/zoom media changes |
 | `theme` | `light`, `dark` | `prefers-color-scheme` |
 | `view` | fixture shell view (`home`, `chat`, `discovery`, `more`) | `home` |
 | `state` | fixture state (`normal`, `loading`, `error`, `empty`, `long`) | `normal` |
 
-The real client reads `layout` and `theme` once at start. There is no in-app
-theme or layout switcher. The Host serves the built client from the same origin
-as the API; all API paths are relative.
+The real client reads `theme` once at start; explicit `layout` is fixed, while
+an omitted `layout` follows `matchMedia("(max-width: 767px)")` changes so
+viewport zoom/resize reflows into the independent mobile layout. There is no
+in-app theme or layout switcher. `html lang`/`data-locale` match the detected
+`en` or `zh-CN` locale (`?lang=` override, otherwise `navigator.languages`).
+The Host serves the built client from the same origin as the API; all API paths
+are relative. Skip-to-main was not added because beUI documents no Skip Link
+component and a custom focus-visible anchor would require policy approval.
 
 ## 2. Component map
 
@@ -70,9 +75,10 @@ as the API; all API paths are relative.
 | `app/RealMobileShell.tsx` | Mobile chat stack: roster -> conversations -> chat; optional owner bottom nav and composer inset handling. |
 | `app/WorkspaceLists.tsx` | `AgentRoster` and `ConversationList` with loading, error, empty and populated states; create-conversation action. |
 | `app/ChatView.tsx` | Conversation log, optimistic user bubble, streaming assistant bubble, persisted/optimistic image rendering, attachment previews, reasoning-effort selector, sources, failure/retry block, activity and `PromptInput` composer. |
-| `app/errors.ts`, `app/fieldClasses.ts`, `app/i18n.ts` | Error-code/Retry-After mapping, documented Input classNames tokens, locale + status label + date formatting helpers. |
+| `app/errors.ts`, `app/fieldClasses.ts`, `app/i18n.ts` | Error-code/Retry-After mapping, documented Input classNames tokens, locale + status label + date formatting helpers; supported locales metadata in `config/locales.json`. |
+| `app/useConfirmationKeys.ts` | Shared Escape-to-cancel and focus-on-open hooks for inline app-owned confirmations (no modal overlay, no custom controls). |
 | `app/FixtureApp.tsx`, `app/fixtures.ts`, `app/navigation.tsx`, `app/sections.tsx` | Fixture-only shell and synthetic content. Not part of the real API path. |
-| `locale.en.json`, `locale.zh-CN.json` | Runtime UI strings/error labels in both languages (parity checked by SW-0060 foundation test). |
+| `locale.en.json`, `locale.zh-CN.json` | Runtime UI strings/error labels in both languages (missing/extra/empty/placeholder/duplicate-key and static `locale.*` reference checks by SW-0060/SW-0073 foundation check). |
 
 The desktop and mobile shells share `useChatWorkspace` and the same presentational
 pieces where practical. They are deliberately different layouts, not one layout
@@ -532,13 +538,36 @@ restart persistence, secret/body scans, and Playwright desktop/mobile light/dark
 reduced-motion/zh-CN/320/390 with 19 screenshots under
 `tests/contracts/SW-0072/screenshots/`. SW-0063 and SW-0070 screenshot
 baselines are intentionally refreshed for the new review panel and switches.
+The SW-0073 browser accessibility, localization and performance/soak runner is:
+
+```sh
+$env:PG_BIN='C:\Program Files\PostgreSQL\18\bin'
+node tests/contracts/SW-0073/runner.mjs
+```
+
+It builds Host/Web, starts a disposable PostgreSQL cluster and real Host with
+the loopback synthetic provider for a bounded API soak (30 read/write
+iterations, response-time caps, stable `profile_fact` row count), then runs
+Playwright/Chromium browser checks for language detection/override and
+`html lang`, landmarks/accessible names/aria snapshot/live errors, keyboard
+focus, Escape-cancelled confirmations, reduced motion, forced-colors emulation,
+200% viewport-derived zoom and 320px reflow, >=44px touch targets, localized
+SW-0072 workspace values, initial load/API/DOM/listener budgets and bounded
+view-cycle soak. Budgets live in `config/performance-budgets.json` and are
+checked against the built dist by `tests/spikes/SW-0060/check-foundation.mjs`
+together with strict locale completeness (`config/locales.json`). 11 bounded
+screenshots are written under `tests/contracts/SW-0073/screenshots/`.
 The Docker end-to-end path is `node tests/contracts/SW-0032/runner.mjs`.
 
-Not Run / not claimed: native MAUI/WebView, real Android WebView or iOS
-WKWebView, real OS IME/keyboard, device rotation, safe-area on a physical device,
-screen reader, high-contrast or 200% zoom, Docker UI smoke, live paid provider
-calls or release packaging. Browser matrices are Chromium automation, not native
-validation; owner auth/session/management is covered by SW-0055/SW-0057/SW-0062,
+Not Run / not claimed: native MAUI/WebView (Windows/macOS/Android/iOS shells and
+native bridge are not implemented in v0.1), real OS IME/keyboard, physical
+safe-area/rotation/touch devices, real screen reader (VoiceOver/Narrator/
+TalkBack), OS high-contrast settings, native WebView 200% zoom, multi-tab/
+multi-user, Firefox/WebKit, Docker UI smoke, live paid provider calls or release
+packaging. Playwright reduced-motion/forced-colors/keyboard/touch/viewport-zoom
+and accessibility-tree checks are browser automation/emulation, not native
+validation; the SW-0073 runner does not claim real device or screen-reader
+coverage. Owner auth/session/management is covered by SW-0055/SW-0057/SW-0062,
 owner memory/profile/cognition by SW-0063, owner tasks/tools/inbox by
 SW-0064, owner Radar/World/Evolution by SW-0065, per-Agent autonomy/Cognition
 controls plus the opt-in model cycle by SW-0070, tool-calling/memory-review

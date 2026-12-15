@@ -36,6 +36,7 @@ import { formatDateTime, locale } from "./i18n";
 import type { OwnerSection } from "./OwnerNav";
 import { AgentScopeGate, OwnerScopedShell, type OwnerScopeData } from "./OwnerScopedShell";
 import type { ChatLayout } from "./RealChatApp";
+import { useEscapeToCancel } from "./useConfirmationKeys";
 import { isSafeResourcePath, localDateTimeInput } from "./scopeValidation";
 
 const ERROR_TABLE = locale.tools.errors as unknown as Record<string, string>;
@@ -243,6 +244,13 @@ function ToolsPanel({
       revokeCancelRef.current?.focus();
     }
   }, [revokeConfirm]);
+
+  useEscapeToCancel(revokeConfirm !== null, () => {
+    if (revokeBusy === null) {
+      setRevokeConfirm(null);
+      setRevokeError(null);
+    }
+  });
 
   const openSkill = async (name: string) => {
     if (selectedSkill === name && skillState === "ready") {

@@ -30,6 +30,7 @@ import { formatDateTime, locale } from "./i18n";
 import type { OwnerSection } from "./OwnerNav";
 import { AgentScopeGate, OwnerScopedShell, type OwnerScopeData } from "./OwnerScopedShell";
 import type { ChatLayout } from "./RealChatApp";
+import { useEscapeToCancel } from "./useConfirmationKeys";
 
 const ERROR_TABLE = locale.memory.errors as unknown as Record<string, string>;
 const EXTRACTION = locale.memory.extraction;
@@ -308,6 +309,19 @@ function MemoryPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLayout }
       candidateCancelRef.current?.focus();
     }
   }, [candidateDeleteConfirm]);
+
+  useEscapeToCancel(confirmation !== null, () => {
+    if (mutationBusy === null) {
+      setConfirmation(null);
+      setExcludeError(undefined);
+      setMutationError(null);
+    }
+  });
+  useEscapeToCancel(candidateDeleteConfirm !== null, () => {
+    if (candidateAction === null) {
+      setCandidateDeleteConfirm(null);
+    }
+  });
 
   const validateFilters = (
     candidate: RecallFilters,

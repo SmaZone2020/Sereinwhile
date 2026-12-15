@@ -94,7 +94,12 @@ export function LoginScreen({
           size={layout === "mobile" ? "compact" : "default"}
           className="view-reveal shape-surface w-full max-w-[420px] border-border bg-card"
         >
-          <form className="flex flex-col gap-5" onSubmit={submit} noValidate>
+          <form
+            className="flex flex-col gap-5"
+            onSubmit={submit}
+            noValidate
+            aria-busy={busy}
+          >
             <CardHeader>
               <h1 className="font-heading text-2xl tracking-tight text-foreground">
                 {locale.auth.title}

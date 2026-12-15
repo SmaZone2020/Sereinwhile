@@ -1666,6 +1666,7 @@
     "templatesError": "Reviewed prompt templates did not load.",
     "templatesEmpty": "No reviewed prompt templates are loaded on the Host.",
     "templateVersion": "Version {version}",
+    "versionShort": "v{version}",
     "templateVariables": "Variables: {variables}",
     "templateVariablesNone": "No variables",
     "versionsTitle": "Prompt versions",
@@ -1799,7 +1800,11 @@
     "manifestHashLabel": "Manifest SHA-256",
     "runtimeLabel": "Runtime",
     "codeLoadedLabel": "Code loaded",
+    "codeLoadedTrue": "Yes",
     "codeLoadedFalse": "No",
+    "runtimeValues": {
+      "metadata-only": "Metadata only"
+    },
     "capabilitiesValue": "Capabilities: {value}",
     "permissionsValue": "Permissions: {value}",
     "entrypointValue": "Entrypoint metadata: {value}",
@@ -1895,6 +1900,7 @@
     "disabledNotice": "Skill disabled.",
     "revokedNotice": "Skill revoked.",
     "versionValue": "Version {version}",
+    "versionShort": "v{version}",
     "statusLabel": "Status",
     "hashLabel": "SHA-256",
     "licenseValue": "License: {license}",
@@ -2091,6 +2097,15 @@
     "registering": "Registering…",
     "registeredNotice": "Workspace root registered.",
     "rootStateLabel": "State",
+    "rootStates": {
+      "Active": "Active",
+      "Locked": "Locked"
+    },
+    "operations": {
+      "Read": "Read",
+      "Write": "Write",
+      "Execute": "Execute"
+    },
     "rootVersionLabel": "Version {version}",
     "rootPrefixesLabel": "Prefixes",
     "rootOperationsLabel": "Operations",
@@ -2190,6 +2205,8 @@
     "stdoutLabel": "Standard output",
     "stderrLabel": "Standard error",
     "outputNone": "(empty)",
+    "yes": "Yes",
+    "no": "No",
     "fieldRequired": "This field is required.",
     "invalidList": "Enter a bounded comma-separated list.",
     "invalidOperations": "Use Read, Write and/or Execute.",

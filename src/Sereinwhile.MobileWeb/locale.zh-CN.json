@@ -1666,6 +1666,7 @@
     "templatesError": "已审核提示词模板未加载。",
     "templatesEmpty": "主机未加载已审核提示词模板。",
     "templateVersion": "版本 {version}",
+    "versionShort": "v{version}",
     "templateVariables": "变量：{variables}",
     "templateVariablesNone": "无变量",
     "versionsTitle": "提示词版本",
@@ -1799,7 +1800,11 @@
     "manifestHashLabel": "清单 SHA-256",
     "runtimeLabel": "运行时",
     "codeLoadedLabel": "已加载代码",
+    "codeLoadedTrue": "是",
     "codeLoadedFalse": "否",
+    "runtimeValues": {
+      "metadata-only": "仅元数据"
+    },
     "capabilitiesValue": "能力：{value}",
     "permissionsValue": "权限：{value}",
     "entrypointValue": "入口元数据：{value}",
@@ -1895,6 +1900,7 @@
     "disabledNotice": "技能已禁用。",
     "revokedNotice": "技能已撤销。",
     "versionValue": "版本 {version}",
+    "versionShort": "v{version}",
     "statusLabel": "状态",
     "hashLabel": "SHA-256",
     "licenseValue": "许可证：{license}",
@@ -2091,6 +2097,15 @@
     "registering": "正在注册…",
     "registeredNotice": "工作区根目录已注册。",
     "rootStateLabel": "状态",
+    "rootStates": {
+      "Active": "可用",
+      "Locked": "已锁定"
+    },
+    "operations": {
+      "Read": "读取",
+      "Write": "写入",
+      "Execute": "执行"
+    },
     "rootVersionLabel": "版本 {version}",
     "rootPrefixesLabel": "前缀",
     "rootOperationsLabel": "操作",
@@ -2190,6 +2205,8 @@
     "stdoutLabel": "标准输出",
     "stderrLabel": "标准错误",
     "outputNone": "（空）",
+    "yes": "是",
+    "no": "否",
     "fieldRequired": "此项必填。",
     "invalidList": "请输入有界的逗号分隔列表。",
     "invalidOperations": "请使用 Read、Write 和/或 Execute。",

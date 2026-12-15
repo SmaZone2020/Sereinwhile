@@ -342,3 +342,29 @@ html[data-right-dragging="true"] body {
     transition: none;
   }
 }
+
+/* OS high-contrast/forced-colors: keep focus, boundaries and content visible
+   while letting the platform own the palette. */
+@media (forced-colors: active) {
+  .workstation-shell {
+    background-image: none;
+  }
+
+  .app-shell .shape-card.bg-card,
+  .app-shell .shape-surface.bg-card {
+    box-shadow: none;
+  }
+
+  .app-shell :where(button, a, [tabindex]):focus-visible,
+  .input-field:focus-within,
+  .composer-surface:focus-within {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .control-outline,
+  .input-field,
+  .composer-surface {
+    border-color: ButtonText;
+  }
+}

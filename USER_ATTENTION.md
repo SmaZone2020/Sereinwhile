@@ -1,7 +1,74 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0072 committed on local main; supervisor verified)
-Updated by: supervised Round 15 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0073 committed on local main; supervisor verified)
+Updated by: supervised Round 16 implementation, verified by supervisor
+
+## SW-0073 browser accessibility, localization and performance/soak hardening (2026-12-15)
+
+Committed locally on `main`; no push/tag/release. Supervisor re-ran
+`node scripts/quality.mjs` and `node tests/contracts/SW-0073/runner.mjs` (API
+soak + browser accessibility/localization/performance checks passed). No
+Git identity change, `.env`/`certs/` edit, Docker volume destruction,
+live/paid calls or SW-0074 release packaging touched. **Scope decision:**
+v0.1's supported and validated UI surface is the Host-served **Web browser**.
+Production native MAUI/WebView shells (Windows/macOS/Android/iOS) and native
+bridges are **Not Implemented / Not Run** in this
+web-first slice; no native release claim is made. Real OS keyboard/IME, physical
+safe areas/rotation/touch devices, actual screen readers, OS high-contrast
+modes and native 200% zoom are explicitly **Not Run**.
+
+- **Accessibility (web):** boot loading/error states now expose `main`/`h1`
+  landmarks; setup/login/chat carry `aria-busy`/error semantics; all visible
+  controls have accessible names and every owner view has `main`/heading/nav
+  landmarks; shared `app/useConfirmationKeys.ts` moves confirmation focus to
+  Cancel and handles Escape on Control center revoke, Workspace write/revoke/
+  execute, Communication policy, Memory, World, Evolution, Tools, Tasks,
+  Plugins, Prompt Studio and Skill Studio confirmations; keyboard focus-visible
+  ring verified; mobile nav and app-owned actions >=44px; official Prompt
+  Input internal send/stop 32px and Switch 28px track height remain unchanged
+  component gaps; skip-to-main omitted because beUI has no official Skip Link
+  and a custom focus-visible anchor is blocked by component policy; layout
+  switches dynamically on the 767px media query when no explicit `layout` query
+  is given (zoom/reflow); `@media (forced-colors: active)` global CSS disables
+  ambient background while preserving system Highlight focus and token borders;
+  reduced-motion rules verified. No vendor edits; 51 pinned files unchanged;
+  no new icons/exceptions/direct lucide imports.
+- **Localization:** `config/locales.json`; strict en/zh-CN parity, empty value,
+  placeholder, duplicate-key and 1483 static `locale.*` reference checks in
+  `tests/spikes/SW-0060/check-foundation.mjs`; fixed untranslated Plugins
+  runtime/codeLoaded/confirm accessible names, Prompt/Skill version prefix,
+  Workspace root state/operations/stat kind/timeout/truncated booleans;
+  browser-language detection + `?lang=en|zh-CN` + `html[lang]`/`data-locale`
+  verified in browser.
+- **Performance/soak budgets:** `config/performance-budgets.json`; asset
+  ceilings checked against built dist (js 1,162,840 raw / 303,108 gzip B; css
+  47,258/10,030 B; total 1,210,636 B); new `tests/contracts/SW-0073/` runner
+  (disposable PostgreSQL + loopback synthetic provider + real Host + Playwright
+  Chromium; 11 bounded screenshots, no DEBUG captures). Observed final run:
+  initial load ~96 ms, 7 initial API requests, 125 initial/275 peak DOM nodes,
+  max 3 API requests per view switch, 0 DOM/listener/interval growth, API soak
+  30 iterations/120 requests p95 344 ms max 396 ms, `profile_fact` row count 1.
+- **Evidence commands:** `node scripts/quality.mjs` passed (24 contrast checks,
+  51 pinned files, 37 locale sections / 2011 leaf keys, asset budgets);
+  `PG_BIN=... node tests/contracts/SW-0073/runner.mjs` passed all phases;
+  `node tests/contracts/SW-0072/runner.mjs` passed all phases (19 SW-0072
+  screenshots refreshed); `node tests/contracts/SW-0017/runner.mjs` passed;
+  `node tests/contracts/SW-0017/browser.mjs` passed on rerun after documented
+  resume timing flake (45 SW-0017 screenshots refreshed); SW-0060 browser verify
+  passed after aligning stale expected tokens to approved-v1 (SW-0060
+  screenshots refreshed); SW-0006 fixture matrix passed 64 cases/0 failures
+  (67 SW-0006 baselines refreshed).
+- **Not Run:** native shells/bridges, real OS IME/keyboard, physical safe areas/
+  rotation/touch devices, actual screen readers, OS high-contrast, native 200%
+  zoom, Firefox/WebKit, Docker/SW-0032, live/paid calls, real multi-hour soak,
+  SW-0074 release packaging and refresh of remaining browser screenshot suites.
+  Browser emulation/automation is not native validation. Details in
+  `tests/contracts/SW-0073/README.md`, `docs/platform/PLATFORM_MATRIX.md` and
+  `docs/design-system/VISUAL_TESTING.md`.
+- **Supervisor attention:** review the web-first platform reporting, new
+  SW-0073 runner/configs/screenshots, refreshed SW-0017/SW-0072 baselines,
+  locale/budget static checks and commit atomically with `Refs: SW-0073` after
+  re-running gates. SW-0074 will refresh all remaining screenshot baselines.
 
 ## SW-0072 communication, richer Radar and workspace operations (2026-12-15)
 

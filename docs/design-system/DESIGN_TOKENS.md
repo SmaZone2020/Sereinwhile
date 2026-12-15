@@ -89,6 +89,7 @@ Places/placeholder 通过 `.composer-surface textarea::placeholder` 使用 `--mu
 - 字体：标题 Source Han Serif SC，正文/UI vivo Sans，等宽系统 fallback；只引用字体族名与声明 fallback，不打包字体二进制（见 [TYPOGRAPHY.md](TYPOGRAPHY.md)）。
 - 效果预算（`effectBudget`）：shell 一层低透明度 moss/gold radial 环境光；消息/视图进入单次 4px translate + opacity reveal（180/280ms）；真实流式忙碌时三点 calm opacity pulse；beUI Button 保留弹簧按压，无 hover scale/ripple；焦点环 2px + 2px offset；**无** blur/glass/neon/粒子/持续 shell 动画；不用 `backdrop-filter`。
 - `prefers-reduced-motion: reduce` 关闭 reveal、status pulse 和 CSS transition；vendored Motion 组件使用 `useReducedMotion`。
-- i18n：`locale.en.json` / `locale.zh-CN.json` 键与占位符一致；启动时根据 `?lang=` 覆盖（`en`、`zh-CN`、`zh*`、`en*`）否则跟随 `navigator.languages`，回退英文；`document.documentElement.lang` 与 `data-locale` 同步。聊天界面无硬编码 UI 文案。
+- `@media (forced-colors: active)`（SW-0073）：关闭环境径向渐变与卡片阴影，焦点外框使用系统 `Highlight`、控件边界使用 `ButtonText`，保持原生高对比度可见性；不修改 vendored 组件内部。
+- i18n：`locale.en.json` / `locale.zh-CN.json` 键/占位符/空值/重复键一致（`config/locales.json` 声明支持 locale，SW-0060 foundation 脚本同时校验源码 `locale.*` 静态引用与构建资源预算）；启动时根据 `?lang=` 覆盖（`en`、`zh-CN`、`zh*`、`en*`）否则跟随 `navigator.languages`，回退英文；`document.documentElement.lang` 与 `data-locale` 同步。聊天界面无硬编码 UI 文案。
 
 参考 [MDN corner-shape](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/corner-shape) 与 [SW-0060 evidence](../../tests/spikes/SW-0060/README.md)。

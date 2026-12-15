@@ -62,3 +62,13 @@ zoom and Docker UI smoke were Not Run.
 ### SW-0060 baseline — Digital Humanism beUI foundation (2026-12-15)
 
 实际渲染证据和命令见 [tests/spikes/SW-0060/README.md](../../tests/spikes/SW-0060/README.md)。基线截图在 `tests/spikes/SW-0060/screenshots/`：desktop 1440×900 / mobile 390×844 的 light/dark chat、reduced-motion、zh-CN（浏览器自动与 `?lang=zh-CN` override）、键盘焦点（桌面导航与移动端 composer）、以及模拟 `corner-shape: round` 降级。SW-0006 fixture 64-case 矩阵（显式 `locale="en-US"` 以保持英文断言确定性）会更新 `tests/spikes/SW-0006/screenshots/` 基线。浏览器检查记录：Chrome 158.0.8127.108 headless、superellipse 计算值、`@supports` 规则、token 对比、light/dark 切换、焦点 `:focus-visible` outline、composer focus-within、无水平溢出/外部请求、reduced-motion 禁用 CSS 动画与过渡、locale 自动检测与 query 覆盖。Native、真实 OS IME、屏幕阅读器、200% zoom/high-contrast 与真实主机 SW-0017 全矩阵未在本轮通过，详见 SW-0060 README。
+
+### SW-0073 baseline — browser accessibility, localization and performance/soak (2026-12-15)
+
+v0.1 唯一受支持/验证的 UI 面是 **Web 浏览器**；原生 MAUI/WebView 壳、原生桥与打包不在本轮实现（**Not Implemented / Not Run**），不作原生发布声明。
+
+真实渲染证据在 `tests/contracts/SW-0073/screenshots/`（11 张有界截图，无 DEBUG 捕获）：desktop 1440×900 light 确认框键盘焦点/Escape、forced-colors 仿真、reduced-motion、zh-CN Workspace、zh-CN Setup，desktop dark Control center，mobile 390×844 light Workspace、dark Control center、zh-CN Workspace，mobile 320×640 400% reflow，以及 desktop 640×512（视口折算 200% zoom）自动切换到独立移动布局。复现：`$env:PG_BIN='C:\Program Files\PostgreSQL\18\bin'; node tests/contracts/SW-0073/runner.mjs`（真实 Host + 一次性 PostgreSQL + 回环 synthetic provider + Playwright/Chromium 系统 Chrome 回退；仅回环请求）。
+
+实际通过浏览器验证：浏览器语言自动检测、`?lang=en`/`?lang=zh-CN` override 与 `html[lang]`/`data-locale` 同步；`main`/`nav`/`h1` 语义与无名称控件检查；`aria_snapshot()` 可访问性树语义；登录/引导错误 `role=alert`/`aria-invalid`/焦点回退；owner 桌面键盘 Tab 导航与 Enter 激活、焦点 `:focus-visible` 2px ring；Control center 撤销确认与 Workspace 写入确认的焦点移动到 Cancel、Escape 取消；reduced-motion 仿真下 reveal 动画/按钮过渡禁用；forced-colors 仿真下环境渐变禁用、焦点仍为 2px 系统高亮、token 边界保留；320×640（约 1280px 宽度 400%）与 640×512（约 1280×1024 的 200% 视口折算）无水平溢出、主导航/主要动作不裁剪、移动导航 6 个目标 >=44px 且可见应用按钮 >=44px（官方 Prompt Input 内部发送/停止 32px 与 Switch 轨道高度 28px 记为未修改组件缺口）；初始加载/API 请求/DOM 节点/视图切换请求数/重复循环 DOM 增长/受跟踪 window/document 监听器与 interval 增长均在 `config/performance-budgets.json` 预算内（观测值记录于 `tests/contracts/SW-0073/README.md`）；本地 API soak 验证重复读写后 `profile_fact` 行数稳定且 p95 延迟低于预算上限。
+
+模拟与真实边界：Keyboard 事件、reduced-motion、forced-colors、200%/400% 视口折算、触摸尺寸与可访问性树均通过 Playwright Chromium 仿真/自动化执行，**不是**真实 OS 键盘/IME、真实屏幕阅读器（VoiceOver/Narrator/TalkBack）、OS 高对比度主题、原生 WebView 200% zoom、物理触摸设备/安全区/旋转或 native shell 验证。按组件政策未新增 skip-to-main 可见链接：beUI 官方索引未提供 Skip Link 组件，自定义 focus-visible anchor 会违反官方组件唯一来源政策，已记录为缺口。所有原生平台相关项均为 **Not Run**（详见 `USER_ATTENTION.md` 与 `TODO.md`）。

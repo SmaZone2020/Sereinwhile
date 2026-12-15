@@ -38,6 +38,7 @@ import { formatDateTime, locale } from "./i18n";
 import type { OwnerSection } from "./OwnerNav";
 import { AgentScopeGate, OwnerScopedShell, type OwnerScopeData } from "./OwnerScopedShell";
 import type { ChatLayout } from "./RealChatApp";
+import { useEscapeToCancel, useFocusWhenOpen } from "./useConfirmationKeys";
 
 const SKILL_ERROR_TABLE = locale.skills.errors as unknown as Record<string, string>;
 const LAB_ERROR_TABLE = locale.lab.errors as unknown as Record<string, string>;
@@ -146,6 +147,24 @@ function SkillStudioPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLay
   const loadEpoch = useRef(0);
   const detailEpoch = useRef(0);
   const runsEpoch = useRef(0);
+  const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
+
+  useFocusWhenOpen(confirm !== null, confirmCancelRef);
+  useEscapeToCancel(confirm !== null, () => {
+    if (!confirmBusy) {
+      setConfirm(null);
+    }
+  });
+  const confirmTitle =
+    confirm === null
+      ? ""
+      : (confirm.action === "activate"
+          ? locale.skills.activateConfirmTitle
+          : confirm.action === "disable"
+            ? locale.skills.disableConfirmTitle
+            : locale.skills.revokeConfirmTitle)
+          .replace("{name}", confirm.record.name)
+          .replace("{version}", String(confirm.record.version));
 
   const loadSkills = useCallback(async (signal?: AbortSignal) => {
     const epoch = ++loadEpoch.current;
@@ -397,15 +416,9 @@ function SkillStudioPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLay
           ) : null}
 
           {confirm !== null ? (
-            <div className="flex flex-col gap-3 border-l-2 border-warning pl-3" role="alertdialog" aria-label={`${confirm.action} ${confirm.record.name}@${confirm.record.version}`} data-skills="confirm" data-confirm-action={confirm.action}>
+            <div className="flex flex-col gap-3 border-l-2 border-warning pl-3" role="alertdialog" aria-label={confirmTitle} data-skills="confirm" data-confirm-action={confirm.action}>
               <h3 className="font-heading text-base">
-                {(confirm.action === "activate"
-                  ? locale.skills.activateConfirmTitle
-                  : confirm.action === "disable"
-                    ? locale.skills.disableConfirmTitle
-                    : locale.skills.revokeConfirmTitle)
-                  .replace("{name}", confirm.record.name)
-                  .replace("{version}", String(confirm.record.version))}
+                {confirmTitle}
               </h3>
               <p className="text-break text-sm text-muted-foreground">
                 {confirm.action === "activate"
@@ -420,7 +433,7 @@ function SkillStudioPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLay
                     ? confirm.action === "activate" ? locale.skills.activating : confirm.action === "disable" ? locale.skills.disabling : locale.skills.revoking
                     : confirm.action === "activate" ? locale.skills.activateConfirmSubmit : confirm.action === "disable" ? locale.skills.disableConfirmSubmit : locale.skills.revokeConfirmSubmit}
                 </Button>
-                <Button type="button" variant="ghost" size="md" disabled={confirmBusy} onClick={() => setConfirm(null)} className="shape-control h-11" data-skills-action="confirm-cancel">
+                <Button ref={confirmCancelRef} type="button" variant="ghost" size="md" disabled={confirmBusy} onClick={() => setConfirm(null)} className="shape-control h-11" data-skills-action="confirm-cancel">
                   {locale.skills.confirmCancel}
                 </Button>
               </div>
@@ -450,7 +463,7 @@ function SkillStudioPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLay
                   <article key={key} className="flex min-w-0 flex-col gap-2 border-t border-border/70 pt-3" data-skills="row" data-skill-key={key}>
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-medium" data-skills-field="name">{record.name}</span>
-                      <span className="text-xs text-muted-foreground" data-skills-field="version">v{record.version}</span>
+                      <span className="text-xs text-muted-foreground" data-skills-field="version">{locale.skills.versionShort.replace("{version}", String(record.version))}</span>
                       <span className="text-xs" data-skills-field="status" data-status={record.status}>{skillStatusLabel(record.status)}</span>
                     </div>
                     <p className="text-break text-sm">{record.description}</p>

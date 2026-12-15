@@ -633,12 +633,65 @@ packaging that the wizard consumes.
 
 ### Round 15 — Native, accessibility and release polish (P1/P2)
 
-- [ ] **SW-0073 — Desktop/mobile native shells, accessibility, i18n, performance.**
+- [x] **SW-0073 — Desktop/mobile native shells, accessibility, i18n, performance.**
   Native MAUI/WebView packaging and validation where in scope, real OS
   IME/keyboard/safe-area/touch checks, screen reader/high-contrast/200% zoom,
   zh-CN/English locale resources, performance/soak budgets. Acceptance:
   untested platforms explicitly reported; accessibility and localization checks
   recorded; no release claim for untested platforms.
+  Status: Done for the web-first v0.1 scope (2026-12-15; supervisor re-ran quality and SW-0073 runner). Native shells and real-device checks remain explicitly Not Implemented / Not Run per the recorded scope decision.
+  Scope decision: production native MAUI/WebView shells (Windows/macOS/Android/
+  iOS) are not implemented in this v0.1 web-first slice; the only supported and
+  validated v0.1 UI surface is the Host-served Web browser. Native shells,
+  native bridge/PlatformAdapter, real OS keyboard/IME, physical safe areas/
+  rotation/touch devices, real screen readers, OS high-contrast and native
+  200% zoom are explicitly **Not Implemented / Not Run**; no release claim is
+  made for untested platforms (recorded in `docs/platform/PLATFORM_MATRIX.md`,
+  `NATIVE_BRIDGE.md`, `docs/13-ui-ux.md`, `VISUAL_TESTING.md`,
+  `USER_ATTENTION.md`).
+  Evidence (uncommitted): Web a11y fixes (`main`/`h1` boot states, `aria-busy`,
+  accessible confirmation focus + Escape via `app/useConfirmationKeys.ts` on
+  Control center/Workspace/Communication/Memory/World/Evolution/Tools/Tasks/
+  Plugins/Prompts/Skills, 44px mobile nav/app actions, 767px media-query layout
+  switch for zoom/reflow, `@media (forced-colors: active)` global token CSS,
+  reduced-motion verified); locale completeness hardening (`config/locales.json`,
+  strict duplicate-key/empty/placeholder/key parity + 1483 static `locale.*`
+  references in `tests/spikes/SW-0060/check-foundation.mjs`, fixed untranslated
+  Plugins runtime/codeLoaded/confirm names, Prompt/Skill version prefix,
+  Workspace state/operation/kind/boolean labels, en/zh-CN + `?lang` + `html lang`);
+  `config/performance-budgets.json` asset/browser/soak ceilings checked against
+  built dist (js 1,162,840 raw / 303,108 gzip B; css 47,258/10,030 B; total
+  1,210,636 B) and new `tests/contracts/SW-0073/` real-Host/disposable-PostgreSQL/
+  synthetic-provider/Playwright runner (11 bounded screenshots; observed
+  initial load ~96 ms, 7 initial API requests, 125 initial/275 peak DOM nodes,
+  max 3 API requests per view switch, DOM/listener/interval growth 0 in final
+  run, API soak 30 iterations/120 requests p95 344 ms max 396 ms, stable
+  `profile_fact` row count 1; browser-language/`?lang`/`html lang`, landmarks/
+  accessible names/aria snapshot/live errors, keyboard focus, confirm Escape,
+  reduced motion, forced-colors emulation, 200%/320px reflow, 44px targets,
+  localized Workspace labels). Commands run: `node scripts/quality.mjs`
+  (passed: 51 pinned files, 37 locale sections/2011 leaf keys, 24 contrast
+  checks), `node tests/contracts/SW-0073/runner.mjs` with PG_BIN (passed all
+  phases), `node tests/contracts/SW-0072/runner.mjs` (passed all phases;
+  refreshed 19 SW-0072 screenshot baselines), `node tests/contracts/SW-0017/runner.mjs`
+  (passed), `node tests/contracts/SW-0017/browser.mjs` (passed on rerun after
+  documented resume timing flake; refreshed 45 SW-0017 screenshot baselines),
+  `py -3 tests/spikes/SW-0060/verify.py` (passed 0 failures after aligning
+  stale SW-0060 expected tokens to approved-v1 #F1F3EB/#6F8C61/#65776B/#78897C;
+  refreshed SW-0060 baseline screenshots) and `py -3 tests/spikes/SW-0006/verify.py`
+  (64 fixture cases, 0 failures; refreshed 67 stale SW-0006 fixture baselines).
+  Component policy: 51 pinned beUI files unchanged, no vendor edits/new
+  components/direct lucide imports/exception changes; skip-to-main omitted
+  (no official Skip Link component; custom visible link blocked by policy);
+  Prompt Input internal 32px send/stop and Switch 28px track height recorded as
+  unchanged component gaps. Not Run: native shells/bridges, real OS IME/
+  keyboard/screen reader/OS high contrast/native 200% zoom/physical touch/safe
+  area/rotation, Firefox/WebKit, Docker/SW-0032, live/paid calls, real multi-hour
+  soak, SW-0074 release packaging/baseline refresh of other browser suites.
+  Supervisor attention: review web-first scope/reporting docs, new runner +
+  screenshots, refreshed SW-0017/SW-0072 baselines (SW-0074 will refresh all
+  remaining baselines), locale/budget configs and commit atomically with
+  `Refs: SW-0073`.
 
 ### Round 16 — Open-source release readiness (P0 final)
 

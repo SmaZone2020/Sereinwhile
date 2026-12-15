@@ -39,6 +39,7 @@ import { formatDateTime, locale } from "./i18n";
 import type { OwnerSection } from "./OwnerNav";
 import { AgentScopeGate, OwnerScopedShell, type OwnerScopeData } from "./OwnerScopedShell";
 import type { ChatLayout } from "./RealChatApp";
+import { useEscapeToCancel } from "./useConfirmationKeys";
 
 const ERROR_TABLE = locale.evolution.errors as unknown as Record<string, string>;
 const PROPOSAL_KINDS = ["Skill", "Prompt", "Rule", "Plugin"] as const;
@@ -316,6 +317,19 @@ function EvolutionPanel({
     }
     abortCancelRef.current?.focus();
   }, [abortId]);
+
+  useEscapeToCancel(confirm !== null, () => {
+    if (confirmBusy === null) {
+      setConfirm(null);
+      setProposalError(null);
+    }
+  });
+  useEscapeToCancel(abortId !== null, () => {
+    if (!abortBusy) {
+      setAbortId(null);
+      setExperimentError(null);
+    }
+  });
 
   const refreshAll = () => {
     if (proposalsState === "loading" || experimentsState === "loading") {

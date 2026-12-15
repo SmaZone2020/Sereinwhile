@@ -28,14 +28,14 @@ PROFILES = {
 
 TOKENS = {
     "light": {
-        "background": "#f6f7f2",
+        "background": "#f1f3eb",
         "foreground": "#151d19",
-        "primary": "#78966b",
+        "primary": "#6f8c61",
         "ring": "#6b5120",
         "ringRgb": "rgb(107, 81, 32)",
-        "controlBorder": "rgb(125, 143, 131)",
+        "controlBorder": "rgb(101, 119, 107)",
         "mutedForeground": "rgb(79, 94, 83)",
-        "bodyBg": "rgb(246, 247, 242)",
+        "bodyBg": "rgb(241, 243, 235)",
         "bodyFg": "rgb(21, 29, 25)",
     },
     "dark": {
@@ -44,7 +44,7 @@ TOKENS = {
         "primary": "#b6c9a5",
         "ring": "#e2c88f",
         "ringRgb": "rgb(226, 200, 143)",
-        "controlBorder": "rgb(102, 118, 107)",
+        "controlBorder": "rgb(120, 137, 124)",
         "mutedForeground": "rgb(169, 183, 172)",
         "bodyBg": "rgb(21, 29, 25)",
         "bodyFg": "rgb(246, 247, 242)",

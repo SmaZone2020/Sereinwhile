@@ -145,7 +145,7 @@ function AgentSelector({
             variant="secondary"
             size="md"
             aria-label={`${locale.scoped.agentLabel}: ${activeAgent.name}`}
-            className="shape-control control-outline max-w-full gap-2"
+            className="shape-control control-outline h-11 max-w-full gap-2"
             data-agent-selector="trigger"
           >
             <span className="min-w-0 max-w-[220px] truncate">
@@ -215,7 +215,7 @@ export function AgentScopeGate({
           type="button"
           variant="secondary"
           size="sm"
-          className="shape-control control-outline"
+          className="shape-control control-outline h-11"
           onClick={scope.onReloadAgents}
         >
           {locale.scoped.retry}
@@ -248,7 +248,7 @@ export function AgentScopeGate({
             type="button"
             variant="primary"
             size="md"
-            className="shape-control"
+            className="shape-control h-11"
             onClick={() => scope.onNavigate("control")}
           >
             {locale.scoped.openControlCenter}

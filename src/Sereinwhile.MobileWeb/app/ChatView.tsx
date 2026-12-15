@@ -296,11 +296,13 @@ function EffortSelector({
   options,
   value,
   disabled,
+  mobile,
   onChange,
 }: {
   options: string[];
   value: string | null;
   disabled: boolean;
+  mobile: boolean;
   onChange: (value: string) => void;
 }) {
   if (options.length === 0 || value === null) {
@@ -316,7 +318,10 @@ function EffortSelector({
           size="sm"
           disabled={disabled}
           aria-label={locale.real.effort.triggerLabel.replace("{effort}", label)}
-          className="shape-control h-8 shrink-0 gap-1 px-2 text-xs text-muted-foreground"
+          className={cn(
+            "shape-control shrink-0 gap-1 text-xs text-muted-foreground",
+            mobile ? "min-h-11 px-3" : "h-8 px-2",
+          )}
           data-chat="effort-trigger"
           data-effort={value}
         >
@@ -581,6 +586,7 @@ export function ChatView({
         role="log"
         aria-label={locale.real.logLabel}
         aria-live="polite"
+        aria-busy={busy}
         className="scroll-region flex-1 px-4 sm:px-6"
         data-chat="messages"
       >
@@ -660,7 +666,7 @@ export function ChatView({
               type="button"
               variant="secondary"
               size="lg"
-              className="shape-control control-outline mt-2 h-8 px-3 text-xs"
+              className="shape-control control-outline mt-2 h-11 px-3 text-xs"
               onClick={onRetry}
             >
               {locale.real.retry}
@@ -707,7 +713,10 @@ export function ChatView({
                         variant="ghost"
                         size="icon"
                         aria-label={locale.real.images.remove.replace("{name}", attachment.name)}
-                        className="shape-control size-8 shrink-0"
+                        className={cn(
+                          "shape-control shrink-0",
+                          variant === "mobile" ? "size-11" : "size-8",
+                        )}
                         onClick={() => removeAttachment(attachment.localId)}
                       >
                         <Xmark aria-hidden="true" className="size-3.5" />
@@ -748,7 +757,10 @@ export function ChatView({
                       variant="ghost"
                       size="icon"
                       aria-label={locale.real.images.attach}
-                      className="shape-control size-8 shrink-0 text-muted-foreground"
+                      className={cn(
+                        "shape-control shrink-0 text-muted-foreground",
+                        variant === "mobile" ? "size-11" : "size-8",
+                      )}
                       disabled={busy || readingImages}
                       onClick={() => fileInputRef.current?.click()}
                       data-chat="attach-image"
@@ -760,6 +772,7 @@ export function ChatView({
                     options={effortOptions}
                     value={effort}
                     disabled={busy}
+                    mobile={variant === "mobile"}
                     onChange={setEffort}
                   />
                 </>

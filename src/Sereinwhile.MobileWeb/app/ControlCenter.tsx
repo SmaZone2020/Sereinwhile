@@ -35,6 +35,7 @@ import {
   type OwnerSection,
 } from "./OwnerNav";
 import type { ChatLayout } from "./RealChatApp";
+import { useEscapeToCancel, useFocusWhenOpen } from "./useConfirmationKeys";
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -138,6 +139,7 @@ export function ControlCenter({
 
   const nameRef = useRef<HTMLInputElement | null>(null);
   const budgetRef = useRef<HTMLInputElement | null>(null);
+  const revokeCancelRef = useRef<HTMLButtonElement | null>(null);
   const statusRetryRef = useRef<{
     key: string;
     commandId: string;
@@ -231,6 +233,13 @@ export function ControlCenter({
   const refresh = () => {
     setReloadKey((key) => key + 1);
   };
+
+  useFocusWhenOpen(revokeConfirm, revokeCancelRef);
+  useEscapeToCancel(revokeConfirm, () => {
+    if (detailBusy === null) {
+      setRevokeConfirm(false);
+    }
+  });
 
   const selectedAgent =
     agents.find((agent) => agent.agentId === selectedId) ?? null;
@@ -429,7 +438,7 @@ export function ControlCenter({
             size="md"
             disabled={!providerReady || agentsState === "loading"}
             onClick={openCreateForm}
-            className="shape-control control-outline gap-1.5"
+            className="shape-control control-outline h-11 gap-1.5"
             data-control="new-agent"
           >
             <Plus aria-hidden="true" className="size-4" />
@@ -457,7 +466,7 @@ export function ControlCenter({
               type="button"
               variant="secondary"
               size="sm"
-              className="shape-control control-outline"
+              className="shape-control control-outline h-11"
               onClick={refresh}
             >
               {locale.boot.retry}
@@ -600,7 +609,7 @@ export function ControlCenter({
             size="md"
             disabled={formBusy}
             onClick={closeCreateForm}
-            className="shape-control control-outline w-full sm:w-auto"
+            className="shape-control control-outline h-11 w-full sm:w-auto"
           >
             {locale.control.cancel}
           </Button>
@@ -609,7 +618,7 @@ export function ControlCenter({
             variant="primary"
             size="md"
             disabled={formBusy || !providerReady}
-            className="shape-control w-full sm:w-auto"
+            className="shape-control h-11 w-full sm:w-auto"
             data-control="create-submit"
           >
             {formBusy ? locale.control.creating : locale.control.create}
@@ -782,7 +791,7 @@ export function ControlCenter({
               onClick={() => {
                 void applyHostRoute(selectedAgent);
               }}
-              className="shape-control control-outline self-start"
+              className="shape-control control-outline h-11 self-start"
               data-control-action="apply-route"
             >
               {detailBusy === "model"
@@ -816,7 +825,7 @@ export function ControlCenter({
                 onClick={() => {
                   void mutateStatus(selectedAgent, "pause");
                 }}
-                className="shape-control control-outline"
+                className="shape-control control-outline h-11"
                 data-control-action="pause"
               >
                 {detailBusy === "pause"
@@ -833,7 +842,7 @@ export function ControlCenter({
                 onClick={() => {
                   void mutateStatus(selectedAgent, "resume");
                 }}
-                className="shape-control control-outline"
+                className="shape-control control-outline h-11"
                 data-control-action="resume"
               >
                 {detailBusy === "resume"
@@ -851,7 +860,7 @@ export function ControlCenter({
                   setRevokeConfirm(true);
                   setDetailError(null);
                 }}
-                className="shape-control text-destructive"
+                className="shape-control h-11 text-destructive"
                 data-control-action="revoke"
               >
                 {locale.control.revoke}
@@ -880,12 +889,14 @@ export function ControlCenter({
               </p>
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <Button
+                  ref={revokeCancelRef}
                   type="button"
                   variant="secondary"
                   size="md"
                   disabled={detailBusy !== null}
                   onClick={() => setRevokeConfirm(false)}
-                  className="shape-control control-outline"
+                  className="shape-control control-outline h-11"
+                  data-control-action="revoke-cancel"
                 >
                   {locale.control.revokeCancel}
                 </Button>
@@ -897,7 +908,7 @@ export function ControlCenter({
                   onClick={() => {
                     void mutateStatus(selectedAgent, "revoke");
                   }}
-                  className="shape-control text-destructive"
+                  className="shape-control h-11 text-destructive"
                   data-control-action="revoke-confirm"
                 >
                   {detailBusy === "revoke"
@@ -937,7 +948,7 @@ export function ControlCenter({
               type="button"
               variant="secondary"
               size="sm"
-              className="shape-control control-outline"
+              className="shape-control control-outline h-11"
               onClick={() => {
                 void loadAudit();
               }}
@@ -1036,7 +1047,7 @@ export function ControlCenter({
               type="button"
               variant="secondary"
               size="sm"
-              className="shape-control control-outline"
+              className="shape-control control-outline h-11"
               onClick={() => {
                 void loadStats();
               }}
@@ -1211,7 +1222,7 @@ export function ControlCenter({
               size="md"
               disabled={agentsState === "loading"}
               onClick={refresh}
-              className="shape-control control-outline gap-2"
+              className="shape-control control-outline h-11 gap-2"
               data-control="refresh"
             >
               <ArrowRotateRight aria-hidden="true" className="size-4" />
