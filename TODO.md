@@ -703,8 +703,88 @@ packaging that the wizard consumes.
   soaks; produce versioned container image/release notes. Acceptance: clean
   checkout builds and passes documented gates; release tag/push/publish happens
   only after explicit user authorization for those actions.
+  Status: Review (2026-12-15; local `0.1.0-rc.1` release-candidate changes left
+  uncommitted for supervisor review/verification/commit; no Git tag, push,
+  image publish or public release performed — all pending explicit owner
+  authorization).
+  Evidence: `VERSION` = `0.1.0-rc.1`; Dockerfile `ARG VERSION` default
+  `0.1.0-rc.1` plus OCI title/description/version/Apache-2.0 labels; compose
+  Host image default `sereinwhile-host:0.1.0-rc.1` with `VERSION` build arg and
+  documented local `docker build`; `.dockerignore` hardened (`.env.*`, `certs`);
+  bilingual README/quickstart rewritten for the web-first v0.1 release candidate
+  (design-spec v0.3.0 kept distinct; clean owner-auth install, one-time setup
+  code, explicit dev no-auth warning, host-only `AI_*`/`SEREINWHILE_*`, isolated
+  Web-only supported surface, additive migrations 1–18 + autonomy opt-in note,
+  upgrade/backup notes, links to docs/license/notice); `docs/releases/v0.1.0-rc.1.md`
+  release notes with scope, highlights, breaking/upgrade notes, install/run,
+  configuration/security, verification evidence, limitations/risks, license and
+  pending-owner-authorization statement; CHANGELOG consolidated into
+  `## 0.1.0-rc.1 — 2026-12-15` (no Unreleased placeholder; duplicate SW-0070
+  line removed); SECURITY/CONTRIBUTING rewritten for v0.1.0-rc.1 without
+  inventing contacts; `.github/ISSUE_TEMPLATE/{bug_report,feature_request}.md`,
+  `config.yml` and `.github/PULL_REQUEST_TEMPLATE.md` added with
+  secrets/private-data/private-security-reporting warnings; GIT_CONVENTIONS
+  updated; NOTICE/ASSET_LICENSES/DESIGN/TYPOGRAPHY/profiles-lvy-ma/DECISIONS/
+  README aligned with 2026-12-15 owner confirmations (vivo Sans family reference
+  only, no binary; user-provided avatar copyright remains owner/user as
+  provided; Source Han OFL notes unchanged; LICENSE copyright line added without
+  altering Apache-2.0 terms); API_CONTRACT/DATABASE_SCHEMA (migration catalog
+  count 1–18 and SW-0072 route rows)/WEB_CLIENT/ARCHITECTURE/ROADMAP/VALIDATION/
+  USER_ATTENTION synced; new deterministic
+  `tests/contracts/SW-0074/release-check.mjs` + README (32 checks).
+  Verification (2026-12-15, Windows; Node 24.13.0; .NET SDK 11.0.101 targeting
+  net10.0; Python 3.14.5 + Playwright; PG_BIN=`C:\Program Files\PostgreSQL\18\bin`;
+  Docker Compose v5.5.0): `node scripts/quality.mjs` passed (`[quality] all
+  checks passed`; 51 pins, 37 locale sections/2011 leaf keys, 24 contrast
+  checks, 6 asset budgets JS 1,162,840/303,108 B, CSS 47,258/10,030 B, total
+  1,210,636 B); `node scripts/backend-contracts.mjs` passed SW-0058/0057/0056/
+  0055 (291.1s); `node tests/contracts/SW-0032/runner.mjs` passed non-Docker
+  bind/Compose checks, Docker runtime smoke NOT RUN (daemon unavailable) and
+  `docker compose config` (default + dev) passed with image/version/read-only
+  markers; `py -3 tests/spikes/SW-0060/verify.py` passed 0 failures (11
+  screenshots) and `py -3 tests/spikes/SW-0006/verify.py` passed 64 cases 0
+  failures (67 screenshots); `SW-0017/browser.mjs` passed on attempt 3 (40
+  matrix cases + interaction 0 failures, request boundary, resume after Host
+  restart; 45 screenshots verified/refreshed, 8 changed; attempt 1 matrix
+  600s timeout, attempt 2 known resume timing failure); `SW-0061` passed on
+  attempt 3 (matrix 0 failures, 5 high-effort image requests, persisted image
+  history after restart; 17 screenshots; earlier attempts hit timing-sensitive
+  effort-menu/focus and attachment-validation flakes; no app code change);
+  `SW-0062` passed all phases (34 screenshots), `SW-0063` main+loops (27),
+  `SW-0064` main+empty (37), `SW-0065` passed on attempt 3 after updating two
+  stale verify assertions in `tests/contracts/SW-0065/verify.py` to SW-0072's
+  rich Radar payload (`allowedSourceIds`/`searchTerms`, `expectedVersion` on
+  opt-in/pause; attempts 1–2 failed those assertions; 31 screenshots),
+  `SW-0070` (16), `SW-0071` (36), `SW-0072` (19 screenshots/15 changed),
+  `SW-0073` (11 screenshots/10 changed; API soak 30 iterations/120 requests p95
+  572.4 ms max 690.0 ms, profile_fact rows 1; initial load 241.3 ms, 7 API
+  requests, 125 initial/275 peak DOM, 0 growth), `SW-0075` (22);
+  `node tests/contracts/SW-0074/release-check.mjs` passed 32 checks;
+  `git diff --check` clean (LF→CRLF advisories only); no tracked or untracked
+  DEBUG captures/`__pycache__`/`.pyc`/`bin`/`obj`/`.env`/certs artifacts.
+  Not Run: Docker local image build/image ID/size and SW-0032 Docker runtime
+  smoke (Docker daemon unavailable: npipe missing), native MAUI/WebView shells
+  and real OS keyboard/IME/screen-reader/high-contrast/native zoom/physical
+  device checks, Firefox/WebKit/Safari, live/paid provider calls, real
+  multi-hour soak, and supervisor post-commit clean-worktree gate.
+  Owner actions pending: supervisor review/atomic commit (`Refs: SW-0074`);
+  explicit authorization for annotated tag `v0.1.0-rc.1`, push, image publish
+  and public release — none occurred.
 
 ### Owner decisions (2026-12-15)
+
+- Release-candidate licensing (SW-0074, 2026-12-15): owner confirmed vivo Sans
+  and the user-provided `profiles/lvy-ma/avatar.jpg` are available for
+  open-source repository and public release use. No vivo Sans font binary is
+  bundled (CSS family reference + declared fallback only; exact package terms
+  still required before adding any binary); avatar copyright remains with the
+  owner/user as provided, no fabricated third-party license; Source Han Serif
+  OFL 1.1 conditions remain unchanged.
+- Release-candidate versioning (SW-0074, 2026-12-15): local software release
+  candidate is `0.1.0-rc.1` (independent of the v0.3.0 design archive). Creating
+  the `v0.1.0-rc.1` tag, pushing, publishing images or issuing a public release
+  requires separate explicit owner authorization after supervisor review; none
+  is authorized by this preparation round.
 
 - Product scope: single-owner self-hosted v0.1; multi-user/OIDC/paired devices
   remain later milestones.

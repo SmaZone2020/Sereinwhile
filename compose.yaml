@@ -84,9 +84,12 @@ services:
     logging: *default-logging
 
   host:
+    image: ${SEREINWHILE_HOST_IMAGE:-sereinwhile-host:0.1.0-rc.1}
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        VERSION: ${SEREINWHILE_VERSION:-0.1.0-rc.1}
     restart: on-failure:5
     depends_on:
       db:

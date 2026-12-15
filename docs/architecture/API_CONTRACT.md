@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on local `main` after SW-0072 working tree (adds communication policy/local notification endpoints, richer reviewed Radar source/search + versioned per-topic controls, and authorization-backed workspace root/grant/file/execute operations; after SW-0071 plugin/studios, SW-0075 tool-calling/memory extraction, SW-0070 autonomy; internal only).
+Status: current for software release candidate `0.1.0-rc.1` (2026-12-15) on local `main`, including SW-0072 communication policy/local notification endpoints, richer reviewed Radar source/search + versioned per-topic controls, and authorization-backed workspace root/grant/file/execute operations; SW-0073 web accessibility/localization/performance hardening (no API route changes); and prior SW-0071 plugin/studios, SW-0075 tool-calling/memory extraction and SW-0070 autonomy. Independent of the v0.3.0 design archive; no formal API versioning guarantee beyond this release candidate.
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`, `HostAuthContracts.cs`)
 and `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is
@@ -150,6 +150,15 @@ camelCase; null optional fields are omitted.
 | POST | `/api/agents/{agentId}/skills/{name}/versions/{version}/activate` (also `/disable`, `/revoke`) | none | `StudioSkillResponseDto` | Lifecycle transitions (reviewed/disabled -> Active; Active -> Disabled; Revoked terminal and unrecoverable without a new version); audit required. |
 | GET/POST | `/api/agents/{agentId}/lab/evaluations` | target JSON on POST | `LabEvaluationListDto` / `LabEvaluationResponseDto` | Durable deterministic local evaluation over Prompt/Skill version, Evolution proposal or bounded inline fixture; six fixed checks; no model/network call and no auto-apply; audit required on POST. |
 | GET | `/api/agents/{agentId}/lab/evaluations/{runId}` | none | `LabEvaluationResponseDto` | Retrieve a persisted Lab evaluation. |
+| GET/PUT | `/api/agents/{agentId}/communication/policy` | policy JSON on PUT | `CommunicationPolicyDto` | Owner-authenticated/audited default-off communication policy with optimistic version. |
+| POST | `/api/agents/{agentId}/communication/evaluate` | message/score JSON | `CommunicationEvaluationDto` | Owner-triggered deterministic policy evaluation; only explicit `local-inbox` creates a local notification + receipt (no OS popup/network). |
+| GET | `/api/agents/{agentId}/communication/notifications` (plus `/{notificationId}/read`), `/evaluations`, `/receipts` | optional `limit` 1-100 | list DTOs | Owner-authenticated local notification/evaluation/receipt reads; read mutation audited. |
+| GET | `/api/agents/{agentId}/radar/sources` | none | reviewed source catalog | Host-configured reviewed Radar sources (no URLs/credentials). |
+| PUT | `/api/agents/{agentId}/radar/topics/{topicId}` | topic JSON + `expectedVersion` | `RadarTopicDto` | Versioned richer topic update (source ids/search terms); 409 on conflict; audit required. |
+| GET/POST/PUT | `/api/workspace/roots` (plus `/api/workspace/roots/{workspaceId}`, `/revoke`) | root JSON + `expectedVersion` on update/revoke | workspace root DTOs | Owner-scoped registered absolute workspace roots, prefixes/operations/state, optimistic version, required audit. |
+| GET/POST | `/api/agents/{agentId}/workspace/grants` (plus `/{grantId}/revoke`) | grant JSON | workspace grant DTOs | Owner/Agent-scoped narrowing grants with optional expiry, revoke and required audit. |
+| GET | `/api/workspace/commands` | none | configured command names/catalog | Host-configured allowlisted workspace command metadata (no secrets). |
+| POST | `/api/agents/{agentId}/workspace/operations` | `{grantId, operation, relativePath, ...}` | bounded operation result / file content | Authorization-backed Read/List/Stat/Write/Execute with path rechecks, 64 KiB text bounds, SHA-256 write guard, no shell, fail-closed audit. |
 
 `agentId` and `conversationId` are GUID path segments. An unknown or cross-owner
 id is reported as not found; existence is not disclosed.
@@ -1237,9 +1246,10 @@ tracked ordered schema catalog) and:
 - Multi-owner identity, OIDC/roles and per-route roles. Browser onboarding/login
   and the owner-authenticated control center are implemented in SW-0062;
   provider route/endpoint/key creation remains host env or Admin CLI only.
-- Conversation rename/delete, message pagination, search, attachments,
-  unrestricted autonomous tool execution, background jobs or scheduler/outbox
-  operator UI.
+- Conversation rename/delete, message pagination, search, edit/regenerate
+  branching, unrestricted autonomous tool execution, background jobs or
+  scheduler/outbox operator UI. Persisted chat images (SW-0061) and
+  reasoning-effort selection are implemented.
 - Stream resume/replay from a cursor; the client reloads the conversation.
 - Plugin runtime loading/execution/sandbox, plugin capability grants, external
   plugin process protocol and Skill runtime routing/execution. SW-0071 adds
@@ -1256,8 +1266,9 @@ tracked ordered schema catalog) and:
   with read-only/approval policy, and reviewed pending memory extraction
   candidates; there is no automatic external action or auto-committed memory and
   the browser never runs a loop or applies/installs an evolution proposal.
-- A public versioning scheme. Treat this as an internal MVP contract; additive
-  fields are preferred, but no compatibility guarantee is claimed.
+- A public/formal API versioning scheme or compatibility guarantee beyond the
+  v0.1.0-rc.1 release candidate. Additive fields are preferred; clients must
+  still tolerate the documented wire contract exactly.
 
 See [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for the persisted state and
 [WEB_CLIENT.md](WEB_CLIENT.md) for the current React client and its gaps.

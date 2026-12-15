@@ -15,4 +15,6 @@ tests
 **/.vite
 
 .env
+.env.*
 .env.local
+certs

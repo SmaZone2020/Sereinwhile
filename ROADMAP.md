@@ -1,5 +1,5 @@
 # Roadmap
-Design package v0.3.0-design is independent of software versions. See [delivery/QA](docs/14-roadmap-qa.md) and [TODO](TODO.md).
+Design package v0.3.0-design is independent of software versions. The software release candidate prepared in this repository is `0.1.0-rc.1` (web-first single-owner v0.1 slice; see [release notes](docs/releases/v0.1.0-rc.1.md)); tag/push/publish await explicit owner authorization. The milestone table below remains the long-term roadmap. See [delivery/QA](docs/14-roadmap-qa.md) and [TODO](TODO.md).
 
 | Software milestone | Exit |
 |---|---|
@@ -13,4 +13,4 @@ Design package v0.3.0-design is independent of software versions. See [delivery/
 | v1.0 | Daily-use cognitive agent; verified safety and UX gates |
 | v2.0 | Optional Commons, multi-instance ecosystem, cloud services |
 
-No dates promised. Safety and controls ship with each slice. macOS/iOS after platform tests, Linux initially Web. No published release or implementation implied.
+No dates promised. Safety and controls ship with each slice. macOS/iOS after platform tests, Linux initially Web. This roadmap does not imply every milestone is implemented; the current executable release candidate scope is recorded in [docs/releases/v0.1.0-rc.1.md](docs/releases/v0.1.0-rc.1.md) and [TODO](TODO.md).

@@ -1,6 +1,6 @@
 # Web Client and UI Baseline
 
-Status: current on local `main` after SW-0073 working tree (browser accessibility, localization completeness and performance/soak hardening on the v0.1 Web surface; after SW-0072 communication/Radar/Workspace, SW-0071 plugin/studios, SW-0075 tool-calling/memory UI and SW-0070 autonomy; internal only, uncommitted review). v0.1 supported UI surface is the Web browser only; native MAUI/WebView shells and native bridges are Not Implemented / Not Run (see `docs/platform/PLATFORM_MATRIX.md`).
+Status: current for software release candidate `0.1.0-rc.1` (2026-12-15) on local `main`; includes SW-0073 web accessibility, localization completeness and performance/soak hardening on the v0.1 Web surface; after SW-0072 communication/Radar/Workspace, SW-0071 plugin/studios, SW-0075 tool-calling/memory UI and SW-0070 autonomy. v0.1 supported UI surface is the Web browser only; native MAUI/WebView shells and native bridges are Not Implemented / Not Run (see `docs/platform/PLATFORM_MATRIX.md`). En/zh-CN locale completeness, 24 contrast checks and asset/browser/soak budgets are enforced by `config/locales.json`, `config/performance-budgets.json`, the SW-0060 foundation check and the SW-0073 runner; 51 pinned beUI files unchanged.
 
 Owner: `src/Sereinwhile.MobileWeb` (React 19 + Vite + Tailwind 4). This is the
 working local chat client, not a finished product design. The UI pages will be
@@ -327,16 +327,20 @@ Not implemented as UI pages:
   credential setup, backup/restore. Provider keys never enter the browser.
 - Conversation rename/delete, search, pagination, pinning or folders.
 - Plugin runtime installation/execution/sandbox or capability authorization UI,
-  Skill runtime routing/execution, automatic model-driven tool calling and
-  automatic memory extraction (SW-0075), background jobs, proactive notification
-  channel UI (SW-0072). SW-0071 adds metadata-only plugin lifecycle, durable
-  Mind/Journal/Prompt Studio, Skill Studio and deterministic Lab UI (no code
-  execution, no auto-apply). Tasks, manual approvals, tool grants, MCP/skill
-  read-only catalog, explicit tool execution and durable Inbox are implemented in
-  SW-0064; Radar/World/Evolution/Lab owner UI is implemented in SW-0065;
-  per-Agent autonomy settings and the opt-in bounded model-driven cognitive cycle
-  (no tools) are implemented in SW-0070; the browser never runs a loop,
-  tool-calling cycle or evolution auto-apply/install.
+  Skill runtime routing/execution, autonomous background tool-calling runs or
+  automatic memory commit, background jobs, OS/external notification channels.
+  SW-0071 adds metadata-only plugin lifecycle, durable Mind/Journal/Prompt
+  Studio, Skill Studio and deterministic Lab UI (no code execution, no
+  auto-apply). Tasks, manual approvals, tool grants, MCP/skill read-only catalog,
+  explicit tool execution and durable Inbox are implemented in SW-0064;
+  Radar/World/Evolution/Lab owner UI is implemented in SW-0065; per-Agent
+  autonomy settings and the opt-in bounded model-driven cognitive cycle are
+  implemented in SW-0070; SW-0075 adds the seven autonomy switches, owner-
+  triggered bounded tool-call runs (ReadOnly auto-execution / Mutating+External
+  approval-only) and memory candidate review UI; SW-0072 adds communication
+  policy/local-inbox notifications, richer Radar controls and Workspace UI.
+  The browser never runs a background loop, tool-call cycle or evolution
+  auto-apply/install.
 - Multi-user/tenant switching, roles, OIDC or per-route authorization. The Host
   is single-owner; remote single-owner TLS/token remains a host profile.
 - A production theme/settings surface. Theme and layout are URL parameters.
@@ -559,20 +563,43 @@ together with strict locale completeness (`config/locales.json`). 11 bounded
 screenshots are written under `tests/contracts/SW-0073/screenshots/`.
 The Docker end-to-end path is `node tests/contracts/SW-0032/runner.mjs`.
 
+SW-0074 release-candidate `0.1.0-rc.1` verification re-ran the complete local
+browser matrix against real disposable Host/PostgreSQL/synthetic provider
+environments: SW-0017 browser (40 matrix cases + interaction + resume after Host
+restart), SW-0061 (images/effort + restart persistence), SW-0062 (5 setup/auth/
+control phases), SW-0063 (main + loops), SW-0064 (main + empty), SW-0065
+(main), SW-0070, SW-0071, SW-0072, SW-0073 (API/browser budgets) and SW-0075,
+plus SW-0060 (11 fixture screenshots) and SW-0006 (64 fixture cases/67
+screenshots). Intentional baseline refreshes updated the stored screenshots
+(SW-0017 8, SW-0061 17, SW-0062 34, SW-0063 27, SW-0064 37, SW-0065 31,
+SW-0070 16, SW-0071 36, SW-0072 15, SW-0073 10, SW-0075 22 changed PNGs; all
+tracked baselines re-verified), with no DEBUG captures or build artifacts
+committed. SW-0073's bounded run observed API soak p95 572.4 ms/max 690.0 ms
+(30 iterations/120 requests, stable `profile_fact` row count 1) and initial load
+241.3 ms/7 API requests/125 initial-275 peak DOM nodes/0 listener-interval-DOM
+growth, all within `config/performance-budgets.json`. SW-0017 browser (matrix
+timeout/resume timing) and SW-0061 (effort-menu/attachment timing) required
+isolated retries documented in `docs/releases/v0.1.0-rc.1.md`; SW-0065 verify
+assertions were updated to match SW-0072's versioned rich Radar payloads.
+Docker image build/runtime smoke and live/paid calls remain Not Run. See
+`docs/releases/v0.1.0-rc.1.md` and `TODO.md` SW-0074.
+
 Not Run / not claimed: native MAUI/WebView (Windows/macOS/Android/iOS shells and
 native bridge are not implemented in v0.1), real OS IME/keyboard, physical
 safe-area/rotation/touch devices, real screen reader (VoiceOver/Narrator/
 TalkBack), OS high-contrast settings, native WebView 200% zoom, multi-tab/
-multi-user, Firefox/WebKit, Docker UI smoke, live paid provider calls or release
-packaging. Playwright reduced-motion/forced-colors/keyboard/touch/viewport-zoom
-and accessibility-tree checks are browser automation/emulation, not native
-validation; the SW-0073 runner does not claim real device or screen-reader
-coverage. Owner auth/session/management is covered by SW-0055/SW-0057/SW-0062,
-owner memory/profile/cognition by SW-0063, owner tasks/tools/inbox by
-SW-0064, owner Radar/World/Evolution by SW-0065, per-Agent autonomy/Cognition
-controls plus the opt-in model cycle by SW-0070, tool-calling/memory-review
-controls by SW-0075 and Plugins/Mind/Prompt Studio/Skill Studio/Lab views by
-SW-0071.
+multi-user, Firefox/WebKit/Safari, Docker image build/runtime smoke (daemon
+unavailable this round), live paid provider calls, real multi-hour soak and
+release tag/push/publish (tag/push/publish pending explicit owner
+authorization; local `0.1.0-rc.1` packaging prepared). Playwright
+reduced-motion/forced-colors/keyboard/touch/viewport-zoom and accessibility-tree
+checks are browser automation/emulation, not native validation; the SW-0073
+runner does not claim real device or screen-reader coverage. Owner
+auth/session/management is covered by SW-0055/SW-0057/SW-0062, owner
+memory/profile/cognition by SW-0063, owner tasks/tools/inbox by SW-0064, owner
+Radar/World/Evolution by SW-0065, per-Agent autonomy/Cognition controls plus the
+opt-in model cycle by SW-0070, tool-calling/memory-review controls by SW-0075
+and Plugins/Mind/Prompt Studio/Skill Studio/Lab views by SW-0071.
 
 See [API_CONTRACT.md](API_CONTRACT.md) for the wire contract and
 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for persisted state.

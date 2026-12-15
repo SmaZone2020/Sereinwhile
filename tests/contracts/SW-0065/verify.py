@@ -668,15 +668,19 @@ def main_phase(browser, failures: list[str]) -> None:
             created_body = parse_body(created_req)
             assert sorted(created_body.keys()) == [
                 "allowedSourceClasses",
+                "allowedSourceIds",
                 "deadline",
                 "maxDiscoveries",
                 "maxSources",
                 "minConfidence",
                 "optedIn",
                 "question",
+                "searchTerms",
             ], f"Radar topic body fields: {sorted(created_body.keys())}"
             assert created_body["question"] == "Synthetic radar topic"
             assert created_body["allowedSourceClasses"] == ["web-feed"]
+            assert created_body["allowedSourceIds"] == []
+            assert created_body["searchTerms"] == []
             assert created_body["maxSources"] == 3
             assert created_body["maxDiscoveries"] == 5
             assert created_body["minConfidence"] == 0.5
@@ -737,7 +741,14 @@ def main_phase(browser, failures: list[str]) -> None:
                 "POST",
                 lambda path: path.endswith(f"/radar/topics/{topic_id}/opted-in"),
             )
-            assert parse_body(opt_req) == {"optedIn": True}
+            opt_body = parse_body(opt_req)
+            assert sorted(opt_body.keys()) == ["expectedVersion", "optedIn"], (
+                f"Radar opt-in body fields: {sorted(opt_body.keys())}"
+            )
+            assert opt_body["optedIn"] is True, f"Radar opt-in body: {opt_body}"
+            assert isinstance(opt_body["expectedVersion"], int), (
+                f"Radar opt-in expectedVersion: {opt_body}"
+            )
             expect(topic_row).to_have_attribute("data-opted-in", "true", timeout=10000)
             expect(topic_row).to_contain_text("Opted in")
             expect(page.locator('[data-radar="topics-notice"]')).to_contain_text(
@@ -755,7 +766,14 @@ def main_phase(browser, failures: list[str]) -> None:
                 "POST",
                 lambda path: path.endswith(f"/radar/topics/{topic_id}/opted-in"),
             )
-            assert parse_body(pause_req) == {"optedIn": False}
+            pause_body = parse_body(pause_req)
+            assert sorted(pause_body.keys()) == ["expectedVersion", "optedIn"], (
+                f"Radar pause body fields: {sorted(pause_body.keys())}"
+            )
+            assert pause_body["optedIn"] is False, f"Radar pause body: {pause_body}"
+            assert isinstance(pause_body["expectedVersion"], int), (
+                f"Radar pause expectedVersion: {pause_body}"
+            )
             expect(topic_row).to_have_attribute("data-opted-in", "false", timeout=10000)
             expect(page.locator('[data-radar="topics-notice"]')).to_contain_text(
                 "Opt-in paused"

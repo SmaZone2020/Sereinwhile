@@ -1,7 +1,92 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0073 committed on local main; supervisor verified)
-Updated by: supervised Round 16 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0074 local release candidate prepared; Review pending supervisor verification/commit)
+Updated by: Round 17 implementation subagent for SW-0074, uncommitted for supervisor review
+
+## SW-0074 public release candidate v0.1.0-rc.1 (2026-12-15)
+
+Status: **Review — local release candidate prepared; uncommitted for supervisor
+review/verification/commit. No Git tag, push, image publish or public release
+occurred; each requires explicit owner authorization.**
+
+- **Release identity/artifacts:** `VERSION` = `0.1.0-rc.1` (independent of the
+  v0.3.0 design archive); Dockerfile `ARG VERSION=0.1.0-rc.1` + OCI
+  title/description/version/Apache-2.0 labels; compose Host image
+  `sereinwhile-host:0.1.0-rc.1` with `VERSION` build arg; `.dockerignore` also
+  excludes `.env.*` and `certs`; documented local image build. Bilingual
+  README/quickstart rewritten for the web-first single-owner product state;
+  `docs/releases/v0.1.0-rc.1.md` release notes; `CHANGELOG.md` consolidated to
+  `## 0.1.0-rc.1 — 2026-12-15`; SECURITY/CONTRIBUTING/issue+PR templates;
+  NOTICE/ASSET_LICENSES/DECISIONS/DESIGN/TYPOGRAPHY/profiles README reflect the
+  2026-12-15 owner confirmations (vivo Sans family reference/no binary; avatar
+  user-provided with copyright remaining owner/user); API_CONTRACT/
+  DATABASE_SCHEMA (migration catalog 1–18, SW-0072 routes)/WEB_CLIENT/
+  ARCHITECTURE/ROADMAP/VALIDATION synced; deterministic
+  `tests/contracts/SW-0074/release-check.mjs` added.
+- **Verification record (actual local results, 2026-12-15):**
+  - `node scripts/quality.mjs` — passed (`[quality] all checks passed`; 51 pinned
+    beUI files, 37 locale sections/2011 leaf keys, 24 contrast checks, 6 asset
+    budgets JS 1,162,840/303,108 B raw/gzip, CSS 47,258/10,030 B, total
+    1,210,636 B).
+  - `node scripts/backend-contracts.mjs` with
+    `PG_BIN=C:\Program Files\PostgreSQL\18\bin` — passed SW-0058/0057/0056/0055
+    (291.1s).
+  - `node tests/contracts/SW-0032/runner.mjs` — non-Docker Host bind/bootstrap
+    and Compose default/dev checks passed; Docker runtime smoke **NOT RUN**
+    (daemon unavailable: `npipe:////./pipe/dockerDesktopLinuxEngine` missing).
+    `docker compose config` (default + dev) passed with Host image
+    `sereinwhile-host:0.1.0-rc.1`, `VERSION=0.1.0-rc.1`, default auth and dev
+    override verified; Docker Compose CLI v5.5.0.
+  - `py -3 tests/spikes/SW-0060/verify.py` passed 0 failures (11 screenshots);
+    `py -3 tests/spikes/SW-0006/verify.py` passed 64 cases 0 failures (67).
+  - `node tests/contracts/SW-0017/browser.mjs` passed on attempt 3 (40 matrix
+    cases + interaction 0 failures, request boundary, resume after Host
+    restart; 45 screenshots verified/refreshed, 8 bytes changed); attempt 1
+    timed out in matrix at 600s, attempt 2 passed matrix then hit the documented
+    intermittent resume timing failure.
+  - `node tests/contracts/SW-0061/runner.mjs` passed on attempt 3 (matrix 0
+    failures, 5 high-effort image requests, persisted image history after Host
+    restart; 17 screenshots refreshed); earlier attempts hit documented
+    timing-sensitive effort focus/menu and attachment-validation flakes; no app
+    code changed.
+  - `node tests/contracts/SW-0065/runner.mjs` passed on attempt 3 after updating
+    two stale verify assertions in `tests/contracts/SW-0065/verify.py` to match
+    SW-0072's versioned rich Radar payloads (`allowedSourceIds`/`searchTerms`,
+    `expectedVersion` on opt-in/pause); attempts 1–2 failed those assertions;
+    31 screenshots refreshed.
+  - `SW-0062` all phases (34 screenshots), `SW-0063` main+loops (27), `SW-0064`
+    main+empty (37), `SW-0070` all phases (16), `SW-0071` all (36), `SW-0072`
+    all (19 screenshots/15 changed), `SW-0073` all (11/10 changed; API soak 30
+    iterations/120 requests p95 572.4 ms max 690.0 ms, profile_fact rows 1;
+    initial load 241.3 ms, 7 initial API requests, 125 initial/275 peak DOM,
+    0 listener/interval/DOM-cycle growth), `SW-0075` all (22) — all passed.
+  - `node tests/contracts/SW-0074/release-check.mjs` passed 32 checks;
+    `git diff --check` clean (LF→CRLF advisories only); no tracked or untracked
+    DEBUG captures/`__pycache__`/`.pyc`/`bin`/`obj`/`.env`/certs artifacts.
+- **How to run gates:**
+  ```powershell
+  npm --prefix tests/spikes/SW-0001/web ci --ignore-scripts --no-fund --no-audit
+  npm --prefix src/Sereinwhile.MobileWeb ci --ignore-scripts --no-fund --no-audit
+  node scripts/quality.mjs
+  $env:PG_BIN = "C:\Program Files\PostgreSQL\18\bin"
+  node scripts/backend-contracts.mjs
+  node tests/contracts/SW-0074/release-check.mjs
+  # browser suites: node tests/contracts/SW-00xx/runner.mjs (or browser.mjs);
+  # SW-0060/SW-0006 need `npm --prefix src/Sereinwhile.MobileWeb run preview -- --host 127.0.0.1 --port 4174 --strictPort`
+  # then `py -3 tests/spikes/SW-0060/verify.py` and `py -3 tests/spikes/SW-0006/verify.py`
+  ```
+- **Not Run:** Docker local image build/image ID/size and SW-0032 Docker runtime
+  smoke (daemon unavailable), native MAUI/WebView shells/bridges, real OS
+  keyboard/IME, physical safe areas/rotation/touch, actual screen readers,
+  OS high-contrast, native 200% zoom, Firefox/WebKit/Safari, live/paid provider
+  calls, real multi-hour soak, and supervisor post-commit clean-worktree gate.
+  Existing dev stack, untracked `.env`/`certs/` and volumes were untouched; no
+  live/external calls, Git identity changes or tag/push/publish actions occurred.
+- **Pending owner actions:** supervisor review and atomic local commit
+  (`Refs: SW-0074`); separate explicit owner authorization before creating the
+  annotated `v0.1.0-rc.1` tag, pushing, publishing container images
+  (`sereinwhile-host:0.1.0-rc.1`) or issuing a public release. Details:
+  `docs/releases/v0.1.0-rc.1.md`, `tests/contracts/SW-0074/README.md`, `TODO.md`.
 
 ## SW-0073 browser accessibility, localization and performance/soak hardening (2026-12-15)
 

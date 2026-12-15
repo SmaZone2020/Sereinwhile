@@ -158,6 +158,16 @@ World and Evolution; mobile 390 light Radar/World/Evolution; mobile 320 light
 Radar/World/Evolution; mobile 390 dark Radar/World/Evolution and dark
 reduced-motion Radar. No `DEBUG-*` captures are kept.
 
+## SW-0074 baseline refresh (2026-12-15)
+
+During release-candidate verification the runner was re-run and its 31 tracked
+screenshots refreshed after intentional SW-0070–SW-0073 visual changes. Two
+stale verify assertions were updated to the SW-0072 richer Radar payloads: topic
+creation now includes `allowedSourceIds`/`searchTerms` (empty arrays in the
+form flow) and opt-in/pause sends `expectedVersion` with `optedIn`. With those
+assertions updated the `main` phase passes; see `docs/releases/v0.1.0-rc.1.md`
+and `TODO.md` SW-0074.
+
 ## Not Run / limitations
 
 Native MAUI/WebView, real OS keyboard/IME, physical safe-area/rotation, screen
