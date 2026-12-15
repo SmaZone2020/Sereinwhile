@@ -1326,3 +1326,477 @@ export async function markInboxRead(
     { method: "POST", signal },
   );
 }
+
+export interface RadarTopic {
+  topicId: string;
+  question: string;
+  allowedSourceClasses: string[];
+  maxSources: number;
+  maxDiscoveries: number;
+  deadline: string;
+  minConfidence: number;
+  optedIn: boolean;
+  expiresAt?: string | null;
+  lastExploredAt?: string | null;
+}
+
+export interface RadarDiscovery {
+  discoveryId: string;
+  topicId: string;
+  url: string;
+  title: string;
+  contentHash: string;
+  publishedAt: string;
+  observedAt: string;
+  confidence: number;
+  sourceClass: string;
+}
+
+export interface CreateRadarTopicInput {
+  topicId?: string;
+  question: string;
+  allowedSourceClasses: string[];
+  maxSources: number;
+  maxDiscoveries: number;
+  deadline: string;
+  minConfidence?: number;
+  optedIn: boolean;
+  expiresAt?: string;
+}
+
+export async function listRadarTopics(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<RadarTopic[]> {
+  const body = await requestJson<{ topics: RadarTopic[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/radar/topics`,
+    { signal },
+  );
+  return body.topics ?? [];
+}
+
+export async function createRadarTopic(
+  agentId: string,
+  input: CreateRadarTopicInput,
+  signal?: AbortSignal,
+): Promise<RadarTopic> {
+  const body = await requestJson<{ topic?: RadarTopic | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/radar/topics`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+  if (!body.topic) {
+    throw new ApiRequestError(502, "Unexpected", locale.radar.errors.Unknown);
+  }
+  return body.topic;
+}
+
+export async function setRadarOptIn(
+  agentId: string,
+  topicId: string,
+  optedIn: boolean,
+  signal?: AbortSignal,
+): Promise<RadarTopic> {
+  const body = await requestJson<{ topic?: RadarTopic | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/radar/topics/${encodeURIComponent(topicId)}/opted-in`,
+    {
+      method: "POST",
+      body: JSON.stringify({ optedIn }),
+      signal,
+    },
+  );
+  if (!body.topic) {
+    throw new ApiRequestError(502, "Unexpected", locale.radar.errors.Unknown);
+  }
+  return body.topic;
+}
+
+export async function listRadarDiscoveries(
+  agentId: string,
+  topicId: string,
+  signal?: AbortSignal,
+): Promise<RadarDiscovery[]> {
+  const body = await requestJson<{ discoveries: RadarDiscovery[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/radar/discoveries?topicId=${encodeURIComponent(topicId)}`,
+    { signal },
+  );
+  return body.discoveries ?? [];
+}
+
+export interface WorldSource {
+  kind: string;
+  reference: string;
+  contentHash: string;
+  observedAt: string;
+}
+
+export interface WorldClaim {
+  claimId: string;
+  projectId: string;
+  subject: string;
+  predicate: string;
+  value: string;
+  validFrom: string;
+  validUntil?: string | null;
+  source: WorldSource;
+  status: string;
+  derivedFrom: string[];
+  version: number;
+  createdAt: string;
+}
+
+export interface RememberWorldClaimInput {
+  claimId?: string;
+  projectId: string;
+  subject: string;
+  predicate: string;
+  value: string;
+  validFrom?: string;
+  validUntil?: string;
+  sourceKind: string;
+  sourceReference: string;
+  sourceHash: string;
+  sourceObservedAt?: string;
+  derivedFrom?: string[];
+}
+
+export type RememberWorldClaimResult =
+  | { kind: "saved"; claim: WorldClaim }
+  | { kind: "conflict"; conflict: WorldClaim }
+  | { kind: "duplicate"; existing: WorldClaim };
+
+export async function listWorldProjects(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const body = await requestJson<{ projects: string[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/world/projects`,
+    { signal },
+  );
+  return body.projects ?? [];
+}
+
+export async function recallWorldClaims(
+  agentId: string,
+  query: {
+    projectId: string;
+    subject?: string;
+    predicate?: string;
+    at?: string;
+  },
+  signal?: AbortSignal,
+): Promise<WorldClaim[]> {
+  const parameters = new URLSearchParams();
+  parameters.set("projectId", query.projectId);
+  if (query.subject?.trim()) {
+    parameters.set("subject", query.subject.trim());
+  }
+  if (query.predicate?.trim()) {
+    parameters.set("predicate", query.predicate.trim());
+  }
+  if (query.at?.trim()) {
+    parameters.set("at", query.at.trim());
+  }
+  const body = await requestJson<{ claims: WorldClaim[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/world/claims?${parameters.toString()}`,
+    { signal },
+  );
+  return body.claims ?? [];
+}
+
+export async function rememberWorldClaim(
+  agentId: string,
+  input: RememberWorldClaimInput,
+  signal?: AbortSignal,
+): Promise<RememberWorldClaimResult> {
+  const response = await fetch(
+    `/api/agents/${encodeURIComponent(agentId)}/world/claims`,
+    {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+  if (response.status === 409) {
+    const text = await response.text();
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = null;
+    }
+    if (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      !("error" in parsed)
+    ) {
+      const body = parsed as { claim?: WorldClaim | null; conflict?: WorldClaim | null };
+      if (body.conflict) {
+        return { kind: "conflict", conflict: body.conflict };
+      }
+      if (body.claim) {
+        return { kind: "duplicate", existing: body.claim };
+      }
+    }
+    const errorBody = parsed as { error?: string; message?: string } | null;
+    throw new ApiRequestError(
+      409,
+      errorBody?.error ?? "HttpError",
+      errorBody?.message ?? requestFailedText(409),
+      retryAfterFrom(response),
+    );
+  }
+  if (!response.ok) {
+    const error = await readError(response);
+    if (response.status === 401) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw error;
+  }
+  const body = (await response.json()) as { claim?: WorldClaim | null };
+  if (!body.claim) {
+    throw new ApiRequestError(502, "Unexpected", locale.world.errors.Unknown);
+  }
+  return { kind: "saved", claim: body.claim };
+}
+
+export async function getWorldClaim(
+  agentId: string,
+  claimId: string,
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<WorldClaim> {
+  const body = await requestJson<WorldClaim>(
+    `/api/agents/${encodeURIComponent(agentId)}/world/claims/${encodeURIComponent(claimId)}?projectId=${encodeURIComponent(projectId)}`,
+    { signal },
+  );
+  return body;
+}
+
+export async function supersedeWorldClaim(
+  agentId: string,
+  claimId: string,
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<WorldClaim> {
+  const body = await requestJson<{ claim?: WorldClaim | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/world/claims/${encodeURIComponent(claimId)}/supersede`,
+    {
+      method: "POST",
+      body: JSON.stringify({ projectId }),
+      signal,
+    },
+  );
+  if (!body.claim) {
+    throw new ApiRequestError(502, "Unexpected", locale.world.errors.Unknown);
+  }
+  return body.claim;
+}
+
+export async function deleteWorldClaim(
+  agentId: string,
+  claimId: string,
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await requestEmpty(
+    `/api/agents/${encodeURIComponent(agentId)}/world/claims/${encodeURIComponent(claimId)}/delete`,
+    { method: "POST", body: JSON.stringify({ projectId }) },
+    signal,
+  );
+}
+
+export interface EvolutionProposal {
+  proposalId: string;
+  kind: string;
+  title: string;
+  rationale: string;
+  sourceHash: string;
+  state: string;
+  reviewer?: string | null;
+  updatedAt: string;
+  version: number;
+}
+
+export interface LabExperiment {
+  experimentId: string;
+  proposalId: string;
+  hypothesis: string;
+  metrics: string;
+  state: string;
+  updatedAt: string;
+}
+
+export interface EvolutionResponse {
+  proposal?: EvolutionProposal | null;
+  experiment?: LabExperiment | null;
+}
+
+export async function listEvolutionProposals(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<EvolutionProposal[]> {
+  const body = await requestJson<{ proposals: EvolutionProposal[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/evolution/proposals`,
+    { signal },
+  );
+  return body.proposals ?? [];
+}
+
+export async function getEvolutionProposal(
+  agentId: string,
+  proposalId: string,
+  signal?: AbortSignal,
+): Promise<EvolutionProposal> {
+  const body = await requestJson<EvolutionResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/evolution/proposals/${encodeURIComponent(proposalId)}`,
+    { signal },
+  );
+  if (!body.proposal) {
+    throw new ApiRequestError(404, "NotFound", locale.evolution.errors.NotFound);
+  }
+  return body.proposal;
+}
+
+export async function createEvolutionProposal(
+  agentId: string,
+  input: { proposalId?: string; kind: string; title: string; rationale: string; sourceHash: string },
+  signal?: AbortSignal,
+): Promise<EvolutionProposal> {
+  const body = await requestJson<EvolutionResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/evolution/proposals`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+  if (!body.proposal) {
+    throw new ApiRequestError(502, "Unexpected", locale.evolution.errors.Unknown);
+  }
+  return body.proposal;
+}
+
+export async function reviewEvolutionProposal(
+  agentId: string,
+  proposalId: string,
+  approve: boolean,
+  signal?: AbortSignal,
+): Promise<EvolutionProposal> {
+  const body = await requestJson<EvolutionResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/evolution/proposals/${encodeURIComponent(proposalId)}/review`,
+    {
+      method: "POST",
+      body: JSON.stringify({ approve }),
+      signal,
+    },
+  );
+  if (!body.proposal) {
+    throw new ApiRequestError(502, "Unexpected", locale.evolution.errors.Unknown);
+  }
+  return body.proposal;
+}
+
+export async function revokeEvolutionProposal(
+  agentId: string,
+  proposalId: string,
+  signal?: AbortSignal,
+): Promise<EvolutionProposal> {
+  const body = await requestJson<EvolutionResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/evolution/proposals/${encodeURIComponent(proposalId)}/revoke`,
+    { method: "POST", signal },
+  );
+  if (!body.proposal) {
+    throw new ApiRequestError(502, "Unexpected", locale.evolution.errors.Unknown);
+  }
+  return body.proposal;
+}
+
+export async function startLabExperiment(
+  agentId: string,
+  proposalId: string,
+  input: { experimentId?: string; hypothesis: string },
+  signal?: AbortSignal,
+): Promise<LabExperiment> {
+  const body = await requestJson<EvolutionResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/evolution/proposals/${encodeURIComponent(proposalId)}/experiments`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+  if (!body.experiment) {
+    throw new ApiRequestError(502, "Unexpected", locale.evolution.errors.Unknown);
+  }
+  return body.experiment;
+}
+
+export async function listLabExperiments(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<LabExperiment[]> {
+  const body = await requestJson<{ experiments: LabExperiment[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/evolution/experiments`,
+    { signal },
+  );
+  return body.experiments ?? [];
+}
+
+export async function getLabExperiment(
+  agentId: string,
+  experimentId: string,
+  signal?: AbortSignal,
+): Promise<LabExperiment> {
+  const body = await requestJson<EvolutionResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/evolution/experiments/${encodeURIComponent(experimentId)}`,
+    { signal },
+  );
+  if (!body.experiment) {
+    throw new ApiRequestError(404, "NotFound", locale.evolution.errors.NotFound);
+  }
+  return body.experiment;
+}
+
+export async function completeLabExperiment(
+  agentId: string,
+  experimentId: string,
+  metrics: string,
+  signal?: AbortSignal,
+): Promise<LabExperiment> {
+  const body = await requestJson<EvolutionResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/evolution/experiments/${encodeURIComponent(experimentId)}/complete`,
+    {
+      method: "POST",
+      body: JSON.stringify({ metrics }),
+      signal,
+    },
+  );
+  if (!body.experiment) {
+    throw new ApiRequestError(502, "Unexpected", locale.evolution.errors.Unknown);
+  }
+  return body.experiment;
+}
+
+export async function abortLabExperiment(
+  agentId: string,
+  experimentId: string,
+  signal?: AbortSignal,
+): Promise<LabExperiment> {
+  const body = await requestJson<EvolutionResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/evolution/experiments/${encodeURIComponent(experimentId)}/abort`,
+    { method: "POST", signal },
+  );
+  if (!body.experiment) {
+    throw new ApiRequestError(502, "Unexpected", locale.evolution.errors.Unknown);
+  }
+  return body.experiment;
+}

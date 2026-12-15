@@ -425,11 +425,43 @@ packaging that the wizard consumes.
 
 ### Round 11 — Knowledge and evolution UI (P1)
 
-- [ ] **SW-0065 — Radar topics/discoveries, World/Living Projects, Evolution/Lab.**
+- [x] **SW-0065 — Radar topics/discoveries, World/Living Projects, Evolution/Lab.**
   Topic opt-in/budget/expiry controls, discovery list and evidence links, World
   claims/recall/delete, Evolution proposal/experiment review screens and Lab
   metrics display. Acceptance: opt-in/pause/budget controls are explicit;
   conflict/empty/loading/error states covered.
+  Status: Done (2026-12-15; supervisor re-ran quality and SW-0065 runner).
+  Evidence: `PostgresEvolutionStore` bounded owner/Agent
+  `ListProposalsAsync`/`ListExperimentsAsync` (1–100, newest first) with new
+  `GET /api/agents/{agentId}/evolution/proposals` and `/experiments` (default
+  limit 50, typed 400 out-of-range); `PostgresWorldStore.ListProjectsAsync` +
+  new bounded `GET /api/agents/{agentId}/world/projects` distinct project list;
+  existing Radar/World/Evolution routes and DB schema preserved (no migration).
+  New `RadarView` (topic create validation, source-class hint, budget/deadline/
+  confidence/expiry, explicit opt-in default off/toggle with consequences,
+  expired state, per-topic discovery fields and safe HTTPS links without auto
+  fetch), `WorldView` (project list/input, recall filters/subject/predicate/at,
+  claim fields, bounded remember form, conflict/duplicate presentation,
+  Get/Supersede/Delete confirmations/consequences, long-value wrapping) and
+  `EvolutionView` (proposal kind/title/rationale/64-hex hash + browser SHA-256
+  helper, list/detail, review approve/reject/revoke confirmations with owner
+  reviewer, experiment start/list/detail/complete/abort, typed conflicts,
+  explicit no-auto-apply/install copy); desktop sidebar + mobile overflow menu
+  add Radar/World model/Evolution while keeping six 44px bottom-nav targets;
+  en/zh-CN parity, superellipse/focus/reduced-motion/safe-area checks, no
+  vendor/pin/exception changes (51 pins unchanged); `tests/contracts/SW-0065`
+  real-Host/disposable-PostgreSQL/synthetic-provider browser E2E passed `main`
+  phase (31 tracked screenshots, no DEBUG captures); SW-0058 updated with world
+  projects/evolution list assertions and passed; SW-0062/SW-0063/SW-0064 passed
+  with intentional owner-shell nav screenshot refreshes; SW-0061 passed with
+  screenshots restored; SW-0017 browser passed on rerun after documented resume
+  timing flake with screenshots restored; `node scripts/quality.mjs` passed
+  (`[quality] all checks passed`, 51 pinned files, 30 locale sections).
+  Not Run: native shells/real OS IME-keyboard/physical safe areas/screen
+  reader/high-contrast/200% zoom, Docker UI smoke, live/paid calls, release
+  packaging, SW-0070+ scopes. Supervisor attention: review new bounded list
+  endpoints, views/nav overflow, SW-0058 assertions, SW-0062/0063/0064 nav
+  screenshot baselines and commit atomically with `Refs: SW-0065`.
 
 ### Round 12 — Real autonomy core (P0/P1)
 

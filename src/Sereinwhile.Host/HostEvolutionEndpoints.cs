@@ -7,8 +7,81 @@ namespace Sereinwhile.Host;
 
 internal static class HostEvolutionEndpoints
 {
+    private const int DefaultListLimit = 50;
+    private const int MaximumListLimit = 100;
+
     public static void Map(WebApplication app, HostConfiguration configuration)
     {
+        app.MapGet(
+            "/api/agents/{agentId:guid}/evolution/proposals",
+            async (
+                Guid agentId,
+                int? limit,
+                AgentControlService control,
+                PostgresEvolutionStore evolution,
+                CancellationToken cancellationToken) =>
+            {
+                if (await RejectAgentAsync(control, configuration, agentId, cancellationToken) is { } agentError)
+                {
+                    return agentError;
+                }
+
+                int boundedLimit = limit ?? DefaultListLimit;
+                if (boundedLimit is < 1 or > MaximumListLimit)
+                {
+                    return Invalid("The evolution list limit is invalid.");
+                }
+
+                try
+                {
+                    IReadOnlyList<EvolutionProposal> proposals = await evolution.ListProposalsAsync(
+                        new EvolutionScope(configuration.OwnerUserId, agentId),
+                        boundedLimit,
+                        cancellationToken);
+                    return Results.Ok(new EvolutionProposalListDto(
+                        proposals.Select(EvolutionDtoMapper.FromProposal).ToArray()));
+                }
+                catch (NpgsqlException)
+                {
+                    return StoreUnavailable();
+                }
+            });
+
+        app.MapGet(
+            "/api/agents/{agentId:guid}/evolution/experiments",
+            async (
+                Guid agentId,
+                int? limit,
+                AgentControlService control,
+                PostgresEvolutionStore evolution,
+                CancellationToken cancellationToken) =>
+            {
+                if (await RejectAgentAsync(control, configuration, agentId, cancellationToken) is { } agentError)
+                {
+                    return agentError;
+                }
+
+                int boundedLimit = limit ?? DefaultListLimit;
+                if (boundedLimit is < 1 or > MaximumListLimit)
+                {
+                    return Invalid("The evolution list limit is invalid.");
+                }
+
+                try
+                {
+                    IReadOnlyList<LabExperiment> experiments = await evolution.ListExperimentsAsync(
+                        new EvolutionScope(configuration.OwnerUserId, agentId),
+                        boundedLimit,
+                        cancellationToken);
+                    return Results.Ok(new LabExperimentListDto(
+                        experiments.Select(EvolutionDtoMapper.FromExperiment).ToArray()));
+                }
+                catch (NpgsqlException)
+                {
+                    return StoreUnavailable();
+                }
+            });
+
         app.MapPost(
             "/api/agents/{agentId:guid}/evolution/proposals",
             async (

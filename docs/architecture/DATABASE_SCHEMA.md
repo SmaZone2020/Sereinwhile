@@ -1,6 +1,6 @@
 # Database Schema
 
-Status: current on local `main` after SW-0064 (no schema change since SW-0061; SW-0064 reads task list/detail through the existing task tables/index under owner auth; tracked SQL migrations including host audit and persisted chat images, owner-authenticated management/audit/health, bounded retention and Option A reconciliation; includes the merged SW-0037 completion-draft table).
+Status: current on local `main` after SW-0065 (no schema change since SW-0061; SW-0064/SW-0065 read task/world/evolution/Radar lists through the existing tables under owner auth, adding bounded owner/Agent project and proposal/experiment list queries; tracked SQL migrations including host audit and persisted chat images, owner-authenticated management/audit/health, bounded retention and Option A reconciliation; includes the merged SW-0037 completion-draft table).
 
 Owner: `Sereinwhile.Persistence`, through `AgentControlDbContext`. Source of truth:
 
@@ -651,6 +651,13 @@ Purpose: exact-scope approval cards and their one-way decision.
   scoped list/issue/revoke); Inbox read lifecycle remains in
   `sereinwhile.inbox_item` (`Queued`/`Deferred`/`Delivered`/`Read`/`Suppressed`),
   unchanged by SW-0064.
+- SW-0065 adds no schema migration: bounded Radar topic/discovery reads use the
+  existing `radar_topic`/`radar_discovery` tables; World project discovery lists
+  distinct `project_id` from `world_claim` for the owner/Agent scope (up to 100,
+  ordered by project id); Evolution proposal/experiment lists read
+  `evolution_proposal`/`evolution_experiment` for the owner/Agent scope
+  (`ORDER BY updated_at DESC, id DESC LIMIT @limit`, 1–100, default 50). All
+  writes remain on the existing adapter transactions, locks and constraints.
 
 ### World adapter tables
 

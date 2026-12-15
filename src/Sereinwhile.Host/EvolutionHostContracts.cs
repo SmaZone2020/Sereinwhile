@@ -22,6 +22,10 @@ public sealed record LabExperimentDto(
     string State,
     DateTimeOffset UpdatedAt);
 
+public sealed record EvolutionProposalListDto(IReadOnlyList<EvolutionProposalDto> Proposals);
+
+public sealed record LabExperimentListDto(IReadOnlyList<LabExperimentDto> Experiments);
+
 public sealed record EvolutionResponseDto(EvolutionProposalDto? Proposal, LabExperimentDto? Experiment);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

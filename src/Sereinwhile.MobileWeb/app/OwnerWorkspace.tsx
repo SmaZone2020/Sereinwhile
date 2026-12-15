@@ -13,9 +13,11 @@ import type { AuthSession, SetupStatus } from "./api";
 import { CognitionView } from "./CognitionView";
 import { ControlCenter } from "./ControlCenter";
 import { errorMessageFor } from "./errors";
+import { EvolutionView } from "./EvolutionView";
 import { locale } from "./i18n";
 import { InboxView } from "./InboxView";
 import { MemoryView } from "./MemoryView";
+import { RadarView } from "./RadarView";
 import {
   DesktopNavButtons,
   MobileBottomNav,
@@ -31,6 +33,7 @@ import { ToolsView } from "./ToolsView";
 import { RealDesktopShell } from "./RealDesktopShell";
 import { RealMobileShell, type MobileView } from "./RealMobileShell";
 import { useChatWorkspace } from "./useChatWorkspace";
+import { WorldView } from "./WorldView";
 
 interface OwnerWorkspaceProps {
   layout: ChatLayout;
@@ -146,7 +149,10 @@ export function OwnerWorkspace({
     section === "inbox" ||
     section === "memory" ||
     section === "profile" ||
-    section === "cognition"
+    section === "cognition" ||
+    section === "radar" ||
+    section === "world" ||
+    section === "evolution"
   ) {
     const scope: OwnerScopeData = {
       agents: workspace.agents,
@@ -182,7 +188,16 @@ export function OwnerWorkspace({
     if (section === "profile") {
       return <ProfileView {...common} />;
     }
-    return <CognitionView {...common} />;
+    if (section === "cognition") {
+      return <CognitionView {...common} />;
+    }
+    if (section === "radar") {
+      return <RadarView {...common} />;
+    }
+    if (section === "world") {
+      return <WorldView {...common} />;
+    }
+    return <EvolutionView {...common} />;
   }
 
   if (section === "account" && layout === "mobile") {

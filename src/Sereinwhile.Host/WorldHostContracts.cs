@@ -25,6 +25,8 @@ public sealed record WorldClaimDto(
 
 public sealed record WorldRecallDto(IReadOnlyList<WorldClaimDto> Claims);
 
+public sealed record WorldProjectListDto(IReadOnlyList<string> Projects);
+
 public sealed record WorldClaimWriteDto(WorldClaimDto? Claim, WorldClaimDto? Conflict);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

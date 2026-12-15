@@ -631,7 +631,7 @@ async function phaseMain() {
     await checkProfileEndpoints(host1, cookie, origin, agentA, agentB);
     await checkWorldEndpoints(host1, cookie, origin, agentA, agentB);
     const approvalState = await checkTaskAndApprovalEndpoints(host1, cookie, origin, agentA, agentB);
-    await checkEvolutionEndpoints(host1, cookie, origin, agentA);
+    await checkEvolutionEndpoints(host1, cookie, origin, agentA, agentB);
     const toolState = await checkToolsEndpoints(
       host1,
       cookie,
@@ -1104,6 +1104,25 @@ async function checkWorldEndpoints(host, cookie, origin, agentA, agentB) {
     { cookie: cookie.cookie },
   );
   assert(getClaim.status === 200 && getClaim.body?.value === "green", "world get returns claim");
+  const projects = await request(
+    host.baseUrl,
+    `api/agents/${agentA}/world/projects`,
+    { cookie: cookie.cookie },
+  );
+  assert(projects.status === 200
+    && Array.isArray(projects.body?.projects)
+    && projects.body.projects.length === 1
+    && projects.body.projects[0] === "proj-a",
+  `world projects list returned ${projects.status}: ${projects.text}`);
+  const otherProjects = await request(
+    host.baseUrl,
+    `api/agents/${agentB}/world/projects`,
+    { cookie: cookie.cookie },
+  );
+  assert(otherProjects.status === 200
+    && Array.isArray(otherProjects.body?.projects)
+    && otherProjects.body.projects.length === 0,
+  "world projects are Agent-scoped");
   const getNoProject = await request(
     host.baseUrl,
     `api/agents/${agentA}/world/claims/${claimId}`,
@@ -1434,7 +1453,7 @@ async function checkTaskAndApprovalEndpoints(host, cookie, origin, agentA, agent
   return { approvalTaskId, approvalId };
 }
 
-async function checkEvolutionEndpoints(host, cookie, origin, agentA) {
+async function checkEvolutionEndpoints(host, cookie, origin, agentA, agentB) {
   const sourceHash = sha256Hex("evolution-source");
   const proposalId = randomUUID();
   const created = await request(host.baseUrl, `api/agents/${agentA}/evolution/proposals`, {
@@ -1465,6 +1484,29 @@ async function checkEvolutionEndpoints(host, cookie, origin, agentA) {
     { cookie: cookie.cookie },
   );
   assert(missing.status === 404, "missing evolution proposal 404");
+  const proposalsListed = await request(
+    host.baseUrl,
+    `api/agents/${agentA}/evolution/proposals`,
+    { cookie: cookie.cookie },
+  );
+  assert(proposalsListed.status === 200
+    && proposalsListed.body?.proposals?.some((proposal) => proposal.proposalId === proposalId
+      && proposal.state === "Draft"
+      && proposal.sourceHash === sourceHash),
+  `evolution proposal list returned ${proposalsListed.status}: ${proposalsListed.text}`);
+  const otherProposals = await request(
+    host.baseUrl,
+    `api/agents/${agentB}/evolution/proposals`,
+    { cookie: cookie.cookie },
+  );
+  assert(otherProposals.status === 200 && otherProposals.body?.proposals?.length === 0,
+    "evolution proposal list is Agent-scoped");
+  const badProposalLimit = await request(
+    host.baseUrl,
+    `api/agents/${agentA}/evolution/proposals?limit=101`,
+    { cookie: cookie.cookie },
+  );
+  assert(badProposalLimit.status === 400, "evolution proposal list rejects out-of-range limit");
 
   const unapprovedExperiment = await request(
     host.baseUrl,
@@ -1525,6 +1567,29 @@ async function checkEvolutionEndpoints(host, cookie, origin, agentA) {
   );
   assert(fetchedExperiment.status === 200 && fetchedExperiment.body?.experiment?.experimentId === experimentId,
     "evolution experiment get");
+  const experimentsListed = await request(
+    host.baseUrl,
+    `api/agents/${agentA}/evolution/experiments`,
+    { cookie: cookie.cookie },
+  );
+  assert(experimentsListed.status === 200
+    && experimentsListed.body?.experiments?.some((experiment) => experiment.experimentId === experimentId
+      && experiment.state === "Running"
+      && experiment.proposalId === proposalId),
+  `evolution experiment list returned ${experimentsListed.status}: ${experimentsListed.text}`);
+  const otherExperiments = await request(
+    host.baseUrl,
+    `api/agents/${agentB}/evolution/experiments`,
+    { cookie: cookie.cookie },
+  );
+  assert(otherExperiments.status === 200 && otherExperiments.body?.experiments?.length === 0,
+    "evolution experiment list is Agent-scoped");
+  const zeroExperimentLimit = await request(
+    host.baseUrl,
+    `api/agents/${agentA}/evolution/experiments?limit=0`,
+    { cookie: cookie.cookie },
+  );
+  assert(zeroExperimentLimit.status === 400, "evolution experiment list rejects zero limit");
   const completed = await request(
     host.baseUrl,
     `api/agents/${agentA}/evolution/experiments/${experimentId}/complete`,

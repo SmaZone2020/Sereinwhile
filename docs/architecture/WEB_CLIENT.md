@@ -1,6 +1,6 @@
 # Web Client and UI Baseline
 
-Status: current on local `main` after SW-0064 (owner Tasks/approvals, Tools/grants/MCP-skills and Inbox views over the owner-scoped task/tool/skills/inbox routes plus a bounded task list/detail endpoint; extends the SW-0063 Memory/Profile/Cognition and SW-0055/SW-0057 owner auth/management foundation).
+Status: current on local `main` after SW-0065 (owner Radar topics/discoveries, World model/Living Projects claims and Evolution/Lab proposals/experiments views over the owner-scoped Radar/World/Evolution routes plus bounded World project and Evolution list endpoints; extends the SW-0064 Tasks/Tools/Inbox, SW-0063 Memory/Profile/Cognition and SW-0055/SW-0057 owner auth/management foundation).
 
 Owner: `src/Sereinwhile.MobileWeb` (React 19 + Vite + Tailwind 4). This is the
 working local chat client, not a finished product design. The UI pages will be
@@ -43,16 +43,19 @@ as the API; all API paths are relative.
 | `app/AppRoot.tsx` | Bootstrap/auth gate (`setup/status` + `auth/me`), same-origin cookie fetches, 401 unauthorized event -> login with session-expired notice, dev-no-auth/chat routing. |
 | `app/SetupWizard.tsx` | Confirmed three-step owner setup: setup code + credential/confirm, secret-free provider diagnostics with host env guidance and provider-pending finish, editable/skippable default Lvy Ma first Agent, existing-workspace preservation. |
 | `app/LoginScreen.tsx` | Owner credential login with official Input + Base Button show/hide, typed errors/Retry-After feedback and session-expired notice. |
-| `app/OwnerWorkspace.tsx` | Owner shell state: chat vs control center vs tasks/tools/inbox/memory/profile/cognition vs mobile account, logout, provider-pending/no-Agent read-only guidance, desktop owner nav + sidebar logout, mobile bottom nav + section overflow menu; shared chat workspace Agent selection. |
+| `app/OwnerWorkspace.tsx` | Owner shell state: chat vs control center vs tasks/tools/inbox/memory/profile/cognition/radar/world/evolution vs mobile account, logout, provider-pending/no-Agent read-only guidance, desktop owner nav + sidebar logout, mobile bottom nav + section overflow menu; shared chat workspace Agent selection. |
 | `app/ControlCenter.tsx` | Owner-authenticated Agent list/detail, route-safe create, model route reset, version-guarded pause/resume/revoke with revoke confirmation, budget/grants, recent audit and stats; loading/empty/error/offline/provider-pending states. |
-| `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout (Chat/Control/Memory/Profile/Cognition/Tasks/Tools/Inbox), independent six-item mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) with safe-area padding/active `aria-current`, and official Dropdown Menu `MobileSectionMenu` for Tasks/Tools/Inbox on mobile. |
-| `app/OwnerScopedShell.tsx` | Shared desktop/mobile shell, mobile section menu and Agent selector/gate for Tasks, Tools, Inbox, Memory, Profile and Cognition; loading/error/empty Agent roster guidance. |
+| `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout (Chat/Control/Memory/Profile/Cognition/Radar/World model/Evolution/Tasks/Tools/Inbox), independent six-item mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) with safe-area padding/active `aria-current`, and official Dropdown Menu `MobileSectionMenu` for Tasks/Tools/Inbox/Radar/World model/Evolution on mobile. |
+| `app/OwnerScopedShell.tsx` | Shared desktop/mobile shell, mobile section menu and Agent selector/gate for Tasks, Tools, Inbox, Memory, Profile, Cognition, Radar, World model and Evolution; loading/error/empty Agent roster guidance. |
 | `app/MemoryView.tsx` | Owner/Agent-scoped recall filters/results, remember fact form, explicit exclude/supersede/delete confirmations with consequences, conflict/loading/empty/error/offline states. |
 | `app/ProfileView.tsx` | Style-only persona summary/edit, read-only requested permissions vs active grants explanation, profile facts list/edit/set with errors, loading and empty states. |
 | `app/CognitionView.tsx` | Read-only cognition status (version/focus/pending/committed action) and read-only Host loop on/off configuration with default-off explanation; typed loading/error/offline states. |
 | `app/TasksView.tsx` | Agent-scoped task list/detail, create plan validation, start/cancel confirmation, sequential checkpoint form, exact-scope approval request/cards with Approve/Reject/Revoke confirmations, conflict/expired states, and tool execution preflight + explicit confirmation with content/`isError` display. |
 | `app/ToolsView.tsx` | Read-only MCP tool catalog and reviewed-skill metadata/body viewer, tool grant list/issue/revoke with confirmation and explicit empty/disabled states; links to task-detail execution. |
 | `app/InboxView.tsx` | Durable Inbox list with message fields/receipts and Delivered-only Mark read without focus theft; loading/empty/error/offline states. |
+| `app/RadarView.tsx` | Owner/Agent-scoped Radar topic list/create (question, source classes, budgets, deadline, confidence, optional expiry, explicit opt-in default off), opt-in enable/pause with consequences, expired state, selected-topic discoveries with safe HTTPS links and hash/provenance fields, loading/empty/error/offline states. |
+| `app/WorldView.tsx` | Owner/Agent-scoped World project list + bounded project id input, recall filters/list (status/value/validity/provenance/hash/derived-from/version), remember form matching server bounds, conflict/duplicate presentation, Get/Supersede/Delete confirmations with consequences, long-value wrapping and loading/empty/error/offline states. |
+| `app/EvolutionView.tsx` | Owner/Agent-scoped Evolution proposal list/create/detail (kind/title/rationale/64-hex source hash + optional browser SHA-256 helper), Approve/Reject/Revoke confirmations recording owner reviewer, Lab experiment start/list/detail/complete/abort with metrics, typed state conflicts and explicit no-auto-apply/install copy. |
 | `app/scopeValidation.ts` | Client-side relative resource path/prefix and resource-within-prefix validation matching the Host task/grant rules; local datetime input formatting. |
 | `app/RealChatApp.tsx` | Dev-no-auth real chat wrapper picking RealDesktopShell/RealMobileShell and mobile view state. |
 | `app/useChatWorkspace.ts` | The single chat data hook: roster (with reload key after management changes), chat capabilities, conversations, selected Agent/conversation, conversation snapshot, budget, stream state, pending user, draft restoration, image/effort payload and send/stop/retry. |
@@ -67,10 +70,11 @@ as the API; all API paths are relative.
 
 The desktop and mobile shells share `useChatWorkspace` and the same presentational
 pieces where practical. They are deliberately different layouts, not one layout
-scaled down. Setup/login/control center and the SW-0063/SW-0064 views use the
-official beUI Card, Input, Dropdown Menu (Agent/tool/class/mobile-section
-selectors) and Base Button components through documented props/classNames/slots
-only; no vendor file or pin changed in SW-0064 (51 pinned files unchanged).
+scaled down. Setup/login/control center and the SW-0063/SW-0064/SW-0065 views use
+the official beUI Card, Input, Dropdown Menu (Agent/tool/class/proposal-kind/
+mobile-section selectors) and Base Button components through documented
+props/classNames/slots only; no vendor file or pin changed in SW-0065 (51 pinned
+files unchanged).
 
 ## 3. Data flow
 
@@ -117,6 +121,19 @@ only; no vendor file or pin changed in SW-0064 (51 pinned files unchanged).
    `POST .../tasks/{taskId}/tools/execute` only after running/grant/approval
    preflight and an explicit confirmation; results are rendered locally and
    never logged to console.
+7. `RadarView` loads `GET .../radar/topics` and selected-topic
+   `GET .../radar/discoveries?topicId=...`, creates topics via `POST .../radar/topics`
+   (explicit opt-in default off) and toggles opt-in via `POST .../opted-in`.
+   `WorldView` loads `GET .../world/projects` (new bounded distinct project list),
+   recalls claims via `GET .../world/claims?projectId=...` and uses existing
+   remember/get/supersede/delete routes with only documented body fields.
+   `EvolutionView` loads `GET .../evolution/proposals` and `/experiments` (new
+   bounded newest-first lists), views detail via existing GET routes, creates/
+   reviews/revokes proposals and starts/gets/completes/aborts Lab experiments;
+   hash helper computes SHA-256 in the browser from optional source text and
+   nothing is auto-applied or installed. All three views use the shared Agent
+   scope, map typed errors/conflicts, render loading/empty/error/offline states
+   and never send owner/provider/credential/endpoint fields.
 
 ### Load
 
@@ -230,26 +247,47 @@ Implemented in the real client:
 - Owner Inbox view: durable items with kind/title/body/evidence/topic/status/
   reason/times/receipt, Delivered-only Mark read without focus theft and
   loading/empty/error/offline states.
-- Desktop owner sidebar nav (Chat/Control center/Memory/Profile/Cognition/Tasks/
-  Tools/Inbox) + sign out; independent six-item mobile bottom nav (Chat/Control/
-  Memory/Profile/Cognition/Account) with safe-area bottom padding and existing
-  Account sign out, plus official Dropdown Menu overflow menu for Tasks/Tools/
-  Inbox in owner mobile headers.
+- Owner Radar view: topic list/create validated within backend bounds (question,
+  source classes, max sources/discoveries, future deadline, min confidence,
+  optional future expiry, explicit opt-in default off), opt-in enable/pause with
+  clear no-network-when-off/opted-in consequence copy, expired state disabling new
+  opt-in, selected-topic discovery list (URL/title/hash/confidence/source class/
+  published/observed) with safe HTTPS external links rendered without automatic
+  fetch, and loading/empty/error/offline states.
+- Owner World model view: project list from the new bounded `GET .../world/projects`
+  plus bounded project-id input, recall filters (subject/predicate/at), claim
+  list with status/value/validity/provenance/source hash/derived-from/version,
+  remember form with server-matching validation, clear conflict (different
+  value) vs duplicate (identical value) presentation, Get/Supersede/Delete
+  confirmations with consequences, long-value wrapping and all typed states.
+- Owner Evolution/Lab view: proposal list/detail/create (Skill/Prompt/Rule/
+  Plugin, title/rationale, exact 64-hex source hash plus optional browser
+  SHA-256 helper), Approve/Reject/Revoke confirmations recording the owner
+  reviewer, Lab experiment start (hypothesis)/list/detail/complete (metrics)/
+  abort, typed state-conflict display, persistent no-auto-apply/install copy and
+  all typed states.
+- Desktop owner sidebar nav (Chat/Control center/Memory/Profile/Cognition/Radar/
+  World model/Evolution/Tasks/Tools/Inbox) + sign out; independent six-item
+  mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) with
+  safe-area bottom padding and existing Account sign out, plus official Dropdown
+  Menu overflow menu for Tasks/Tools/Inbox/Radar/World model/Evolution in owner
+  mobile headers.
 - Shared `useChatWorkspace` Agent selection scopes tasks/tools/inbox/memory/
-  profile/cognition; long instructions/values wrap in read-only summaries while
-  edit fields remain official single-line beUI Inputs (no custom textarea
-  component).
+  profile/cognition/radar/world/evolution; long instructions/values wrap in
+  read-only summaries while edit fields remain official single-line beUI Inputs
+  (no custom textarea component).
 
 Not implemented as UI pages:
 
 - Recovery/health diagnostics, budget top-up, provider route/endpoint/price/
   credential setup, backup/restore. Provider keys never enter the browser.
 - Conversation rename/delete, search, pagination, pinning or folders.
-- Automatic model-driven tool calling, background jobs, Radar/World/Evolution/
-  Lab UI, proactive notification channel UI, plugin/Skill Studio UI or per-Agent
-  autonomy opt-in controls (future SW-0065/SW-0070/SW-0071 rounds). Tasks,
-  manual approvals, tool grants, MCP/skill read-only catalog, explicit tool
-  execution and durable Inbox are implemented in SW-0064.
+- Automatic model-driven tool calling, background jobs, proactive notification
+  channel UI, plugin/Skill Studio UI or per-Agent autonomy opt-in controls
+  (future SW-0070/SW-0071/SW-0072 rounds). Tasks, manual approvals, tool grants,
+  MCP/skill read-only catalog, explicit tool execution and durable Inbox are
+  implemented in SW-0064; Radar/World/Evolution/Lab owner UI is implemented in
+  SW-0065 without any browser-side background loop or auto-apply/install.
 - Multi-user/tenant switching, roles, OIDC or per-route authorization. The Host
   is single-owner; remote single-owner TLS/token remains a host profile.
 - A production theme/settings surface. Theme and layout are URL parameters.
@@ -368,15 +406,31 @@ task plans/checkpoints, exact-scope approval request/decisions, grant issue/
 revoke, read-only skills, ReadOnly and External approval-gated tool execution +
 `isError`, Inbox list/read, error/loading/empty/offline/conflict/expired, zh-CN,
 dark/light, reduced motion, keyboard/focus, safe area and 320/390 mobile layouts.
-The Docker end-to-end path is `node tests/contracts/SW-0032/runner.mjs`.
+The SW-0065 Radar/World/Evolution browser contract is:
+
+```sh
+$env:PG_BIN='C:\Program Files\PostgreSQL\18\bin'
+node tests/contracts/SW-0065/runner.mjs
+```
+
+It starts disposable PostgreSQL and a loopback synthetic provider against a real
+Host, seeds Radar discoveries directly in the disposable database, writes 31
+screenshots under `tests/contracts/SW-0065/screenshots/`, and covers Radar topic
+create/opt-in/pause/expired/discovery fields+safe links, World project list/
+remember/conflict/duplicate/derived/recall/get/supersede/delete/long values,
+Evolution proposal create/hash-helper/detail/review/reject/revoke/conflict and
+Lab experiment start/detail/complete/abort/list, plus loading/empty/error/
+offline, zh-CN, dark/light, reduced motion, keyboard/focus, safe area and
+320/390 mobile layouts. The Docker end-to-end path is
+`node tests/contracts/SW-0032/runner.mjs`.
 
 Not Run / not claimed: native MAUI/WebView, real Android WebView or iOS
 WKWebView, real OS IME/keyboard, device rotation, safe-area on a physical device,
 screen reader, high-contrast or 200% zoom, Docker UI smoke, live paid provider
 calls or release packaging. Browser matrices are Chromium automation, not native
 validation; owner auth/session/management is covered by SW-0055/SW-0057/SW-0062,
-owner memory/profile/cognition by SW-0063 and owner tasks/tools/inbox by
-SW-0064.
+owner memory/profile/cognition by SW-0063, owner tasks/tools/inbox by
+SW-0064 and owner Radar/World/Evolution by SW-0065.
 
 See [API_CONTRACT.md](API_CONTRACT.md) for the wire contract and
 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for persisted state.

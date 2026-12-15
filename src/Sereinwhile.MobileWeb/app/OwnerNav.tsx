@@ -5,10 +5,13 @@ import {
   Database,
   Ellipsis,
   EnvelopeOpen,
+  Flask,
+  Globe,
   ListCheck,
   Person,
   PersonPencil,
   Sliders,
+  TargetDart,
   Wrench,
 } from "@gravity-ui/icons";
 import { Button } from "@/components/motion/button";
@@ -32,6 +35,9 @@ export type OwnerSection =
   | "memory"
   | "profile"
   | "cognition"
+  | "radar"
+  | "world"
+  | "evolution"
   | "account";
 
 interface OwnerNavProps {
@@ -49,19 +55,33 @@ const NAV_ITEMS: ReadonlyArray<{
   { section: "memory", label: locale.shell.memory, Icon: Database },
   { section: "profile", label: locale.shell.profile, Icon: PersonPencil },
   { section: "cognition", label: locale.shell.cognition, Icon: Cpu },
+  { section: "radar", label: locale.shell.radar, Icon: TargetDart },
+  { section: "world", label: locale.shell.world, Icon: Globe },
+  { section: "evolution", label: locale.shell.evolution, Icon: Flask },
   { section: "tasks", label: locale.shell.tasks, Icon: ListCheck },
   { section: "tools", label: locale.shell.tools, Icon: Wrench },
   { section: "inbox", label: locale.shell.inbox, Icon: EnvelopeOpen },
 ];
 
+type MobileMoreSection =
+  | "tasks"
+  | "tools"
+  | "inbox"
+  | "radar"
+  | "world"
+  | "evolution";
+
 const MOBILE_MORE_ITEMS: ReadonlyArray<{
-  section: "tasks" | "tools" | "inbox";
+  section: MobileMoreSection;
   label: string;
   Icon: typeof Comment;
 }> = [
   { section: "tasks", label: locale.shell.tasks, Icon: ListCheck },
   { section: "tools", label: locale.shell.tools, Icon: Wrench },
   { section: "inbox", label: locale.shell.inbox, Icon: EnvelopeOpen },
+  { section: "radar", label: locale.shell.radar, Icon: TargetDart },
+  { section: "world", label: locale.shell.world, Icon: Globe },
+  { section: "evolution", label: locale.shell.evolution, Icon: Flask },
 ];
 
 export function DesktopNavButtons({ section, onNavigate }: OwnerNavProps) {
@@ -120,7 +140,14 @@ export function MobileSectionMenu({ section, onNavigate }: OwnerNavProps) {
         <DropdownMenuRadioGroup
           value={activeMore}
           onValueChange={(value) => {
-            if (value === "tasks" || value === "tools" || value === "inbox") {
+            if (
+              value === "tasks" ||
+              value === "tools" ||
+              value === "inbox" ||
+              value === "radar" ||
+              value === "world" ||
+              value === "evolution"
+            ) {
               onNavigate(value);
             }
           }}

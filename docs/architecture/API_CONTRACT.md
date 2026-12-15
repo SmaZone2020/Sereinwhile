@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on local `main` after SW-0064 (Tasks/approvals, Tools/grants/MCP-skills and Inbox owner views over the existing owner-scoped routes plus bounded task list/detail; owner onboarding/auth/session and control center from SW-0062/SW-0063; internal only).
+Status: current on local `main` after SW-0065 (Radar, World model and Evolution/Lab owner views over the existing owner-scoped Radar/World/Evolution routes plus bounded World project and Evolution proposal/experiment list endpoints; extends SW-0064 Tasks/Tools/Inbox and SW-0062/SW-0063 owner auth/management/views; internal only).
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`, `HostAuthContracts.cs`)
 and `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is
@@ -561,6 +561,53 @@ scope selector and send no owner, provider, credential or endpoint fields.
   Delivered items read without stealing focus; loading/empty/error/offline states
   are explicit.
 
+### 2.13 Radar, World model and Evolution/Lab owner views (SW-0065)
+
+The authenticated owner workspace desktop sidebar now includes Radar, World model
+and Evolution, and the mobile overflow menu adds Radar, World model and Evolution
+alongside Tasks/Tools/Inbox while keeping six bottom-nav touch targets. All three
+views use the shared Agent scope selector, owner-authenticated routes and no
+owner/provider/credential/endpoint body fields. No schema migration is added.
+
+- **Radar:** uses the existing owner/Agent-scoped
+  `GET/POST .../radar/topics`, `POST .../radar/topics/{topicId}/opted-in` and
+  `GET .../radar/discoveries?topicId=...` routes. Topic create validates question
+  (1–2000), 1–16 source classes (each ≤128), `maxSources` 1–32,
+  `maxDiscoveries` 1–200, future deadline, confidence 0–1 and optional future
+  expiry, sends only documented fields and defaults opt-in to off. Enable/pause
+  sends `{ "optedIn": boolean }` with clear consequences; expired topics show
+  Expired and cannot be newly opted in. Discoveries list URL/title/hash/
+  confidence/source class/published/observed and render HTTPS links as
+  `target="_blank" rel="noopener noreferrer nofollow"` without automatic fetch;
+  loading/empty/error/offline/expired states are explicit.
+- **World:** new bounded owner/Agent-scoped
+  `GET /api/agents/{agentId}/world/projects` returns `{ "projects": string[] }`
+  (up to 100 distinct project ids from existing claims, ordered by project id)
+  without a migration. Existing claim remember/recall/get/supersede/delete
+  routes are unchanged. UI supports project selection/list plus bounded project
+  id input, recall filters (subject/predicate/at), claim list with status/value/
+  validity/provenance/source hash/derived-from/version, remember form validating
+  project id (1–128 no control chars), subject ≤512, predicate ≤128, value
+  ≤4096, source kind ≤128, reference ≤512, source hash 32–128 hex, validity
+  ordering, optional claimId UUID and up to 32 unique derived-from UUIDs. 409
+  claim responses are presented as conflict (different overlapping value) or
+  duplicate (same overlapping value); Get/Supersede/Delete confirmations show
+  consequences (supersede ends validity now; delete propagates to derived claims).
+- **Evolution/Lab:** new bounded owner/Agent-scoped
+  `GET /api/agents/{agentId}/evolution/proposals` and
+  `GET /api/agents/{agentId}/evolution/experiments` return
+  `{ "proposals": EvolutionProposalDto[] }` and
+  `{ "experiments": LabExperimentDto[] }`, `limit` 1–100 (default 50), newest
+  `updated_at` first; invalid limits return 400. Existing proposal create/get/
+  review/revoke and experiment start/get/complete/abort routes are unchanged. UI
+  creates Skill/Prompt/Rule/Plugin drafts with title ≤256, rationale ≤4096 and
+  exact 64-hex source hash (optional browser SHA-256 helper over source text),
+  shows list/detail, approve/reject/revoke confirmations recording the owner as
+  reviewer, starts experiments for Approved proposals with hypothesis ≤1024,
+  lists/gets experiments, completes with metrics ≤4096 or aborts with
+  confirmation, and always states that nothing is auto-applied or installed;
+  typed state conflicts are displayed with refresh recovery.
+
 ### Chat capabilities and message images
 
 `GET /api/chat/capabilities` is owner-authenticated (session/token, or open only
@@ -835,7 +882,10 @@ tracked ordered schema catalog) and:
 - Conversation rename/delete, message pagination, search, attachments, automatic
   model-driven tool calling, background jobs or scheduler/outbox operator UI.
 - Stream resume/replay from a cursor; the client reloads the conversation.
-- Radar/World/Evolution/Lab UI (SW-0065) and plugin/Skill Studio UI (SW-0071).
+- Plugin/Skill Studio UI (SW-0071), proactive notification channel UI and
+  per-Agent autonomy opt-in controls (SW-0070/SW-0072). Radar/World/Evolution/Lab
+  owner UI is implemented in SW-0065; the browser never runs a Radar loop or
+  applies/installs an evolution proposal.
 - A public versioning scheme. Treat this as an internal MVP contract; additive
   fields are preferred, but no compatibility guarantee is claimed.
 

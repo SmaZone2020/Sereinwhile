@@ -34,7 +34,16 @@ export interface OwnerScopeData {
 
 interface OwnerScopedShellProps {
   layout: ChatLayout;
-  section: "memory" | "profile" | "cognition" | "tasks" | "tools" | "inbox";
+  section:
+    | "memory"
+    | "profile"
+    | "cognition"
+    | "tasks"
+    | "tools"
+    | "inbox"
+    | "radar"
+    | "world"
+    | "evolution";
   title: string;
   onNavigate: (section: OwnerSection) => void;
   onLogout: () => void;

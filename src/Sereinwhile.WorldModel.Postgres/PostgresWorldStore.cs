@@ -300,6 +300,44 @@ public sealed class PostgresWorldStore : IAsyncDisposable
         return await ReadAsync(connection, null, scope, claimId, cancellationToken).ConfigureAwait(false);
     }
 
+    public async ValueTask<IReadOnlyList<string>> ListProjectsAsync(
+        string ownerUserId,
+        Guid agentId,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(ownerUserId)
+            || ownerUserId.Length > 128
+            || agentId == Guid.Empty
+            || limit is < 1 or > 100)
+        {
+            return Array.Empty<string>();
+        }
+
+        await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT DISTINCT project_id
+            FROM sereinwhile.world_claim
+            WHERE owner_user_id = @owner AND agent_id = @agent
+            ORDER BY project_id
+            LIMIT @limit
+            """,
+            connection);
+        command.Parameters.AddWithValue("owner", ownerUserId);
+        command.Parameters.AddWithValue("agent", agentId);
+        command.Parameters.AddWithValue("limit", limit);
+        var projects = new List<string>();
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            projects.Add(reader.GetString(0));
+        }
+
+        return projects;
+    }
+
     public ValueTask DisposeAsync() => _dataSource.DisposeAsync();
 
     private static async Task<WorldClaim?> ReadAsync(

@@ -1,7 +1,70 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0064 committed on local main; supervisor verified)
-Updated by: supervised Round 10 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0065 committed on local main; supervisor verified)
+Updated by: supervised Round 11 implementation, verified by supervisor
+
+## SW-0065 Radar, World model and Evolution/Lab owner UI (2026-12-15)
+
+Committed locally on `main`; no push/tag/release. Supervisor re-ran
+`node scripts/quality.mjs` and `node tests/contracts/SW-0065/runner.mjs` (main
+phase passed). No Git identity change, `.env`/`certs/`, Docker volume or
+external network/paid call was touched.
+
+- **Minimal Host additions:** `PostgresEvolutionStore` gains owner/Agent-scoped
+  bounded `ListProposalsAsync`/`ListExperimentsAsync` (1–100, newest
+  `updated_at` first) backing new `GET /api/agents/{agentId}/evolution/proposals`
+  and `/experiments` (limit default 50, invalid limits 400;
+  `EvolutionProposalListDto`/`LabExperimentListDto`). `PostgresWorldStore` gains
+  `ListProjectsAsync` backing new `GET /api/agents/{agentId}/world/projects`
+  (`{ "projects": string[] }`, up to 100 distinct project ids from existing
+  claims, owner/Agent scoped). Existing Radar/World/Evolution routes, response
+  shapes and tables are unchanged; no schema migration was added.
+- **Radar UI:** topic list/create with bounded validation (question, source
+  classes with web-feed hint, max sources/discoveries, future deadline, minimum
+  confidence, optional future expiry) and explicit opt-in toggle defaulting off;
+  enable/pause opt-in with clear no-network-when-off / opted-in / expired
+  consequence copy and `{ "optedIn": boolean }`-only requests; expired topics
+  disable new opt-in; selected-topic discoveries show title/URL/content hash/
+  confidence/source class/published/observed and render only safe HTTPS links
+  with `noopener noreferrer nofollow` and no automatic fetch; loading/empty/
+  error/offline states.
+- **World/Living Projects UI:** project list plus bounded project-id input,
+  recall filters (subject/predicate/at), active claim list with status/value/
+  validity/provenance/source hash/derived-from/version, remember form matching
+  server bounds, clear conflict (different value) vs duplicate (same value)
+  presentation, Get/Supersede/Delete confirmations with consequences and
+  recursive-delete copy, long-value wrapping and all typed states.
+- **Evolution/Lab UI:** proposal list/detail/create (Skill/Prompt/Rule/Plugin,
+  title/rationale, exact 64-hex source hash plus optional browser SHA-256 helper),
+  Approve/Reject/Revoke confirmations recording owner reviewer, Lab experiment
+  start (hypothesis)/list/detail/complete (metrics)/abort with confirmations,
+  typed state-conflict display and persistent no-auto-apply/install copy.
+- **Navigation/UI:** desktop sidebar adds Radar/World model/Evolution after
+  Cognition; six 44px mobile bottom-nav targets remain and the official
+  Dropdown Menu overflow adds Radar/World model/Evolution. Shared
+  `OwnerScopedShell` Agent selector/gate retained; en/zh-CN parity; superellipse/
+  focus/reduced-motion/safe-area/320–390 checks; only already-vendored official
+  Base Button/Card/Input/Dropdown Menu reused (51 pins/vendor unchanged, no new
+  exception, no custom visible controls/direct lucide imports).
+- **Evidence (working tree):** `node tests/contracts/SW-0065/runner.mjs` passed
+  `main` phase with disposable PostgreSQL + loopback synthetic provider + real
+  Host and 31 screenshots under `tests/contracts/SW-0065/screenshots/` (Radar
+  discoveries seeded via `psql`, no browser fake, no DEBUG captures);
+  `node scripts/quality.mjs` passed (`[quality] all checks passed`, 51 pinned
+  files, 30 locale sections); `node tests/contracts/SW-0058/runner.mjs` passed
+  including new world projects/evolution list/scope/limit assertions;
+  SW-0062/SW-0063/SW-0064 runners passed with intentional owner-shell nav
+  screenshot refreshes; SW-0061 passed with screenshots restored; SW-0017
+  browser passed on rerun after the documented resume timing flake with
+  screenshots restored. See `tests/contracts/SW-0065/README.md`.
+- **Not Run:** native MAUI/WebView, real OS keyboard/IME, physical safe-area/
+  rotation, screen reader/high-contrast/200% zoom, Docker UI smoke, live/paid
+  calls, release packaging, browser-side Radar fetch/loop controls, SW-0070+
+  autonomy/model tool-calling, plugin/Skill Studio UI.
+- **Supervisor attention:** review new bounded list endpoints/DTOs and
+  no-migration claim, new views/nav overflow, SW-0058 assertions, intentional
+  SW-0062/SW-0063/SW-0064 owner-shell screenshot baseline updates, docs/registry
+  changes and commit atomically with `Refs: SW-0065` after re-running gates.
 
 ## SW-0064 tasks, tools and Inbox owner UI (2026-12-15)
 

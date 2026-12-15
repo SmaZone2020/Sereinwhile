@@ -7,8 +7,43 @@ namespace Sereinwhile.Host;
 
 internal static class HostWorldEndpoints
 {
+    private const int MaximumListedProjects = 100;
+
     public static void Map(WebApplication app, HostConfiguration configuration)
     {
+        app.MapGet(
+            "/api/agents/{agentId:guid}/world/projects",
+            async (
+                Guid agentId,
+                AgentControlService control,
+                PostgresWorldStore world,
+                CancellationToken cancellationToken) =>
+            {
+                (AgentSnapshot? agent, IResult? error) = await HostAgentGuard.RequireAsync(
+                    control,
+                    configuration.OwnerUserId,
+                    agentId,
+                    cancellationToken);
+                if (error is not null || agent is null)
+                {
+                    return error!;
+                }
+
+                try
+                {
+                    IReadOnlyList<string> projects = await world.ListProjectsAsync(
+                        configuration.OwnerUserId,
+                        agentId,
+                        MaximumListedProjects,
+                        cancellationToken);
+                    return Results.Ok(new WorldProjectListDto(projects));
+                }
+                catch (NpgsqlException)
+                {
+                    return StoreUnavailable();
+                }
+            });
+
         app.MapGet(
             "/api/agents/{agentId:guid}/world/claims",
             async (

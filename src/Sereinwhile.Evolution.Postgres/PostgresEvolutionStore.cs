@@ -12,15 +12,23 @@ namespace Sereinwhile.Evolution.Postgres;
 /// </summary>
 public sealed class PostgresEvolutionStore : IAsyncDisposable
 {
-    private const string ProposalSelect = """
+    private const string ProposalSelectColumns = """
         SELECT proposal_id, kind, title, rationale, source_hash, state,
                reviewer, updated_at, version
+        """;
+
+    private const string ExperimentSelectColumns = """
+        SELECT experiment_id, proposal_id, hypothesis, metrics, state, updated_at
+        """;
+
+    private const string ProposalSelect = $"""
+        {ProposalSelectColumns}
         FROM sereinwhile.evolution_proposal
         WHERE owner_user_id = @owner AND agent_id = @agent AND proposal_id = @proposal
         """;
 
-    private const string ExperimentSelect = """
-        SELECT experiment_id, proposal_id, hypothesis, metrics, state, updated_at
+    private const string ExperimentSelect = $"""
+        {ExperimentSelectColumns}
         FROM sereinwhile.evolution_experiment
         WHERE owner_user_id = @owner AND agent_id = @agent AND experiment_id = @experiment
         """;
@@ -348,6 +356,72 @@ public sealed class PostgresEvolutionStore : IAsyncDisposable
         await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken)
             .ConfigureAwait(false);
         return await ReadExperimentAsync(connection, null, scope, experimentId, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<IReadOnlyList<EvolutionProposal>> ListProposalsAsync(
+        EvolutionScope scope,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        if (!ValidateScope(scope) || limit is < 1 or > 100)
+        {
+            return Array.Empty<EvolutionProposal>();
+        }
+
+        await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(
+            $"""
+            {ProposalSelectColumns}
+            FROM sereinwhile.evolution_proposal
+            WHERE owner_user_id = @owner AND agent_id = @agent
+            ORDER BY updated_at DESC, proposal_id DESC
+            LIMIT @limit
+            """,
+            connection);
+        AddScope(command, scope);
+        command.Parameters.AddWithValue("limit", limit);
+        var proposals = new List<EvolutionProposal>();
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            proposals.Add(MapProposal(reader, scope));
+        }
+
+        return proposals;
+    }
+
+    public async ValueTask<IReadOnlyList<LabExperiment>> ListExperimentsAsync(
+        EvolutionScope scope,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        if (!ValidateScope(scope) || limit is < 1 or > 100)
+        {
+            return Array.Empty<LabExperiment>();
+        }
+
+        await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(
+            $"""
+            {ExperimentSelectColumns}
+            FROM sereinwhile.evolution_experiment
+            WHERE owner_user_id = @owner AND agent_id = @agent
+            ORDER BY updated_at DESC, experiment_id DESC
+            LIMIT @limit
+            """,
+            connection);
+        AddScope(command, scope);
+        command.Parameters.AddWithValue("limit", limit);
+        var experiments = new List<LabExperiment>();
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            experiments.Add(MapExperiment(reader, scope));
+        }
+
+        return experiments;
     }
 
     public ValueTask DisposeAsync() => _dataSource.DisposeAsync();
