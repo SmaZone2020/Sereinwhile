@@ -45,3 +45,5 @@ jobs:
         run: npm --prefix src/Sereinwhile.MobileWeb ci --ignore-scripts --no-fund --no-audit
       - name: Run quality gates
         run: node scripts/quality.mjs
+      - name: Run deterministic backend contract checks
+        run: node scripts/backend-contracts.mjs --allow-missing-postgres

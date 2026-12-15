@@ -1,7 +1,46 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0057 committed on local main)
-Updated by: supervised Round 4 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0058 committed on local main)
+Updated by: supervised Round 5 implementation, verified by supervisor
+
+## SW-0058 automated confidence: contract tests, CI and bounded loop restarts (2026-12-15)
+
+Uncommitted working-tree changes for supervisor review; no commit/push/tag made.
+
+- **New deterministic fixtures:** `tests/contracts/SW-0058` adds offline
+  `ContractChecks` (Radar HTTP source parsing/allowlist/failure, image input +
+  reasoning effort validation/serialization, Host config/MCP registry checks)
+  and a disposable-PostgreSQL real-Host `runner.mjs` covering the previously
+  untested Host endpoints (profile, world, tasks/approvals, evolution, Radar
+  topics/discoveries, tool grants, MCP execution, Inbox/cognition), outbox→inbox
+  projection including malformed/unsupported row skip and read lifecycle,
+  temp-directory filesystem watcher create/modify/delete and filters,
+  image-disabled branch, restart-persisted session with image+reasoning chat,
+  and bounded 1-second Dreaming/Cognitive loops with restart persistence and
+  no background writes when restarted with loops off. No multi-minute soak,
+  external network or paid call; synthetic provider is loopback-only and MCP
+  uses a local stdio mock.
+- **Quality/CI wiring:** `scripts/quality.mjs` builds/formats/runs the SW-0058
+  offline checks in addition to existing gates. New `scripts/backend-contracts.mjs`
+  discovers PostgreSQL tools (`PG_BIN` or standard installs) and runs SW-0058,
+  SW-0057, SW-0056 and SW-0055 sequentially with disposable clusters. The
+  quality workflow adds a step with `--allow-missing-postgres`: when PostgreSQL
+  binaries are absent it prints explicit `NOT RUN` lines for PG-dependent
+  runners and exits 0 while offline checks remain required; when present, all
+  selected runners must pass. Workflow/docs updated; no hosted run was executed.
+- **Verification in working tree (2026-12-15):** `node scripts/quality.mjs`
+  passed (`[quality] all checks passed`); `node scripts/backend-contracts.mjs`
+  discovered `PG_BIN=C:\Program Files\PostgreSQL\18\bin` and passed SW-0058,
+  SW-0057, SW-0056 and SW-0055 (282.9s); disposable cluster/temp dirs removed.
+  Not Run: hosted GitHub Actions execution, Docker/SW-0032 smoke, SW-0017/
+  SW-0036 reruns, browser/UI matrix, native platforms, multi-minute soaks,
+  live paid calls, release packaging. Existing dev stack/volume and untracked
+  `.env`/`certs/` were untouched.
+- **Supervisor attention:** review the new SW-0058 C#/Node fixtures and
+  `scripts/backend-contracts.mjs`; confirm the workflow `--allow-missing-postgres`
+  fallback wording matches desired CI strictness (hosted runner PostgreSQL
+  availability was not verified from this host), and consider whether the
+  SW-0058 TODO status should remain Review until the commit.
 
 ## SW-0057 auth-consistent management, audit, limits and health (2026-12-15)
 

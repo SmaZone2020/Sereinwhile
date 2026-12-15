@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const runtime = join(root, "tests", "spikes", "SW-0001", "runtime", "RuntimeProbe.csproj");
+const backendContractChecks = join(root, "tests", "contracts", "SW-0058", "ContractChecks.csproj");
 const web = join(root, "tests", "spikes", "SW-0001", "web");
 const mobileWeb = join(root, "src", "Sereinwhile.MobileWeb");
 
@@ -73,6 +74,21 @@ const steps = [
       "Release",
       "--nologo",
     ],
+  },
+  {
+    label: "offline contract checks release build",
+    command: "dotnet",
+    args: ["build", backendContractChecks, "-c", "Release", "--nologo"],
+  },
+  {
+    label: "offline contract checks format verification",
+    command: "dotnet",
+    args: ["format", backendContractChecks, "--verify-no-changes", "--no-restore"],
+  },
+  {
+    label: "offline contract checks",
+    command: "dotnet",
+    args: ["run", "--project", backendContractChecks, "-c", "Release", "--no-build"],
   },
   {
     label: "cognitive kernel release build",

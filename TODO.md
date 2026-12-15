@@ -180,7 +180,7 @@ packaging that the wizard consumes.
 
 ### Round 5 — Automated confidence (P0)
 
-- [ ] **SW-0058 — Contract tests, CI and loop soaks.**
+- [x] **SW-0058 — Contract tests, CI and loop soaks.**
   Add deterministic contract tests/fixtures for the new Host endpoints and
   services (outbox→inbox projection, Radar feed source offline fixture, MCP
   execution/tool grants/approvals, file watcher, image/reasoning validation,
@@ -188,6 +188,29 @@ packaging that the wizard consumes.
   run bounded soaks/restart tests for background loops. Acceptance: new
   features are covered by reproducible automated checks; required gates are
   green with exact evidence recorded.
+  Status: Done (2026-12-15; supervisor re-ran quality and SW-0058 runner).
+  Evidence: added `tests/contracts/SW-0058` with offline `ContractChecks`
+  (Radar HTTP RSS/Atom/JSON parsing, allowlist, redirect/size/XML-DTD/JSON/
+  transport/timeout/cancellation failures; image/reasoning validation and
+  provider serialization; Host config and MCP registry validation) and a
+  disposable-PostgreSQL Host runner covering previously untested Host endpoints
+  (profile/world/tasks/approvals/evolution/tool grants/MCP execution/Radar
+  topics+discoveries/Inbox), outbox→inbox projection with malformed skip and
+  read lifecycle, temp-directory filesystem world watcher
+  create/modify/delete and prefix/extension filters, image-disabled branch,
+  Host-restart session persistence with image+reasoning chat serialization, and
+  bounded 1-second Dreaming/Cognitive loops with restart persistence/stopped
+  checks (explicit timeouts; no multi-minute soak). Wired SW-0058 build/format/
+  offline checks into `scripts/quality.mjs`, added aggregate
+  `scripts/backend-contracts.mjs` (PG discovery + SW-0058/0057/0056/0055) and a
+  CI step with explicit `--allow-missing-postgres` Not Run fallback; docs
+  updated. Commands passed: `node scripts/quality.mjs` (`[quality] all checks
+  passed`), `node scripts/backend-contracts.mjs` (PG_BIN discovered; SW-0058,
+  SW-0057, SW-0056, SW-0055 all passed; 282.9s). Supervisor also re-ran
+  `node scripts/quality.mjs` (exit 0) and `node tests/contracts/SW-0058/runner.mjs`
+  (all offline checks + 10 Host phases passed). Not Run: hosted GitHub Actions
+  execution, Docker/SW-0032 smoke, SW-0017/SW-0036 reruns, browser/UI matrix,
+  native platforms, long multi-minute soaks, live/paid calls, release packaging.
 
 ### Round 6 — UI foundation (P0)
 

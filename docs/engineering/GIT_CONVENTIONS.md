@@ -10,7 +10,7 @@ npm --prefix tests/spikes/SW-0001/web ci --ignore-scripts --no-fund --no-audit
 node scripts/quality.mjs
 ```
 
-The runner stops on the first failure. It checks the commit hook in a temporary Git repository, validator syntax, staged and unstaged whitespace, the locked .NET probe (Release build, warnings as errors, format and execution), and the strict TypeScript build and asset check. Stage new files before the final run so whitespace checks include them. Docker, native builds and live providers are outside this fast gate.
+The runner stops on the first failure. It checks the commit hook in a temporary Git repository, validator syntax, staged and unstaged whitespace, the locked .NET probe (Release build, warnings as errors, format and execution), the SW-0058 offline contract checks, the backend Release builds/format checks, and the strict TypeScript build and asset check. Stage new files before the final run so whitespace checks include them. PostgreSQL-backed contract runners (SW-0058, SW-0057, SW-0056, SW-0055) run separately with `node scripts/backend-contracts.mjs` and `PG_BIN` or a detected PostgreSQL tool directory; Docker, native builds and live providers are outside these gates.
 
 For a single commit in a checkout without existing hooks, use `git -c core.hooksPath=.githooks commit` with your usual message options. This leaves no persistent setting. If hooks are already configured, preserve them and integrate the validator into the existing commit-msg chain. Run `node scripts/validate-commit.mjs <message-file>` for a standalone check.
 
