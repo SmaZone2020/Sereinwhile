@@ -20,8 +20,10 @@ call or Docker volume change is included.
   lower versions before a recorded later version, invalid plans and script
   failures fail closed without writing a migration record. Individual schema
   `ApplyAsync` methods remain usable by existing fixtures/tests. SW-0057 later
-  appends migration `12:host-audit` and SW-0061 appends `13:chat-images`; the
-  SW-0056 runner expects the 13-row catalog.
+  appends migration `12:host-audit`, SW-0061 appends `13:chat-images`, SW-0070
+  appends `14:autonomy-settings`/`15:cognitive-motivation`, SW-0075 appends
+  `16:tool-memory-autonomy` and SW-0071 appends `17:plugins-studios`; the
+  SW-0056 runner expects the 17-row catalog.
 - **Retention (dry-run default):** `Admin retention [--apply]` deletes only
   owner/tenant-scoped rows in bounded transactional batches:
   - processed `outbox` rows for the owner tenant older than the cutoff, with

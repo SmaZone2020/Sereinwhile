@@ -1,7 +1,21 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0075 committed on local main; supervisor verified)
-Updated by: supervised Round 13 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0071 committed on local main; supervisor verified)
+Updated by: supervised Round 14 implementation, verified by supervisor
+
+## SW-0071 plugins, Mind/Journal/Prompt Studio, Skill Studio and Lab (2026-12-15)
+
+Committed locally on `main`; no push/tag/release. Supervisor re-ran
+`node scripts/quality.mjs` and `node tests/contracts/SW-0071/runner.mjs` (all
+backend + UI phases passed). No live/paid/external call, Git identity change,
+`.env`/`certs/` edit or Docker volume destruction was made.
+
+- **Migration 17 (`plugins-studios`, `0008-studios-plugins.sql`):** adds `plugin_record` (owner-scoped metadata-only manifests), `mind_snapshot`, `mind_journal_entry`, `prompt_version`, `skill_record` and `lab_evaluation_run` with bounded checks, FKs/cascades and partial unique active indexes. Old migrations untouched; SW-0056/SW-0057 expected catalog counts updated to 17.
+- **Plugins:** owner-authenticated `/api/plugins` register/list/get/review/enable/disable/revoke with strict structured manifest validation, quarantine default, `Reviewed`/`Rejected`, terminal `Revoked`, new-version path, required audit fail-closed and dev-no-auth 403. No plugin code or entrypoint path is loaded/resolved/executed; capability/permission metadata grants nothing; no runtime installation/execution/sandbox is implemented in this slice.
+- **Mind/Journal/Prompt Studio:** owner/Agent-scoped durable mind snapshot (optimistic version), filtered/paginated journal entries, prompt templates, bounded safe prompt versions with review/activate/diff/rollback; active prompts are appended by `HostChatSystemPromptSource` as bounded lower-priority supplemental chat instructions (observed in synthetic provider request) and never override Constitution/host policy/permissions/budgets. Rollback creates a new active version and restores prior chat behavior; restart persistence verified.
+- **Skill Studio/Lab:** owner/Agent text-only skill versions with lifecycle denial paths (unreviewed/revoked/disabled/rejected/skill cannot grant capabilities or execute scripts), and deterministic local Lab checks/hashes/durable runs over Prompt/Skill/Proposal versions or bounded inline fixture with no model/network call and no auto-apply. Raw inline content is not persisted.
+- **UI:** desktop sidebar and mobile overflow add Mind/Journal, Prompt Studio, Skill Studio & Lab and Plugins (six mobile bottom-nav targets preserved); existing 51 pinned beUI components only (no vendor/pin/exception changes); confirmations for enable/disable/revoke/activate/rollback; en/zh-CN, light/dark, reduced-motion, 320/390, loading/empty/error/offline/conflict/denied states verified.
+- **Evidence (working tree):** `node scripts/quality.mjs` passed (`51 pinned files`, `35 locale sections`); `node tests/contracts/SW-0071/runner.mjs` with `PG_BIN` passed all backend and UI phases (36 screenshots under `tests/contracts/SW-0071/screenshots/`); SW-0056 and SW-0057 runners passed (17-migration catalog), SW-0017 runner passed (default chat/system prompt unchanged), SW-0075 runner passed (15 SW-0075 desktop screenshots intentionally refreshed for sidebar nav) and SW-0022 MindChecks passed (5 groups). Additional SW-0070/SW-0058/SW-0062/0063/0064/0065 rerun status and Not Run items are recorded in `tests/contracts/SW-0071/README.md`. Not Run: native shells/real OS keyboard-IME/physical safe areas/screen reader/high-contrast/200% zoom, Docker/SW-0032, live/paid calls, release packaging. Plugin runtime execution remains intentionally unimplemented/gated.
 
 ## SW-0075 tool calling and reviewed memory extraction (2026-12-15)
 

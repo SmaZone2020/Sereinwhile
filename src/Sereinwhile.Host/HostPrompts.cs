@@ -32,6 +32,11 @@ public sealed class HostPrompts
     public PromptTemplate? DefaultPersona =>
         _templates.TryGetValue(DefaultPersonaId, out PromptTemplate? template) ? template : null;
 
+    public IReadOnlyList<PromptTemplate> ListTemplates() =>
+        _templates.Values
+            .OrderBy(template => template.Id, StringComparer.Ordinal)
+            .ToArray();
+
     public static HostPrompts Load(string? configuredRoot, string contentRoot)
     {
         if (configuredRoot is not null)

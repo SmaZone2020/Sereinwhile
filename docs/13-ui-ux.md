@@ -34,3 +34,7 @@ Vite 生成静态构建，MAUI HybridWebView 加载本地 UI。PlatformAdapter �
 ## 默认 Agent 与品牌
 
 Sereinwhile 为产品品牌，Lvy Ma 为可替换的默认人格；头像使用 [用户提供的设计资产](../profiles/lvy-ma/README.md)。产品图标与人格头像分离。用户可更换头像、名称、风格及自主设置；头像不映射虚构情绪状态。
+
+## SW-0071 视图边界
+
+桌面侧栏与移动端溢出菜单新增 Mind（状态+Journal）、Prompt Studio、Skill Studio & Lab、Plugins 视图（共享 Agent 选择器，Plugins 为 owner 级）；移动端底部导航保持 6 个 ≥44px 目标且不压缩为桌面布局。所有新视图仅复用既有已固定官方 beUI Base Button/Card/Input/Dropdown Menu（无新组件/固定项/例外变更），沿用超椭圆 token、焦点可见、减少动画、安全区与 en/zh-CN 文案一致性。插件页明确仅元数据、不加载代码；Prompt 激活/回滚、Skill 激活/禁用/撤销与插件启用/禁用/撤销均有内联确认及后果说明；Lab 明确仅确定性本地检查且不自动应用。空/加载/错误/离线/冲突/拒绝状态均来自真实 API 错误。

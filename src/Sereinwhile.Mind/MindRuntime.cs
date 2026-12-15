@@ -108,8 +108,12 @@ public sealed class MindRuntime
         string content,
         IReadOnlyList<string> tags,
         JournalVisibility visibility,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string kind = "Note",
+        string source = "owner",
+        IReadOnlyList<string>? evidenceRefs = null)
     {
+        string[] evidence = evidenceRefs?.ToArray() ?? Array.Empty<string>();
         if (!ValidateScope(scope)
             || entryId == Guid.Empty
             || string.IsNullOrWhiteSpace(content)
@@ -118,7 +122,13 @@ public sealed class MindRuntime
             || tags.Count > 16
             || tags.Any(tag => string.IsNullOrWhiteSpace(tag) || tag.Length > 64)
             || !Enum.IsDefined(visibility)
-            || now == default)
+            || now == default
+            || !MindJournalRules.IsValidKind(kind)
+            || !MindJournalRules.IsValidSource(source)
+            || evidence.Length > 8
+            || evidence.Any(reference => string.IsNullOrWhiteSpace(reference)
+                || reference.Length > 256
+                || reference.Any(char.IsControl)))
         {
             return Error(MindError.InvalidRequest, "invalid journal entry");
         }
@@ -136,7 +146,16 @@ public sealed class MindRuntime
                 return Error(MindError.Conflict, "journal entry id exists");
             }
 
-            var entry = new JournalEntry(entryId, scope, content, tags.ToArray(), visibility, now);
+            var entry = new JournalEntry(
+                entryId,
+                scope,
+                content,
+                tags.ToArray(),
+                visibility,
+                now,
+                kind,
+                source,
+                evidence);
             entries.Add(entry);
             return new MindResult(MindError.None, Journal: entry, Detail: "stored");
         }

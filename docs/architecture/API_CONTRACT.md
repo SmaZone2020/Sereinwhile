@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on local `main` after SW-0075 (adds `toolCalling`/`memoryExtraction` per-Agent autonomy flags, owner-triggered bounded model tool-calling runs with structured preflight authorization and approval-only non-read-only proposals, and owner-reviewed pending memory extraction candidates with provenance; extends SW-0070 autonomy API/Cognition UI and SW-0063 Memory UI; internal only).
+Status: current on local `main` after SW-0071 working tree (adds owner-authenticated metadata-only plugin manifest lifecycle, durable Mind/Journal/Prompt Studio with versioned chat prompt activation/rollback, Skill Studio and deterministic Lab evaluation with no auto-apply; after SW-0075 tool-calling/memory extraction and SW-0070 autonomy; internal only).
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`, `HostAuthContracts.cs`)
 and `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is
@@ -129,6 +129,27 @@ camelCase; null optional fields are omitted.
 | POST | `/api/management/agents/{agentId}/revoke` | `ChangeManagementAgentStatusRequest` | `ManagementAgentDto` | Version-guarded terminal revoke (revokes grants). |
 | GET | `/api/management/audit` | query `category`, `cursor`, `limit` | `ManagementAuditListDto` | Owner-scoped bounded host audit trail; limit 1-200 (default 50). |
 | GET | `/api/management/stats` | none | `OperationsStatsDto` | Owner-authenticated secret-free outbox/inbox/cognition/loop stats. |
+| GET/POST | `/api/plugins` | manifest JSON on POST | `PluginListDto` / `PluginResponseDto` | Owner-authenticated owner-scoped plugin manifest list (limit 1-100) and register-into-quarantine; metadata only, no code loaded. |
+| GET | `/api/plugins/{pluginId}/{version}` | none | `PluginResponseDto` | Owner-authenticated plugin record read. |
+| POST | `/api/plugins/{pluginId}/{version}/review` | `{ approve: boolean }` | `PluginResponseDto` | Owner-authenticated manifest review (`Reviewed`/`Rejected`); audit required. |
+| POST | `/api/plugins/{pluginId}/{version}/enable` (also `/disable`, `/revoke`) | none | `PluginResponseDto` | Owner-authenticated lifecycle transitions; enable requires approved `Reviewed`/`Disabled` version and disables older enabled versions; revoked is terminal; audit required. |
+| GET/PUT | `/api/agents/{agentId}/mind` | `{ expectedVersion, values }` on PUT | `MindStateDto` | Owner-authenticated owner/Agent-scoped durable working-state snapshot with optimistic version. |
+| GET/POST | `/api/agents/{agentId}/mind/journal` | query filters + entry JSON on POST | `JournalListDto` / `JournalEntryDto` | Owner-authenticated durable journal with kind/source/evidence/visibility/time filters, limit 1-100 and keyset cursor. |
+| GET | `/api/agents/{agentId}/prompts/templates` | none | `PromptTemplateListDto` | Reviewed English prompt catalog templates (id/version/text/variables). |
+| GET | `/api/agents/{agentId}/prompts` | optional `name` | `PromptVersionListDto` | Owner/Agent-scoped bounded prompt version summaries (max 200). |
+| GET | `/api/agents/{agentId}/prompts/{name}/versions/{version}` | none | `PromptVersionResponseDto` | Prompt version detail with content/hash/status/times. |
+| POST | `/api/agents/{agentId}/prompts/{name}/versions` | `{ content }` | `PromptVersionResponseDto` | Creates a bounded safe English runtime draft version (1-4000 chars, <=200 lines); audit required. |
+| POST | `/api/agents/{agentId}/prompts/{name}/versions/{version}/review` | none | `PromptVersionResponseDto` | Draft -> Reviewed; audit required. |
+| POST | `/api/agents/{agentId}/prompts/{name}/versions/{version}/activate` | none | `PromptVersionResponseDto` | Reviewed -> Active, superseding prior active; audit required. |
+| POST | `/api/agents/{agentId}/prompts/{name}/rollback` | `{ targetVersion }` | `PromptVersionResponseDto` | Creates a new Active version from a non-draft target and supersedes current active; audit required. |
+| GET | `/api/agents/{agentId}/prompts/{name}/diff?fromVersion=&toVersion=` | none | `PromptDiffDto` | Bounded line-level diff of two prompt versions. |
+| GET | `/api/agents/{agentId}/skills` | optional `name` | `StudioSkillListDto` | Owner/Agent-scoped bounded skill version summaries (max 200); text-only, metadata capabilities never grant permissions. |
+| GET | `/api/agents/{agentId}/skills/{name}/versions/{version}` | none | `StudioSkillResponseDto` | Skill version detail with content/hash/status/times. |
+| POST | `/api/agents/{agentId}/skills` | `{ name, description, content, license?, source?, declaredCapabilities? }` | `StudioSkillResponseDto` | Register bounded safe text-only skill into `Quarantined`; audit required. |
+| POST | `/api/agents/{agentId}/skills/{name}/versions/{version}/review` | `{ approve: boolean }` | `StudioSkillResponseDto` | Quarantined -> Reviewed/Rejected; audit required. |
+| POST | `/api/agents/{agentId}/skills/{name}/versions/{version}/activate` (also `/disable`, `/revoke`) | none | `StudioSkillResponseDto` | Lifecycle transitions (reviewed/disabled -> Active; Active -> Disabled; Revoked terminal and unrecoverable without a new version); audit required. |
+| GET/POST | `/api/agents/{agentId}/lab/evaluations` | target JSON on POST | `LabEvaluationListDto` / `LabEvaluationResponseDto` | Durable deterministic local evaluation over Prompt/Skill version, Evolution proposal or bounded inline fixture; six fixed checks; no model/network call and no auto-apply; audit required on POST. |
+| GET | `/api/agents/{agentId}/lab/evaluations/{runId}` | none | `LabEvaluationResponseDto` | Retrieve a persisted Lab evaluation. |
 
 `agentId` and `conversationId` are GUID path segments. An unknown or cross-owner
 id is reported as not found; existence is not disclosed.
@@ -765,6 +786,77 @@ additive ordered SQL migrations.
   above, failure paths, restart persistence, secret/private-reasoning scans and
   22 tracked screenshots under `tests/contracts/SW-0075/screenshots/`.
 
+### 2.16 Plugin lifecycle, Mind/Journal/Prompt Studio, Skill Studio and Lab (SW-0071)
+
+- **Auth/audit:** every new route above requires owner management auth through
+  the existing boundary (owner session/token, 401 unauthenticated, dev no-auth
+  403 `ManagementRequiresOwnerAuth`), uses the management mutation rate limit on
+  writes, and records required `host_audit_event` rows (`plugin.register/review/
+  enable/disable/revoke`, `mind.update`, `mind.journal_create`, `prompt.create/
+  review/activate/rollback`, `skill.create/review/activate/disable/revoke`,
+  `lab.evaluate`) with 503 `AuditUnavailable` fail-closed on mutations. Reads
+  never return provider endpoints, secret key names, credentials or plugin code.
+- **Plugins (owner-scoped, metadata-only):** register accepts strict manifest
+  fields `pluginId` (lowercase slug), `version` (semver-like), `name`,
+  `description`, `publisher`, `protocolVersion` (`plugin-v1` only),
+  `capabilities` (Tool/Sensor/EventProvider/Resource/Channel/UiExtension/
+  BackgroundWorker), `permissions` (bounded lowercase metadata labels),
+  optional `entrypoint` metadata (safe relative label only; path traversal,
+  absolute/drive paths and executable/script extensions rejected) and `license`.
+  Unknown fields, invalid bounds or unsafe paths return 400. Default state is
+  `Quarantined`; review sets `Reviewed`/`Rejected`; enable requires a reviewed
+  version (`409 NotReviewed` otherwise) and disables any previously enabled
+  version of the same plugin id; disable is allowed from `Enabled`; revoke is
+  terminal and a revoked version cannot be re-enabled (`409 Revoked`); a new
+  version can be registered and reviewed. DTOs expose `runtimeExecution:
+  "metadata-only"` and `codeLoaded: false`; no plugin code, path or executable is
+  loaded or executed by the Host in this slice.
+- **Mind/Journal (owner+Agent):** `GET/PUT .../mind` stores bounded working-state
+  values (<=32 entries, keys <=128, values <=4096, optimistic `expectedVersion`
+  with 409 `VersionConflict`). Journal accepts bounded entries (`Note`/
+  `Reflection`/`Observation`/`Decision`, source 1-64 safe chars, content 1-8000,
+  <=16 tags, <=8 evidence refs, `Private`/`Shared`) and lists newest-first with
+  kind/source/evidence/visibility/from/to filters, limit 1-100 and opaque
+  keyset cursor. `MindContracts`/`MindRuntime` retain compatibility with the
+  SW-0022 in-memory API while adding these journal metadata fields.
+- **Prompt Studio (owner+Agent):** bounded English runtime prompt versions
+  (name slug <=64, content 1-4000 chars, <=200 lines) reject disallowed control
+  characters, credential-like patterns, permission/host-rule override claims and
+  unsafe script/path directives (`400 UnsafeContent`/`InvalidRequest`). Drafts
+  must be reviewed before explicit activation (`409 NotReviewed`); activating a
+  version supersedes the prior active version, and rollback creates a new active
+  version from a non-draft target without rewriting history. Diff returns
+  bounded line-level add/remove/same lines. Active prompts are appended to the
+  Agent's chat system prompt by `HostChatSystemPromptSource` as a clearly framed
+  lower-priority supplemental block (bounded total, at most 4 active prompts);
+  the reviewed Constitution, Host policy, permissions, budgets and safety rules
+  remain authoritative and are never replaced. With no active prompt, chat
+  system prompts are unchanged. Reads are timeout-bounded and degrade to
+  defaults on store outage.
+- **Skill Studio and deterministic Lab (owner+Agent):** skills are text-only
+  records (slug name, description <=500, content 1-8000, declared capabilities
+  metadata only, license/source bounds); they never grant capabilities or run
+  scripts. Lifecycle `Quarantined -> Reviewed/Rejected`, `Reviewed/Disabled ->
+  Active`, `Active -> Disabled`, terminal `Revoked`; content validation rejects
+  unsafe paths/scripts, credential patterns, permission overrides and control
+  characters; new versions are allowed. Lab evaluation accepts `Prompt`/`Skill`
+  version reference, `Proposal` id (existing evolution proposal; Draft/Approved
+  allowed, Rejected/Revoked denied) or `Inline` bounded content (<=8000) with
+  optional fixture <=4000. It runs six deterministic checks (`format`, `length`,
+  `control-characters`, `secret-patterns`, `permission-claims`,
+  `unsafe-execution`), computes content/input/deterministic result SHA-256 hashes,
+  stores only hashes/checks/outcome (never raw inline content), persists the run
+  and never activates/approves/modifies any target. Disabled/revoked/rejected
+  skill evaluations return typed 409 (`SkillDisabled`/`SkillRevoked`/
+  `SkillRejected`); rejected/revoked proposals (`ProposalRejected`/
+  `ProposalRevoked`); invalid requests 400; missing targets 404.
+- **Tests:** `tests/contracts/SW-0071/runner.mjs` (disposable PostgreSQL,
+  loopback synthetic provider and Playwright) covers migration 17, lifecycle and
+  denial paths, required audit fail-closed, prompt activation observable in a
+  synthetic chat request and rollback, restart persistence, deterministic Lab
+  repeatability/no-auto-apply and desktop/mobile UI matrix with 36 tracked
+  screenshots under `tests/contracts/SW-0071/screenshots/`.
+
 ### Chat capabilities and message images
 
 `GET /api/chat/capabilities` is owner-authenticated (session/token, or open only
@@ -1053,8 +1145,12 @@ tracked ordered schema catalog) and:
   unrestricted autonomous tool execution, background jobs or scheduler/outbox
   operator UI.
 - Stream resume/replay from a cursor; the client reloads the conversation.
-- Plugin/Skill Studio UI (SW-0071) and proactive notification channel UI
-  (SW-0072). SW-0070/SW-0075 add per-Agent autonomy settings, opt-in loops, the
+- Plugin runtime loading/execution/sandbox, plugin capability grants, external
+  plugin process protocol, Skill runtime routing/execution and proactive
+  notification channel UI (SW-0072). SW-0071 adds metadata-only plugin manifest
+  lifecycle, Mind/Journal/Prompt Studio and deterministic Lab/Skill Studio only;
+  plugin code is never loaded or executed and active prompts cannot override the
+  Constitution/permissions/budgets. SW-0070/SW-0075 add per-Agent autonomy settings, opt-in loops, the
   bounded model-driven cognitive cycle, owner-triggered bounded tool-call runs
   with read-only/approval policy, and reviewed pending memory extraction
   candidates; there is no automatic external action or auto-committed memory and

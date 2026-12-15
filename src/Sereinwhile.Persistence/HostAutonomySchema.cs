@@ -19,3 +19,8 @@ public static class HostToolMemorySchema
 {
     public const string ResourceName = "Sereinwhile.Persistence.Sql.0007-tool-memory.sql";
 }
+
+public static class HostStudioSchema
+{
+    public const string ResourceName = "Sereinwhile.Persistence.Sql.0008-studios-plugins.sql";
+}

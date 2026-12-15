@@ -1,6 +1,6 @@
 # Web Client and UI Baseline
 
-Status: current on local `main` after SW-0075 (adds Model tool calling and Memory extraction switches to CognitionView and a pending memory candidate review panel with provenance/accept/dismiss/delete/loading/error/offline/zh-CN states to MemoryView; extends SW-0070 autonomy switches/Cognition UI and SW-0063 Memory UI using existing vendored beUI controls only, 51 pins unchanged; internal only).
+Status: current on local `main` after SW-0071 working tree (adds owner Mind/Journal, Prompt Studio, Plugins and Skill Studio/Lab views using existing vendored beUI controls only, 51 pins unchanged; desktop sidebar and mobile overflow extended while keeping six bottom-nav targets; after SW-0075 tool-calling/memory UI and SW-0070 autonomy; internal only).
 
 Owner: `src/Sereinwhile.MobileWeb` (React 19 + Vite + Tailwind 4). This is the
 working local chat client, not a finished product design. The UI pages will be
@@ -45,8 +45,12 @@ as the API; all API paths are relative.
 | `app/LoginScreen.tsx` | Owner credential login with official Input + Base Button show/hide, typed errors/Retry-After feedback and session-expired notice. |
 | `app/OwnerWorkspace.tsx` | Owner shell state: chat vs control center vs tasks/tools/inbox/memory/profile/cognition/radar/world/evolution vs mobile account, logout, provider-pending/no-Agent read-only guidance, desktop owner nav + sidebar logout, mobile bottom nav + section overflow menu; shared chat workspace Agent selection. |
 | `app/ControlCenter.tsx` | Owner-authenticated Agent list/detail, route-safe create, model route reset, version-guarded pause/resume/revoke with revoke confirmation, budget/grants, recent audit and stats; loading/empty/error/offline/provider-pending states. |
-| `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout (Chat/Control/Memory/Profile/Cognition/Radar/World model/Evolution/Tasks/Tools/Inbox), independent six-item mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) with safe-area padding/active `aria-current`, and official Dropdown Menu `MobileSectionMenu` for Tasks/Tools/Inbox/Radar/World model/Evolution on mobile. |
-| `app/OwnerScopedShell.tsx` | Shared desktop/mobile shell, mobile section menu and Agent selector/gate for Tasks, Tools, Inbox, Memory, Profile, Cognition, Radar, World model and Evolution; loading/error/empty Agent roster guidance. |
+| `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout (Chat/Control/Memory/Profile/Cognition/Mind/Prompt Studio/Skill Studio/Plugins/Radar/World model/Evolution/Tasks/Tools/Inbox), independent six-item mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) with safe-area padding/active `aria-current`, and official Dropdown Menu `MobileSectionMenu` for Tasks/Tools/Inbox/Radar/World model/Evolution/Mind/Prompt Studio/Skill Studio/Plugins on mobile. |
+| `app/OwnerScopedShell.tsx` | Shared desktop/mobile shell, mobile section menu and Agent selector/gate for Tasks, Tools, Inbox, Memory, Profile, Cognition, Mind, Prompt Studio, Skill Studio, Radar, World model and Evolution; loading/error/empty Agent roster guidance; Plugins is owner-scoped without an Agent selector. |
+| `app/MindView.tsx` | Owner/Agent-scoped durable mind state (version, values, optimistic save/conflict) and journal list/add/filter kind/source/evidence/visibility/time with cursor Load more, loading/empty/error/offline states. |
+| `app/PromptStudioView.tsx` | Owner/Agent-scoped reviewed prompt templates, prompt version create/review/activate/rollback with confirmations, content/diff preview, typed unsafe-content/error/states and default-chat-unchanged copy. |
+| `app/PluginsView.tsx` | Owner-scoped metadata-only plugin manifest registration, quarantine/review/enable/disable/revoke lifecycle with inline confirmations, no-code note, validation and loading/empty/error/offline states. |
+| `app/SkillStudioView.tsx` | Owner/Agent-scoped text-only Skill Studio (register/review/activate/disable/revoke/view body) and deterministic Lab evaluator (Prompt/Skill/Proposal/Inline target, checks, hashes, recent runs, denied/failed states, explicit no-auto-apply copy). |
 | `app/MemoryView.tsx` | Owner/Agent-scoped recall filters/results, remember fact form, explicit exclude/supersede/delete confirmations with consequences, conflict/loading/empty/error/offline states; pending memory candidate review panel with chat/cycle/model provenance, confidence, accept/dismiss/delete confirmation, loading/empty/error/offline/conflict states (SW-0075). |
 | `app/ProfileView.tsx` | Style-only persona summary/edit, read-only requested permissions vs active grants explanation, profile facts list/edit/set with errors, loading and empty states. |
 | `app/CognitionView.tsx` | Cognition status (version/focus/pending/committed action), per-Agent autonomy switches for Dreaming/Cognitive/ModelCognition/Radar/WorldWatch/ToolCalling/MemoryExtraction (official Switch; all default off) with model prerequisite readiness/tool-calling-requires-model guidance, explicit optimistic Save/version/conflict/error/loading/paused/revoked/provider-pending states, and read-only Host loop opt-in info; typed loading/error/offline states. |
@@ -137,6 +141,18 @@ files unchanged).
    nothing is auto-applied or installed. All three views use the shared Agent
    scope, map typed errors/conflicts, render loading/empty/error/offline states
    and never send owner/provider/credential/endpoint fields.
+8. `MindView` loads `GET .../mind` and `GET .../mind/journal` with filters/cursor,
+   saves working state via `PUT .../mind` with `{ expectedVersion, values }` and
+   adds journal entries via `POST .../mind/journal`. `PromptStudioView` loads
+   `GET .../prompts/templates`, `GET .../prompts` and version detail/diff, and
+   uses `{ content }` create, review, activate and `{ targetVersion }` rollback
+   routes. `PluginsView` loads `GET /api/plugins` and registers reviewed manifest
+   metadata via `POST /api/plugins`; review takes `{ approve }` and lifecycle
+   actions use the enable/disable/revoke routes. `SkillStudioView` uses the skill
+   version routes plus `GET/POST .../lab/evaluations`; all new views block/confirm
+   per required mutation, surface typed errors/conflicts/denials, never send
+   owner/provider/credential fields and never claim plugin execution or automatic
+   activation/application.
 
 ### Load
 
@@ -274,30 +290,34 @@ Implemented in the real client:
   reviewer, Lab experiment start (hypothesis)/list/detail/complete (metrics)/
   abort, typed state-conflict display, persistent no-auto-apply/install copy and
   all typed states.
-- Desktop owner sidebar nav (Chat/Control center/Memory/Profile/Cognition/Radar/
-  World model/Evolution/Tasks/Tools/Inbox) + sign out; independent six-item
-  mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) with
-  safe-area bottom padding and existing Account sign out, plus official Dropdown
-  Menu overflow menu for Tasks/Tools/Inbox/Radar/World model/Evolution in owner
+- Desktop owner sidebar nav (Chat/Control center/Memory/Profile/Cognition/Mind/
+  Prompt Studio/Skill Studio/Plugins/Radar/World model/Evolution/Tasks/Tools/
+  Inbox) + sign out; independent six-item mobile bottom nav (Chat/Control/Memory/
+  Profile/Cognition/Account) with safe-area bottom padding and existing Account
+  sign out, plus official Dropdown Menu overflow menu for Tasks/Tools/Inbox/
+  Radar/World model/Evolution/Mind/Prompt Studio/Skill Studio/Plugins in owner
   mobile headers.
 - Shared `useChatWorkspace` Agent selection scopes tasks/tools/inbox/memory/
-  profile/cognition/radar/world/evolution; long instructions/values wrap in
-  read-only summaries while edit fields remain official single-line beUI Inputs
-  (no custom textarea component).
+  profile/cognition/mind/prompts/skills/radar/world/evolution (Plugins is
+  owner-scoped); long instructions/values wrap in read-only summaries while edit
+  fields remain official single-line beUI Inputs (no custom textarea component).
 
 Not implemented as UI pages:
 
 - Recovery/health diagnostics, budget top-up, provider route/endpoint/price/
   credential setup, backup/restore. Provider keys never enter the browser.
 - Conversation rename/delete, search, pagination, pinning or folders.
-- Automatic model-driven tool calling and automatic memory extraction
-  (SW-0075), background jobs, proactive notification channel UI (SW-0072) or
-  plugin/Skill Studio UI (SW-0071). Tasks, manual approvals, tool grants,
-  MCP/skill read-only catalog, explicit tool execution and durable Inbox are
-  implemented in SW-0064; Radar/World/Evolution/Lab owner UI is implemented in
-  SW-0065; per-Agent autonomy settings and the opt-in bounded model-driven
-  cognitive cycle (no tools) are implemented in SW-0070; the browser never runs a
-  loop, tool-calling cycle or evolution auto-apply/install.
+- Plugin runtime installation/execution/sandbox or capability authorization UI,
+  Skill runtime routing/execution, automatic model-driven tool calling and
+  automatic memory extraction (SW-0075), background jobs, proactive notification
+  channel UI (SW-0072). SW-0071 adds metadata-only plugin lifecycle, durable
+  Mind/Journal/Prompt Studio, Skill Studio and deterministic Lab UI (no code
+  execution, no auto-apply). Tasks, manual approvals, tool grants, MCP/skill
+  read-only catalog, explicit tool execution and durable Inbox are implemented in
+  SW-0064; Radar/World/Evolution/Lab owner UI is implemented in SW-0065;
+  per-Agent autonomy settings and the opt-in bounded model-driven cognitive cycle
+  (no tools) are implemented in SW-0070; the browser never runs a loop,
+  tool-calling cycle or evolution auto-apply/install.
 - Multi-user/tenant switching, roles, OIDC or per-route authorization. The Host
   is single-owner; remote single-owner TLS/token remains a host profile.
 - A production theme/settings surface. Theme and layout are URL parameters.
@@ -468,9 +488,24 @@ fail-closed paths, pending memory extraction provenance/accept/conflict/
 reject/delete/disable/restart, secret/private-reasoning scans, and Playwright
 desktop/mobile light/dark/reduced-motion/zh-CN Cognition switches and Memory
 review controls with 22 screenshots under `tests/contracts/SW-0075/screenshots/`.
-SW-0063 and SW-0070 screenshot baselines are intentionally refreshed for the new
-review panel and switches. The Docker end-to-end path is
-`node tests/contracts/SW-0032/runner.mjs`.
+The SW-0071 Plugins/Mind/Prompt Studio/Skill Studio/Lab browser contract is:
+
+```sh
+$env:PG_BIN='C:\Program Files\PostgreSQL\18\bin'
+node tests/contracts/SW-0071/runner.mjs
+```
+
+It uses disposable PostgreSQL, a loopback synthetic provider and real Host
+processes to cover migration 17, plugin manifest lifecycle/validation/audit/
+restart, Mind/Journal filters/cursor/restart, Prompt Studio create/review/
+activate/diff/rollback with the active prompt observed in the synthetic chat
+system prompt and restored after rollback, Skill Studio lifecycle denials,
+deterministic Lab checks/repeatability/no-auto-apply, dev-no-auth 403 denials,
+secret scans and Playwright desktop/mobile light/dark/reduced-motion/zh-CN plus
+loading/error/offline/conflict/denied states with 36 screenshots under
+`tests/contracts/SW-0071/screenshots/`. SW-0063 and SW-0070 screenshot
+baselines are intentionally refreshed for the new review panel and switches. The
+Docker end-to-end path is `node tests/contracts/SW-0032/runner.mjs`.
 
 Not Run / not claimed: native MAUI/WebView, real Android WebView or iOS
 WKWebView, real OS IME/keyboard, device rotation, safe-area on a physical device,
@@ -479,8 +514,9 @@ calls or release packaging. Browser matrices are Chromium automation, not native
 validation; owner auth/session/management is covered by SW-0055/SW-0057/SW-0062,
 owner memory/profile/cognition by SW-0063, owner tasks/tools/inbox by
 SW-0064, owner Radar/World/Evolution by SW-0065, per-Agent autonomy/Cognition
-controls plus the opt-in model cycle by SW-0070 and tool-calling/memory-review
-controls by SW-0075.
+controls plus the opt-in model cycle by SW-0070, tool-calling/memory-review
+controls by SW-0075 and Plugins/Mind/Prompt Studio/Skill Studio/Lab views by
+SW-0071.
 
 See [API_CONTRACT.md](API_CONTRACT.md) for the wire contract and
 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for persisted state.

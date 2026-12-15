@@ -387,7 +387,7 @@ async function phaseMain() {
     );
     assert(migration === "12:host-audit:64", `host audit migration is applied (${migration})`);
     const migrationCount = await psql("SELECT count(*) FROM sereinwhile.schema_migration", database);
-    assert(migrationCount === "16", `tracked migration chain has 16 rows (${migrationCount})`);
+    assert(migrationCount === "17", `tracked migration chain has 17 rows (${migrationCount})`);
     pass("host-audit migration 12 is applied and /api/health stays unchanged");
 
     const readiness = await request(host.baseUrl, "api/readiness");

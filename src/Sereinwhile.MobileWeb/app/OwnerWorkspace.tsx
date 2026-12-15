@@ -17,6 +17,9 @@ import { EvolutionView } from "./EvolutionView";
 import { locale } from "./i18n";
 import { InboxView } from "./InboxView";
 import { MemoryView } from "./MemoryView";
+import { MindView } from "./MindView";
+import { PluginsView } from "./PluginsView";
+import { PromptStudioView } from "./PromptStudioView";
 import { RadarView } from "./RadarView";
 import {
   DesktopNavButtons,
@@ -32,6 +35,7 @@ import { TasksView } from "./TasksView";
 import { ToolsView } from "./ToolsView";
 import { RealDesktopShell } from "./RealDesktopShell";
 import { RealMobileShell, type MobileView } from "./RealMobileShell";
+import { SkillStudioView } from "./SkillStudioView";
 import { useChatWorkspace } from "./useChatWorkspace";
 import { WorldView } from "./WorldView";
 
@@ -152,7 +156,11 @@ export function OwnerWorkspace({
     section === "cognition" ||
     section === "radar" ||
     section === "world" ||
-    section === "evolution"
+    section === "evolution" ||
+    section === "mind" ||
+    section === "prompts" ||
+    section === "plugins" ||
+    section === "skills"
   ) {
     const scope: OwnerScopeData = {
       agents: workspace.agents,
@@ -196,6 +204,18 @@ export function OwnerWorkspace({
     }
     if (section === "world") {
       return <WorldView {...common} />;
+    }
+    if (section === "mind") {
+      return <MindView {...common} />;
+    }
+    if (section === "prompts") {
+      return <PromptStudioView {...common} />;
+    }
+    if (section === "plugins") {
+      return <PluginsView {...common} />;
+    }
+    if (section === "skills") {
+      return <SkillStudioView {...common} />;
     }
     return <EvolutionView {...common} />;
   }

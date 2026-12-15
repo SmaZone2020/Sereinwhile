@@ -548,13 +548,37 @@ packaging that the wizard consumes.
 
 ### Round 13 — Plugins and studios (P1)
 
-- [ ] **SW-0071 — Plugin lifecycle, Mind/Prompt Studio, Skill Studio/Lab evaluator.**
+- [x] **SW-0071 — Plugin lifecycle, Mind/Prompt Studio, Skill Studio/Lab evaluator.**
   Owner-authenticated plugin install/enable/disable/revoke APIs and sandbox/
   manifest review; durable Mind/Journal/Prompt Studio with prompt review/
   activation into Host prompts; Skill Studio and Lab deterministic evaluator
   with no auto-apply. Acceptance: no plugin code loads without reviewed
   manifest/policy; prompt activation is versioned/rollbackable; tests cover
   denial paths.
+  Status: Done (2026-12-15; supervisor re-ran quality and SW-0071 runner).
+  Evidence: migration `17:plugins-studios` (`0008-studios-plugins.sql`) adds
+  owner-scoped `plugin_record` and owner/Agent `mind_snapshot`,
+  `mind_journal_entry`, `prompt_version`, `skill_record`, `lab_evaluation_run`;
+  owner-authenticated management endpoints (dev no-auth 403 fail-closed, rate
+  limit, required fail-closed audit) cover metadata-only plugin manifest
+  register/quarantine/review/rejected/enable/disable/revoke with strict schema/
+  path/executable validation, terminal revoke, new-version path and explicit
+  no-code-execution DTOs; durable Mind/Journal filters/cursor; Prompt Studio
+  reviewed template list, safe bounded versions, review, activation into
+  `HostChatSystemPromptSource` as bounded lower-priority supplemental chat block,
+  diff and rollback-as-new-active-version; Skill Studio text-only lifecycle with
+  denial paths; deterministic Lab evaluator over Prompt/Skill/Proposal/Inline
+  with six local checks, hashes/checks persistence, repeatable result hash and no
+  auto-apply; new owner Mind/Journal, Prompt Studio, Skill Studio/Lab and Plugins
+  views reuse 51 pinned beUI components unchanged, desktop sidebar + mobile
+  overflow updated (six bottom-nav targets preserved), confirmations and en/
+  zh-CN/light/dark/reduced-motion/320/390/error states verified. Tests:
+  `node tests/contracts/SW-0071/runner.mjs` (with `PG_BIN`; all backend + UI
+  phases, 36 screenshots), `node scripts/quality.mjs`, SW-0056/0057 runners
+  passed with 17-migration catalog, SW-0017 and SW-0075 runners passed (15
+  SW-0075 desktop screenshots refreshed for intentional sidebar nav changes) and
+  SW-0022 MindChecks passed; see `tests/contracts/SW-0071/README.md` for exact
+  rerun results and Not Run items.
 
 ### Round 14 — Communication, exploration and workspace depth (P1)
 

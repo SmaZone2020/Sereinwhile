@@ -43,7 +43,11 @@ interface OwnerScopedShellProps {
     | "inbox"
     | "radar"
     | "world"
-    | "evolution";
+    | "evolution"
+    | "mind"
+    | "prompts"
+    | "plugins"
+    | "skills";
   title: string;
   onNavigate: (section: OwnerSection) => void;
   onLogout: () => void;

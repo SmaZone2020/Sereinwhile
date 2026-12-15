@@ -1925,3 +1925,423 @@ export async function abortLabExperiment(
   }
   return body.experiment;
 }
+
+export interface PluginRecord {
+  pluginId: string;
+  version: string;
+  name: string;
+  description: string;
+  publisher: string;
+  protocolVersion: string;
+  capabilities: string[];
+  permissions: string[];
+  entrypoint?: string | null;
+  license: string;
+  manifestHash: string;
+  status: string;
+  revision: number;
+  reviewedAt?: string | null;
+  reviewedBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  runtimeExecution: string;
+  codeLoaded: boolean;
+}
+
+export interface RegisterPluginInput {
+  pluginId: string;
+  version: string;
+  name: string;
+  description: string;
+  publisher: string;
+  protocolVersion: string;
+  capabilities: string[];
+  permissions: string[];
+  entrypoint?: string | null;
+  license: string;
+}
+
+export async function listPlugins(signal?: AbortSignal): Promise<PluginRecord[]> {
+  const body = await requestJson<{ plugins: PluginRecord[] }>("/api/plugins?limit=100", { signal });
+  return body.plugins ?? [];
+}
+
+export async function registerPlugin(input: RegisterPluginInput, signal?: AbortSignal): Promise<PluginRecord> {
+  const body = await requestJson<{ plugin?: PluginRecord | null }>("/api/plugins", {
+    method: "POST",
+    body: JSON.stringify(input),
+    signal,
+  });
+  if (!body.plugin) {
+    throw new ApiRequestError(502, "Unexpected", locale.plugins.errors.Unknown);
+  }
+  return body.plugin;
+}
+
+export async function reviewPlugin(pluginId: string, version: string, approve: boolean, signal?: AbortSignal): Promise<PluginRecord> {
+  const body = await requestJson<{ plugin?: PluginRecord | null }>(
+    `/api/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(version)}/review`,
+    { method: "POST", body: JSON.stringify({ approve }), signal },
+  );
+  if (!body.plugin) {
+    throw new ApiRequestError(502, "Unexpected", locale.plugins.errors.Unknown);
+  }
+  return body.plugin;
+}
+
+export async function changePluginState(
+  pluginId: string,
+  version: string,
+  action: "enable" | "disable" | "revoke",
+  signal?: AbortSignal,
+): Promise<PluginRecord> {
+  const body = await requestJson<{ plugin?: PluginRecord | null }>(
+    `/api/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(version)}/${action}`,
+    { method: "POST", signal },
+  );
+  if (!body.plugin) {
+    throw new ApiRequestError(502, "Unexpected", locale.plugins.errors.Unknown);
+  }
+  return body.plugin;
+}
+
+export interface MindState {
+  agentId: string;
+  version: number;
+  values: Record<string, string>;
+  updatedAt?: string | null;
+}
+
+export async function getMind(agentId: string, signal?: AbortSignal): Promise<MindState> {
+  return requestJson<MindState>(`/api/agents/${encodeURIComponent(agentId)}/mind`, { signal });
+}
+
+export async function updateMind(
+  agentId: string,
+  input: { expectedVersion: number; values: Record<string, string> },
+  signal?: AbortSignal,
+): Promise<MindState> {
+  return requestJson<MindState>(`/api/agents/${encodeURIComponent(agentId)}/mind`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+export interface JournalEntry {
+  entryId: string;
+  kind: string;
+  source: string;
+  content: string;
+  tags: string[];
+  evidenceRefs: string[];
+  visibility: string;
+  createdAt: string;
+}
+
+export interface JournalList {
+  entries: JournalEntry[];
+  nextCursor?: string | null;
+}
+
+export interface JournalQuery {
+  kind?: string;
+  source?: string;
+  evidence?: string;
+  visibility?: string;
+  from?: string;
+  to?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export async function listMindJournal(agentId: string, query: JournalQuery = {}, signal?: AbortSignal): Promise<JournalList> {
+  const parameters = new URLSearchParams();
+  if (query.kind) parameters.set("kind", query.kind);
+  if (query.source) parameters.set("source", query.source);
+  if (query.evidence) parameters.set("evidence", query.evidence);
+  if (query.visibility) parameters.set("visibility", query.visibility);
+  if (query.from) parameters.set("from", query.from);
+  if (query.to) parameters.set("to", query.to);
+  if (query.cursor) parameters.set("cursor", query.cursor);
+  if (query.limit !== undefined) parameters.set("limit", String(query.limit));
+  const suffix = parameters.size > 0 ? `?${parameters.toString()}` : "";
+  const body = await requestJson<JournalList>(`/api/agents/${encodeURIComponent(agentId)}/mind/journal${suffix}`, { signal });
+  return { entries: body.entries ?? [], nextCursor: body.nextCursor ?? null };
+}
+
+export async function addJournalEntry(
+  agentId: string,
+  input: {
+    entryId?: string;
+    kind: string;
+    source: string;
+    content: string;
+    tags: string[];
+    evidenceRefs: string[];
+    visibility: string;
+  },
+  signal?: AbortSignal,
+): Promise<JournalEntry> {
+  return requestJson<JournalEntry>(`/api/agents/${encodeURIComponent(agentId)}/mind/journal`, {
+    method: "POST",
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+export interface PromptTemplate {
+  id: string;
+  version: string;
+  text: string;
+  variables: string[];
+}
+
+export interface PromptVersionSummary {
+  promptId: string;
+  name: string;
+  version: number;
+  contentHash: string;
+  status: string;
+  createdBy: string;
+  reviewedBy?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+  activatedAt?: string | null;
+}
+
+export interface PromptVersion extends PromptVersionSummary {
+  content: string;
+}
+
+export interface PromptDiffLine {
+  kind: string;
+  text: string;
+}
+
+export interface PromptDiff {
+  name: string;
+  fromVersion: number;
+  toVersion: number;
+  lines: PromptDiffLine[];
+}
+
+export async function listPromptTemplates(agentId: string, signal?: AbortSignal): Promise<PromptTemplate[]> {
+  const body = await requestJson<{ templates: PromptTemplate[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/prompts/templates`,
+    { signal },
+  );
+  return body.templates ?? [];
+}
+
+export async function listPromptVersions(agentId: string, name?: string, signal?: AbortSignal): Promise<PromptVersionSummary[]> {
+  const suffix = name ? `?name=${encodeURIComponent(name)}` : "";
+  const body = await requestJson<{ versions: PromptVersionSummary[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/prompts${suffix}`,
+    { signal },
+  );
+  return body.versions ?? [];
+}
+
+export async function getPromptVersion(agentId: string, name: string, version: number, signal?: AbortSignal): Promise<PromptVersion> {
+  const body = await requestJson<{ version?: PromptVersion | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/prompts/${encodeURIComponent(name)}/versions/${version}`,
+    { signal },
+  );
+  if (!body.version) {
+    throw new ApiRequestError(404, "NotFound", locale.prompts.errors.NotFound);
+  }
+  return body.version;
+}
+
+export async function createPromptVersion(agentId: string, name: string, content: string, signal?: AbortSignal): Promise<PromptVersion> {
+  const body = await requestJson<{ version?: PromptVersion | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/prompts/${encodeURIComponent(name)}/versions`,
+    { method: "POST", body: JSON.stringify({ content }), signal },
+  );
+  if (!body.version) {
+    throw new ApiRequestError(502, "Unexpected", locale.prompts.errors.Unknown);
+  }
+  return body.version;
+}
+
+export async function reviewPromptVersion(agentId: string, name: string, version: number, signal?: AbortSignal): Promise<PromptVersion> {
+  const body = await requestJson<{ version?: PromptVersion | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/prompts/${encodeURIComponent(name)}/versions/${version}/review`,
+    { method: "POST", signal },
+  );
+  if (!body.version) {
+    throw new ApiRequestError(502, "Unexpected", locale.prompts.errors.Unknown);
+  }
+  return body.version;
+}
+
+export async function activatePromptVersion(agentId: string, name: string, version: number, signal?: AbortSignal): Promise<PromptVersion> {
+  const body = await requestJson<{ version?: PromptVersion | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/prompts/${encodeURIComponent(name)}/versions/${version}/activate`,
+    { method: "POST", signal },
+  );
+  if (!body.version) {
+    throw new ApiRequestError(502, "Unexpected", locale.prompts.errors.Unknown);
+  }
+  return body.version;
+}
+
+export async function rollbackPrompt(agentId: string, name: string, targetVersion: number, signal?: AbortSignal): Promise<PromptVersion> {
+  const body = await requestJson<{ version?: PromptVersion | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/prompts/${encodeURIComponent(name)}/rollback`,
+    { method: "POST", body: JSON.stringify({ targetVersion }), signal },
+  );
+  if (!body.version) {
+    throw new ApiRequestError(502, "Unexpected", locale.prompts.errors.Unknown);
+  }
+  return body.version;
+}
+
+export async function diffPromptVersions(agentId: string, name: string, fromVersion: number, toVersion: number, signal?: AbortSignal): Promise<PromptDiff> {
+  return requestJson<PromptDiff>(
+    `/api/agents/${encodeURIComponent(agentId)}/prompts/${encodeURIComponent(name)}/diff?fromVersion=${fromVersion}&toVersion=${toVersion}`,
+    { signal },
+  );
+}
+
+export interface StudioSkillSummary {
+  name: string;
+  version: number;
+  description: string;
+  contentHash: string;
+  declaredCapabilities: string[];
+  license: string;
+  source: string;
+  status: string;
+  createdBy: string;
+  reviewedBy?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+  activatedAt?: string | null;
+  updatedAt: string;
+  textOnly: boolean;
+  canGrantCapabilities: boolean;
+}
+
+export interface StudioSkillDetail extends StudioSkillSummary {
+  content: string;
+}
+
+export interface RegisterStudioSkillInput {
+  name: string;
+  description: string;
+  content: string;
+  license?: string;
+  source?: string;
+  declaredCapabilities?: string[];
+}
+
+export async function listStudioSkills(agentId: string, name?: string, signal?: AbortSignal): Promise<StudioSkillSummary[]> {
+  const suffix = name ? `?name=${encodeURIComponent(name)}` : "";
+  const body = await requestJson<{ skills: StudioSkillSummary[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/skills${suffix}`,
+    { signal },
+  );
+  return body.skills ?? [];
+}
+
+export async function getStudioSkill(agentId: string, name: string, version: number, signal?: AbortSignal): Promise<StudioSkillDetail> {
+  const body = await requestJson<{ skill?: StudioSkillDetail | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/skills/${encodeURIComponent(name)}/versions/${version}`,
+    { signal },
+  );
+  if (!body.skill) {
+    throw new ApiRequestError(404, "NotFound", locale.skills.errors.NotFound);
+  }
+  return body.skill;
+}
+
+export async function registerStudioSkill(agentId: string, input: RegisterStudioSkillInput, signal?: AbortSignal): Promise<StudioSkillDetail> {
+  const body = await requestJson<{ skill?: StudioSkillDetail | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/skills`,
+    { method: "POST", body: JSON.stringify(input), signal },
+  );
+  if (!body.skill) {
+    throw new ApiRequestError(502, "Unexpected", locale.skills.errors.Unknown);
+  }
+  return body.skill;
+}
+
+export async function reviewStudioSkill(agentId: string, name: string, version: number, approve: boolean, signal?: AbortSignal): Promise<StudioSkillDetail> {
+  const body = await requestJson<{ skill?: StudioSkillDetail | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/skills/${encodeURIComponent(name)}/versions/${version}/review`,
+    { method: "POST", body: JSON.stringify({ approve }), signal },
+  );
+  if (!body.skill) {
+    throw new ApiRequestError(502, "Unexpected", locale.skills.errors.Unknown);
+  }
+  return body.skill;
+}
+
+export async function changeStudioSkillState(
+  agentId: string,
+  name: string,
+  version: number,
+  action: "activate" | "disable" | "revoke",
+  signal?: AbortSignal,
+): Promise<StudioSkillDetail> {
+  const body = await requestJson<{ skill?: StudioSkillDetail | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/skills/${encodeURIComponent(name)}/versions/${version}/${action}`,
+    { method: "POST", signal },
+  );
+  if (!body.skill) {
+    throw new ApiRequestError(502, "Unexpected", locale.skills.errors.Unknown);
+  }
+  return body.skill;
+}
+
+export interface LabCheck {
+  id: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface LabEvaluation {
+  runId: string;
+  targetType: string;
+  targetName?: string | null;
+  targetVersion?: number | null;
+  targetId?: string | null;
+  contentHash: string;
+  inputHash: string;
+  checks: LabCheck[];
+  passed: boolean;
+  status: string;
+  resultHash: string;
+  evaluatorVersion: string;
+  createdAt: string;
+}
+
+export interface EvaluateLabInput {
+  targetType: "Prompt" | "Skill" | "Proposal" | "Inline";
+  targetName?: string;
+  targetVersion?: number;
+  targetId?: string;
+  content?: string;
+  fixture?: string;
+}
+
+export async function listLabEvaluations(agentId: string, limit = 50, signal?: AbortSignal): Promise<LabEvaluation[]> {
+  const body = await requestJson<{ runs: LabEvaluation[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/lab/evaluations?limit=${limit}`,
+    { signal },
+  );
+  return body.runs ?? [];
+}
+
+export async function evaluateLab(agentId: string, input: EvaluateLabInput, signal?: AbortSignal): Promise<LabEvaluation> {
+  const body = await requestJson<{ run?: LabEvaluation | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/lab/evaluations`,
+    { method: "POST", body: JSON.stringify(input), signal },
+  );
+  if (!body.run) {
+    throw new ApiRequestError(502, "Unexpected", locale.lab.errors.Unknown);
+  }
+  return body.run;
+}

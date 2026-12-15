@@ -1,6 +1,6 @@
 # Database Schema
 
-Status: current on local `main` after SW-0075 (adds tracked SQL migration `16:tool-memory-autonomy` extending `agent_autonomy_setting` with `tool_calling`/`memory_extraction` and adding durable `tool_call_run`, `memory_extraction_cycle` and `memory_extraction_candidate`; extends SW-0070 autonomy/motivation tables and SW-0061/0057/0056/0055 schema chain including host audit, persisted chat images, owner auth, retention and Option A reconciliation; includes the merged SW-0037 completion-draft table).
+Status: current on local `main` after SW-0071 working tree (adds tracked SQL migration `17:plugins-studios` creating `plugin_record`, `mind_snapshot`, `mind_journal_entry`, `prompt_version`, `skill_record` and `lab_evaluation_run`; after SW-0075 migration `16:tool-memory-autonomy` and SW-0070 autonomy/motivation tables, plus host audit, persisted chat images, owner auth, retention, Option A reconciliation and merged SW-0037 completion-draft table).
 
 Owner: `Sereinwhile.Persistence`, through `AgentControlDbContext`. Source of truth:
 
@@ -17,7 +17,7 @@ This document describes the schema the migrations actually create. If this docum
 - All application tables live in schema `sereinwhile`. EF Core migrations create the schema (`InitialAgentControlPlane` calls `EnsureSchema`).
 - EF migration history is pinned to `public."__EFMigrationsHistory"` by `MigrationsHistoryTable("__EFMigrationsHistory", "public")` in `AgentControlStore` and `AgentControlDbContextFactory`. It is the only object the context expects outside `sereinwhile`.
 - `AgentControlDbContext` is the only relational writer (ADR-0006). No other adapter writes these tables.
-- Thirteen EF-managed tables exist (including `chat_completion_draft` from SW-0037) and are tracked in `public."__EFMigrationsHistory"` as before. SW-0056 adds a tracked ordered SQL migration runner (`Sereinwhile.Schema`) that records SQL-managed schemas in `sereinwhile.schema_migration`: owner auth (SW-0055 `0002-owner-auth.sql`), memory, profile, world, tasks, evolution, Radar, cognition, outbox, inbox and scheduler (SW-0012 `0001-scheduler.sql`); SW-0057 appends version 12 `host-audit` (`0003-host-audit.sql`), SW-0061 appends version 13 `chat-images` (`0004-chat-images.sql`), SW-0070 appends version 14 `autonomy-settings` (`0005-autonomy-settings.sql`) and version 15 `cognitive-motivation` (`0006-cognitive-motivation.sql`), and SW-0075 appends version 16 `tool-memory-autonomy` (`0007-tool-memory.sql`). The Host startup and Admin migration commands apply EF migrations first and then this ordered catalog. The individual embedded schema `ApplyAsync` methods remain usable by existing fixtures/tests; they are not the Host startup path. No outbox, projection, event, scheduler, owner-auth, host-audit, chat-image, tool-run or memory-extraction table is part of the EF model.
+- Thirteen EF-managed tables exist (including `chat_completion_draft` from SW-0037) and are tracked in `public."__EFMigrationsHistory"` as before. SW-0056 adds a tracked ordered SQL migration runner (`Sereinwhile.Schema`) that records SQL-managed schemas in `sereinwhile.schema_migration`: owner auth (SW-0055 `0002-owner-auth.sql`), memory, profile, world, tasks, evolution, Radar, cognition, outbox, inbox and scheduler (SW-0012 `0001-scheduler.sql`); SW-0057 appends version 12 `host-audit` (`0003-host-audit.sql`), SW-0061 appends version 13 `chat-images` (`0004-chat-images.sql`), SW-0070 appends version 14 `autonomy-settings` (`0005-autonomy-settings.sql`) and version 15 `cognitive-motivation` (`0006-cognitive-motivation.sql`), SW-0075 appends version 16 `tool-memory-autonomy` (`0007-tool-memory.sql`), and SW-0071 appends version 17 `plugins-studios` (`0008-studios-plugins.sql`). The Host startup and Admin migration commands apply EF migrations first and then this ordered catalog. The individual embedded schema `ApplyAsync` methods remain usable by existing fixtures/tests; they are not the Host startup path. No outbox, projection, event, scheduler, owner-auth, host-audit, chat-image, tool-run or memory-extraction table is part of the EF model.
 - The ownership/tenant key is `owner_user_id` (text) on every table except `budget_usage_receipt`, which is scoped only through its `reservation_id`. There is no separate `tenant` table. Agent scope is the pair `(owner_user_id, agent_id)`; conversation scope is `(owner_user_id, agent_id, conversation_id)`.
 - Enum-like values are stored as text and constrained by `CHECK` constraints. Timestamps are `timestamp with time zone` (`timestamptz`) and are written as UTC.
 - Column type shorthand below: `text`, `uuid`, `bigint`, `integer`, `boolean`, `timestamptz`, `varchar(n)`.
@@ -36,6 +36,12 @@ This document describes the schema the migrations actually create. If this docum
 | Tool-call runs (SW-0075, SQL-managed) | `tool_call_run` | owner/Agent/run |
 | Memory extraction cycles (SW-0075, SQL-managed) | `memory_extraction_cycle` | owner/Agent/cycle |
 | Memory extraction candidates (SW-0075, SQL-managed) | `memory_extraction_candidate` | owner/Agent/candidate |
+| Plugin manifests (SW-0071, SQL-managed) | `plugin_record` | owner/plugin id/version |
+| Mind state (SW-0071, SQL-managed) | `mind_snapshot` | owner/Agent |
+| Journal (SW-0071, SQL-managed) | `mind_journal_entry` | owner/Agent/entry |
+| Prompt Studio (SW-0071, SQL-managed) | `prompt_version` | owner/Agent/name/version |
+| Skill Studio (SW-0071, SQL-managed) | `skill_record` | owner/Agent/name/version |
+| Lab evaluations (SW-0071, SQL-managed) | `lab_evaluation_run` | owner/Agent/run |
 | Control plane | `agent_instance`, `agent_grant`, `agent_budget_allocation`, `agent_command_receipt`, `agent_audit_event` | composite keys, except audit |
 | Budget ledger | `budget_partition`, `budget_reservation`, `budget_usage_receipt` | partition composite, reservation id, receipt = reservation id |
 | Chat | `conversation`, `chat_message`, `chat_message_source`, `chat_turn` | composite, except turn |
@@ -61,12 +67,12 @@ Purpose: ordered tracking record for every SQL-managed Host schema migration. EF
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `version` | integer | no | primary key; catalog order 1-15 |
+| `version` | integer | no | primary key; catalog order 1-17 |
 | `name` | text | no | unique, bounded migration name |
 | `checksum` | text | no | 64-hex SHA-256 of the embedded SQL normalized to LF |
 | `applied_at` | timestamptz | no | UTC time the migration was recorded |
 
-- Catalog order: `1:owner-auth`, `2:memory`, `3:profile`, `4:world`, `5:tasks`, `6:evolution`, `7:radar`, `8:cognition`, `9:outbox`, `10:inbox`, `11:scheduler`, `12:host-audit`, `13:chat-images`, `14:autonomy-settings`, `15:cognitive-motivation`, `16:tool-memory-autonomy`.
+- Catalog order: `1:owner-auth`, `2:memory`, `3:profile`, `4:world`, `5:tasks`, `6:evolution`, `7:radar`, `8:cognition`, `9:outbox`, `10:inbox`, `11:scheduler`, `12:host-audit`, `13:chat-images`, `14:autonomy-settings`, `15:cognitive-motivation`, `16:tool-memory-autonomy`, `17:plugins-studios`.
 - The runner serializes concurrent starters with a PostgreSQL session advisory lock. Existing rows are verified by version, name and checksum; unknown/newer rows, name/checksum mismatches, missing lower versions before a recorded later version, duplicate/out-of-order plans and failed scripts all fail closed. A failed script writes no record and its own `BEGIN/COMMIT` rolls back its DDL.
 - An already-populated volume without `schema_migration` (previous Host/Admin startup) is adopted safely: each idempotent embedded script runs once, existing tables/data are left intact (`IF NOT EXISTS` only), then the rows are recorded. Existing EF chat migrations are not rewritten and their history is not modified.
 
@@ -241,6 +247,97 @@ Pending/reviewed candidate facts with chat provenance; never auto-committed to `
 | `committed_memory_id` | uuid | yes | memory fact id written only by owner accept |
 
 - All three tables cascade from `agent_instance`; `memory_extraction_candidate` also cascades from its cycle. Owner review accept commits through the existing memory store; conflict/duplicate returns 409 and leaves candidate `Pending`; reject marks `Rejected`; delete removes the candidate row. Host logs/audit/run/cycle storage exclude secrets and private reasoning.
+
+### 2.0g Plugin, Mind/Journal, Prompt Studio, Skill Studio and Lab tables (SW-0071)
+
+Created by the idempotent embedded SQL `src/Sereinwhile.Persistence/Sql/0008-studios-plugins.sql` and tracked as migration `17:plugins-studios`. Old migrations are untouched. Plugin records are owner-scoped; Mind/Journal, Prompt Studio, Skill Studio and Lab runs are owner/Agent-scoped with `ON DELETE CASCADE` to `agent_instance` where applicable. No plugin code or executable is loaded; no raw inline Lab fixture content is stored.
+
+#### `sereinwhile.plugin_record`
+
+Owner-scoped metadata-only plugin manifest versions and lifecycle state.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id`, `plugin_id`, `plugin_version` | text | no | composite PK; plugin id slug <=64, version <=64 |
+| `name`, `description`, `publisher`, `protocol_version`, `license` | text | no | bounded 1-128 / 1-2000 / 1-128 / 1-64 / 1-64 chars |
+| `capabilities`, `permissions` | jsonb | no | arrays <=16 entries; metadata only, never grants or code execution |
+| `entrypoint` | text | yes | 1-256 safe relative metadata label; no executable extensions; never resolved or run |
+| `manifest`, `manifest_hash` | jsonb / text | no | canonical manifest object <=16 KB and 64-hex SHA-256 |
+| `status` | text | no | `Quarantined`, `Reviewed`, `Rejected`, `Enabled`, `Disabled`, `Revoked` |
+| `revision`, `created_at`, `updated_at` | bigint / timestamptz | no | optimistic revision starts 1; `updated_at >= created_at` |
+| `reviewed_at`, `reviewed_by` | timestamptz / text | yes | owner review provenance |
+
+- Unique partial index `(owner_user_id, plugin_id) WHERE status = 'Enabled'` allows at most one enabled version per plugin id; enabling a newer version disables the older enabled version in the same transaction. Revoked is terminal for that version; a new version may be registered/reviewed.
+
+#### `sereinwhile.mind_snapshot`
+
+Owner/Agent current working-state snapshot (single row per scope).
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id`, `agent_id` | text / uuid | no | composite PK; FK to `agent_instance` cascade |
+| `version` | bigint | no | >=1 optimistic version |
+| `values` | jsonb | no | object <=32 KB; app bounds <=32 entries, keys <=128, values <=4096 |
+| `updated_at` | timestamptz | no | UTC |
+
+#### `sereinwhile.mind_journal_entry`
+
+Owner/Agent private/shared journal entries.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id`, `agent_id`, `entry_id` | text / uuid / uuid | no | composite PK; FK to `agent_instance` cascade |
+| `kind` | text | no | `Note`, `Reflection`, `Observation`, `Decision` |
+| `source` | text | no | safe label 1-64 chars |
+| `content` | text | no | 1-8000 chars |
+| `tags`, `evidence_refs` | jsonb | no | arrays <=16 / <=8 string entries |
+| `visibility` | text | no | `Private`, `Shared` |
+| `created_at` | timestamptz | no | UTC; index `(owner, agent, created_at DESC, entry_id DESC)` |
+
+#### `sereinwhile.prompt_version`
+
+Owner/Agent Prompt Studio versions (English runtime prompts only).
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id`, `agent_id`, `prompt_name`, `version` | text / uuid / text / integer | no | composite PK; FK to `agent_instance` cascade; version 1-10000 |
+| `prompt_id` | uuid | no | stable prompt family id |
+| `content`, `content_hash` | text | no | 1-4000 chars; 64-hex SHA-256 |
+| `status` | text | no | `Draft`, `Reviewed`, `Active`, `Superseded` |
+| `created_by`, `reviewed_by` | text | no / yes | bounded owner ids |
+| `created_at`, `reviewed_at`, `activated_at` | timestamptz | no / yes / yes | UTC |
+
+- Unique partial index `(owner_user_id, agent_id, prompt_name) WHERE status = 'Active'` enforces at most one active version per prompt name. Rollback inserts a new active version; history is preserved.
+
+#### `sereinwhile.skill_record`
+
+Owner/Agent text-only skill versions.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id`, `agent_id`, `skill_name`, `skill_version` | text / uuid / text / integer | no | composite PK; FK to `agent_instance` cascade; version 1-10000 |
+| `description`, `content`, `content_hash` | text | no | 1-500 / 1-8000 chars; 64-hex SHA-256 |
+| `declared_capabilities` | jsonb | no | array <=16; metadata only, never grants capabilities |
+| `license`, `source_label` | text | no | 1-64 / 1-128 chars |
+| `status` | text | no | `Quarantined`, `Reviewed`, `Rejected`, `Active`, `Disabled`, `Revoked` |
+| `created_by`, `reviewed_by` | text | no / yes | bounded owner ids |
+| `created_at`, `reviewed_at`, `activated_at`, `updated_at` | timestamptz | no / yes / yes / no | UTC; `updated_at >= created_at` |
+
+- Unique partial index `(owner_user_id, agent_id, skill_name) WHERE status = 'Active'` enforces one active version per skill name; activation disables an older active version. Revoked is terminal for that version.
+
+#### `sereinwhile.lab_evaluation_run`
+
+Durable deterministic Lab evaluation results. Stores only hashes, checks and typed outcome, never raw target/inline content.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id`, `agent_id`, `run_id` | text / uuid / uuid | no | composite PK; FK to `agent_instance` cascade |
+| `target_type` | text | no | `Prompt`, `Skill`, `Proposal`, `Inline` |
+| `target_name`, `target_version`, `target_id` | text / integer / uuid | yes | optional target reference bounded by type |
+| `content_hash`, `input_hash`, `result_hash` | text | no | 64-hex SHA-256; result hash deterministic across repeats |
+| `checks` | jsonb | no | array <=16 `{id, passed, detail}` checks (currently six) |
+| `passed`, `status` | boolean / text | no | `Passed`/`Failed` consistent with `passed` |
+| `evaluator_version`, `created_at` | text / timestamptz | no | `deterministic-lab-v1`; UTC; index owner/Agent/time |
 
 ### 2.1 Control plane
 
@@ -973,7 +1070,7 @@ Purpose: an isolated lab experiment bound to an approved proposal.
 
 ## 4. Migration order
 
-Migrations are additive and append-only in schema terms. Each EF migration has a `Down`, but the Host calls `MigrateAsync` (forward) at startup and the Admin CLI applies the same forward path; there is no automatic rollback. The one data-changing EF migration is `AddPendingTurnUniqueness`, described below. After the six EF migrations below, the tracked SQL catalog runs in the version order documented in section 2.0 (versions 1-16 including SW-0070 `autonomy-settings`/`cognitive-motivation` and SW-0075 `tool-memory-autonomy`); new SQL-managed schemas must be appended as new catalog versions (never by editing an applied script, which fails the checksum check).
+Migrations are additive and append-only in schema terms. Each EF migration has a `Down`, but the Host calls `MigrateAsync` (forward) at startup and the Admin CLI applies the same forward path; there is no automatic rollback. The one data-changing EF migration is `AddPendingTurnUniqueness`, described below. After the six EF migrations below, the tracked SQL catalog runs in the version order documented in section 2.0 (versions 1-17 including SW-0070 `autonomy-settings`/`cognitive-motivation`, SW-0075 `tool-memory-autonomy` and SW-0071 `plugins-studios`); new SQL-managed schemas must be appended as new catalog versions (never by editing an applied script, which fails the checksum check).
 
 | Order | Migration id and name | Adds |
 | --- | --- | --- |

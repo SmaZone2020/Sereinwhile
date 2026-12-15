@@ -8,6 +8,8 @@ included.
 
 ## Contract
 
+- **Migration catalog note:** the SW-0071 slice appends version 17
+  `plugins-studios`; the SW-0057 runner expects 17 tracked rows.
 - **Management auth:** every `/api/management/*` route is under the existing
   owner auth middleware (owner session cookie or decision-B token). There is no
   unauthenticated admin route. In explicit `SEREINWHILE_DEV_NO_AUTH=1` mode chat

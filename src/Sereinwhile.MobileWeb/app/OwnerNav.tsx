@@ -2,15 +2,19 @@ import {
   ArrowRightFromSquare,
   Comment,
   Cpu,
+  Cpus,
   Database,
   Ellipsis,
   EnvelopeOpen,
+  FileText,
   Flask,
   Globe,
   ListCheck,
   Person,
   PersonPencil,
+  Puzzle,
   Sliders,
+  Sparkles,
   TargetDart,
   Wrench,
 } from "@gravity-ui/icons";
@@ -38,6 +42,10 @@ export type OwnerSection =
   | "radar"
   | "world"
   | "evolution"
+  | "mind"
+  | "prompts"
+  | "plugins"
+  | "skills"
   | "account";
 
 interface OwnerNavProps {
@@ -55,6 +63,10 @@ const NAV_ITEMS: ReadonlyArray<{
   { section: "memory", label: locale.shell.memory, Icon: Database },
   { section: "profile", label: locale.shell.profile, Icon: PersonPencil },
   { section: "cognition", label: locale.shell.cognition, Icon: Cpu },
+  { section: "mind", label: locale.shell.mind, Icon: Cpus },
+  { section: "prompts", label: locale.shell.prompts, Icon: FileText },
+  { section: "skills", label: locale.shell.skills, Icon: Sparkles },
+  { section: "plugins", label: locale.shell.plugins, Icon: Puzzle },
   { section: "radar", label: locale.shell.radar, Icon: TargetDart },
   { section: "world", label: locale.shell.world, Icon: Globe },
   { section: "evolution", label: locale.shell.evolution, Icon: Flask },
@@ -69,7 +81,11 @@ type MobileMoreSection =
   | "inbox"
   | "radar"
   | "world"
-  | "evolution";
+  | "evolution"
+  | "mind"
+  | "prompts"
+  | "skills"
+  | "plugins";
 
 const MOBILE_MORE_ITEMS: ReadonlyArray<{
   section: MobileMoreSection;
@@ -82,6 +98,10 @@ const MOBILE_MORE_ITEMS: ReadonlyArray<{
   { section: "radar", label: locale.shell.radar, Icon: TargetDart },
   { section: "world", label: locale.shell.world, Icon: Globe },
   { section: "evolution", label: locale.shell.evolution, Icon: Flask },
+  { section: "mind", label: locale.shell.mind, Icon: Cpus },
+  { section: "prompts", label: locale.shell.prompts, Icon: FileText },
+  { section: "skills", label: locale.shell.skills, Icon: Sparkles },
+  { section: "plugins", label: locale.shell.plugins, Icon: Puzzle },
 ];
 
 export function DesktopNavButtons({ section, onNavigate }: OwnerNavProps) {
@@ -146,7 +166,11 @@ export function MobileSectionMenu({ section, onNavigate }: OwnerNavProps) {
               value === "inbox" ||
               value === "radar" ||
               value === "world" ||
-              value === "evolution"
+              value === "evolution" ||
+              value === "mind" ||
+              value === "prompts" ||
+              value === "skills" ||
+              value === "plugins"
             ) {
               onNavigate(value);
             }

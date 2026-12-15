@@ -34,3 +34,7 @@ Prompt 文件包含 id、version、layer、expected inputs/outputs、测试用�
 ## 默认人格 Profile
 
 Sereinwhile 默认提供 [Lvy Ma](../profiles/lvy-ma/README.md)；人格正文位于 [lvy-ma.md](../prompts/profiles/lvy-ma/prompt.en.md)。Constitution 与人格独立版本化；面向用户的生成加载完整风格模块，后台只传递最小身份信息。不得把人格风格当成任务授权或结构化输出协议。
+
+## SW-0071 Prompt Studio 边界
+
+Prompt Studio 仅管理 owner/Agent 范围内有界英文运行提示词版本（1–4000 字符、最多 200 行），校验拒绝控制字符、凭据样式、覆盖宿主规则/权限声明与不安全脚本/路径；模板目录仍来自启动时哈希校验的 `HostPrompts`/`PromptCatalog`，`prompt.zh-CN.md` 仅作人工参考，绝不拼接。草稿必须显式审核，激活需显式确认并取代旧激活版本；回滚以目标版本内容创建新的激活版本而非改写历史。激活的提示词由 `HostChatSystemPromptSource` 以低优先级、明确标注的补充块追加到该 Agent 聊天系统提示词（最多 4 个、总长度有界），位于 Constitution、人格与画像事实之后；不替换或放宽 Constitution、宿主策略、权限、预算、工具或审批边界；读取超时/存储不可用时降级为默认提示词。提示词正文不写入日志、审计或评测内联存储，Lab 仅保存哈希与检查结果。

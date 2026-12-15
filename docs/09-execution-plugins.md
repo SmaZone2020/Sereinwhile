@@ -40,3 +40,7 @@
 ## MCP 与 Skills
 
 MCP 与内置插件不是同一层协议：MCP 提供标准化上下文/工具接口，适配到 Capability Gateway；所有远程服务仍受权限策略约束。Skills 是按需加载的工作方法，遵循 SKILL.md 元数据规范；技能文字不提供额外权限，附带脚本视为待审查组件。Profile 是配置组合，不包含凭证或私人记忆。协议参考 [T07/T08](../research/README.md)。
+
+## SW-0071 实现注记
+
+本切片实现插件清单的元数据级生命周期（owner 认证的 register/quarantine、review、enable、disable、revoke 与版本历史），严格校验结构化 manifest（协议仅 `plugin-v1`、能力白名单、权限标签、入口元数据拒绝路径穿越/可执行扩展名/未知字段）；启用要求已审核版本并自动禁用同插件旧启用版本，撤销为终态且不能重新启用。Host 在本切片不加载、解析或执行任何插件代码或入口路径，也不授予插件能力，DTO 明确 `runtimeExecution: "metadata-only"` 与 `codeLoaded: false`。插件运行时进程隔离/沙箱、签名与能力授权仍属于后续里程碑。Skill Studio 同样仅管理纯文本技能版本（不能授予能力、不能执行脚本）；确定性 Lab 评估器对 Prompt/Skill/Proposal 或内联夹具执行本地格式/长度/控制字符/凭据/越权声明/不安全执行检查，保存哈希与检查结果而不自动应用。

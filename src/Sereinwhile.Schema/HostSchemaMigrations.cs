@@ -39,6 +39,7 @@ public static class HostSchemaMigrations
         Resource(14, "autonomy-settings", typeof(HostAutonomySchema), HostAutonomySchema.ResourceName),
         Resource(15, "cognitive-motivation", typeof(CognitiveMotivationSchema), CognitiveMotivationSchema.ResourceName),
         Resource(16, "tool-memory-autonomy", typeof(HostToolMemorySchema), HostToolMemorySchema.ResourceName),
+        Resource(17, "plugins-studios", typeof(HostStudioSchema), HostStudioSchema.ResourceName),
     ];
 
     public static async Task<SchemaMigrationResult> ApplyAsync(

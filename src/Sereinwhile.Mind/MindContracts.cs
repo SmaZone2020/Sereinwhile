@@ -20,7 +20,25 @@ public sealed record JournalEntry(
     string Content,
     IReadOnlyList<string> Tags,
     JournalVisibility Visibility,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string Kind = "Note",
+    string Source = "owner",
+    IReadOnlyList<string>? EvidenceRefs = null);
+
+public static class MindJournalRules
+{
+    public static IReadOnlyList<string> Kinds { get; } =
+        ["Note", "Reflection", "Observation", "Decision"];
+
+    public static bool IsValidKind(string? kind) =>
+        kind is not null && Kinds.Contains(kind, StringComparer.Ordinal);
+
+    public static bool IsValidSource(string? source) =>
+        !string.IsNullOrWhiteSpace(source)
+        && source.Length <= 64
+        && source.All(character => char.IsAsciiLetterOrDigit(character)
+            || character is '.' or '_' or '-');
+}
 
 public enum PromptStatus
 {

@@ -50,6 +50,7 @@
         "SW-0063",
         "SW-0064",
         "SW-0065",
+        "SW-0071",
         "SW-0075"
       ],
       "notes": "Only the base variant is vendored. The SW-0003 probe pins remain historical; the active MobileWeb product uses the 44-file snapshot whose base.tsx matches the current official source. SW-0060 applies the approved superellipse shape through the documented className prop.",
@@ -259,7 +260,8 @@
         "SW-0061",
         "SW-0063",
         "SW-0064",
-        "SW-0065"
+        "SW-0065",
+        "SW-0071"
       ],
       "verifiedAt": "2026-12-15",
       "officialDocsUpdatedAt": "2026-11-30",
@@ -325,7 +327,8 @@
         "SW-0062",
         "SW-0063",
         "SW-0064",
-        "SW-0065"
+        "SW-0065",
+        "SW-0071"
       ],
       "verifiedAt": "2026-12-15",
       "officialDocsUpdatedAt": "2026-11-24",
@@ -387,6 +390,7 @@
         "SW-0064",
         "SW-0065",
         "SW-0070",
+        "SW-0071",
         "SW-0075"
       ],
       "verifiedAt": "2026-12-15",
@@ -495,5 +499,6 @@
   "sw0064Review": "SW-0064 rechecked https://beui.dev/llms.txt and the official Base Button, Card, Input and Dropdown Menu docs/registry already reviewed for SW-0060/SW-0061/SW-0062 on 2026-12-15. The owner Tasks, Tools and Inbox views reuse only those vendored components through documented exports/props/slots/className (Dropdown Menu for tool/class/Agent/mobile-section selection, Input for task/approval/grant/tool fields, Card for panels, Base Button for actions/confirmations); no beUI Textarea/Dialog component exists so long tool arguments use the documented Input and confirmations remain inline instead of a custom control. No vendor file or pin was added or refreshed (51 pins unchanged), no vendor internals were edited, no direct lucide-react import was added, and EX-0006-ICON-001 scope is unchanged.",
   "sw0065Review": "SW-0065 rechecked https://beui.dev/llms.txt and the official Base Button, Card, Input and Dropdown Menu docs/registry already reviewed for SW-0060/SW-0061/SW-0062 on 2026-12-15. The owner Radar, World model and Evolution/Lab views reuse only those vendored components through documented exports/props/slots/className (Dropdown Menu for proposal-kind/Agent/mobile-section selection, Input for topic/claim/proposal/experiment fields, Card for panels, Base Button for actions/opt-in toggles/inline confirmations); Radar discovery links are semantic content anchors with safe HTTPS/rel attributes, not app controls. No beUI Textarea/Dialog component exists so long rationale/claim values use the official single-line Input and confirmed mutations remain inline rather than custom controls. No vendor file or pin was added or refreshed (51 pins unchanged), no vendor internals were edited, no direct lucide-react import was added, and EX-0006-ICON-001 scope is unchanged.",
   "sw0070Review": "SW-0070 rechecked https://beui.dev/llms.txt and the official Switch documentation https://beui.dev/r/switch.md on 2026-12-15 (MIT; controlled checked/onCheckedChange with disabled/label/ariaLabel and reduced-motion support). The Cognition view uses the already-vendored official Switch for Dreaming/Cognitive/ModelCognition/Radar/WorldWatch through documented props only; no vendor internals were edited, no pin was added or refreshed (51 pins unchanged), and no direct lucide-react import was added. Recorded gap: Switch's internal track/thumb stay the official pill shape because no shape/track className slot exists; the page keeps approved superellipse Cards, Buttons and tokens. Supervisor-applied user-approved contrast fix EX-0070-CONTRAST-001: token-based off/on track colors and inset boundary via global CSS on rendered role=switch only; design tokens now use stronger card border/elevation and solid switch tokens with 24 contrast checks.",
-  "sw0075Review": "SW-0075 re-read https://beui.dev/llms.txt plus the official Switch, Card and Base Button docs (https://beui.dev/r/switch.md, card.md, button-base.md) on 2026-12-15. Reused the already-vendored pinned official Switch (seven autonomy flags), Card (Cognition/Memory review surfaces), Base Button (review/save/confirm/refresh actions) and Input (existing Memory forms) through documented props/className only; no vendor internals were edited, no pin or exception was added/changed (51 pins unchanged), and no new icon library or direct lucide-react import was added. Superellipse shapes use approved global tokens/classes."
+  "sw0075Review": "SW-0075 re-read https://beui.dev/llms.txt plus the official Switch, Card and Base Button docs (https://beui.dev/r/switch.md, card.md, button-base.md) on 2026-12-15. Reused the already-vendored pinned official Switch (seven autonomy flags), Card (Cognition/Memory review surfaces), Base Button (review/save/confirm/refresh actions) and Input (existing Memory forms) through documented props/className only; no vendor internals were edited, no pin or exception was added/changed (51 pins unchanged), and no new icon library or direct lucide-react import was added. Superellipse shapes use approved global tokens/classes.",
+  "sw0071Review": "SW-0071 rechecked https://beui.dev/llms.txt and the already-vendored official Base Button, Card, Input and Dropdown Menu docs/sources on 2026-12-15. New owner Mind/Journal, Prompt Studio, Skill Studio/Lab and Plugins views reuse only those pinned components through documented exports/props/slots/className (Dropdown Menu for mobile overflow, filters and target selectors; Input for bounded single-line fields; Card for panels; Base Button for actions/confirmations); long prompt/skill/journal content uses official single-line Input fields and read-only wrapping because no beUI Textarea exists, and confirmations remain inline rather than custom dialogs. Nav additions use @gravity-ui/icons only. No vendor file or pin was added or refreshed (51 pins unchanged), no vendor internals were edited, no direct lucide-react import was added, and EX-0006-ICON-001 scope is unchanged."
 }

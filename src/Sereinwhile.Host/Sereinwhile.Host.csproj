@@ -26,6 +26,7 @@
     <ProjectReference Include="..\Sereinwhile.Exploration.Postgres\Sereinwhile.Exploration.Postgres.csproj" />
     <ProjectReference Include="..\Sereinwhile.Memory.Postgres\Sereinwhile.Memory.Postgres.csproj" />
     <ProjectReference Include="..\Sereinwhile.Memory.Worker\Sereinwhile.Memory.Worker.csproj" />
+    <ProjectReference Include="..\Sereinwhile.Mind\Sereinwhile.Mind.csproj" />
     <ProjectReference Include="..\Sereinwhile.ModelProvider\Sereinwhile.ModelProvider.csproj" />
     <ProjectReference Include="..\Sereinwhile.Motivation\Sereinwhile.Motivation.csproj" />
     <ProjectReference Include="..\Sereinwhile.Persistence\Sereinwhile.Persistence.csproj" />
