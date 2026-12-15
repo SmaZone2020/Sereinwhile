@@ -642,3 +642,318 @@ export async function getManagementStats(
 ): Promise<OperationsStats> {
   return requestJson<OperationsStats>("/api/management/stats", { signal });
 }
+
+async function requestEmpty(
+  path: string,
+  init: RequestInit & { body?: string },
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(path, {
+    credentials: "same-origin",
+    ...init,
+    signal,
+    headers: {
+      accept: "application/json",
+      ...(init.body === undefined ? {} : { "content-type": "application/json" }),
+      ...init.headers,
+    },
+  });
+  if (!response.ok) {
+    const error = await readError(response);
+    if (response.status === 401) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw error;
+  }
+}
+
+export interface MemorySource {
+  sourceId: string;
+  kind: string;
+  reference: string;
+  observedAt: string;
+  confidence: number;
+}
+
+export interface MemoryFact {
+  memoryId: string;
+  subject: string;
+  predicate: string;
+  value: string;
+  validFrom: string;
+  validUntil?: string | null;
+  source: MemorySource;
+  status: string;
+  excludedUntil?: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  derivedFrom: string[];
+}
+
+export interface MemoryHit {
+  fact: MemoryFact;
+  score: number;
+  matchedTerms: string[];
+}
+
+export interface MemoryRecall {
+  hits: MemoryHit[];
+  considered: number;
+}
+
+export interface MemoryWrite {
+  fact?: MemoryFact | null;
+  conflict?: MemoryFact | null;
+}
+
+export interface RememberMemoryInput {
+  subject: string;
+  predicate: string;
+  value: string;
+  validUntil?: string;
+  sourceId: string;
+  sourceKind: string;
+  sourceReference: string;
+  confidence: number;
+}
+
+export type RememberMemoryResult =
+  | { kind: "saved"; fact: MemoryFact }
+  | { kind: "conflict"; conflict: MemoryFact | null; fact: MemoryFact | null };
+
+export interface MemoryRecallQuery {
+  query?: string;
+  subject?: string;
+  predicate?: string;
+  limit?: number;
+}
+
+export async function recallMemory(
+  agentId: string,
+  query: MemoryRecallQuery,
+  signal?: AbortSignal,
+): Promise<MemoryRecall> {
+  const parameters = new URLSearchParams();
+  if (query.query?.trim()) {
+    parameters.set("query", query.query.trim());
+  }
+  if (query.subject?.trim()) {
+    parameters.set("subject", query.subject.trim());
+  }
+  if (query.predicate?.trim()) {
+    parameters.set("predicate", query.predicate.trim());
+  }
+  if (query.limit !== undefined) {
+    parameters.set("limit", String(query.limit));
+  }
+  const suffix = parameters.size > 0 ? `?${parameters.toString()}` : "";
+  return requestJson<MemoryRecall>(
+    `/api/agents/${encodeURIComponent(agentId)}/memory${suffix}`,
+    { signal },
+  );
+}
+
+export async function rememberMemory(
+  agentId: string,
+  input: RememberMemoryInput,
+  signal?: AbortSignal,
+): Promise<RememberMemoryResult> {
+  const response = await fetch(
+    `/api/agents/${encodeURIComponent(agentId)}/memory`,
+    {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+  if (response.status === 409) {
+    const text = await response.text();
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = null;
+    }
+    if (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      !("error" in parsed) &&
+      ("fact" in parsed || "conflict" in parsed)
+    ) {
+      const body = parsed as MemoryWrite;
+      return {
+        kind: "conflict",
+        conflict: body.conflict ?? null,
+        fact: body.fact ?? null,
+      };
+    }
+    const errorBody = parsed as { error?: string; message?: string } | null;
+    throw new ApiRequestError(
+      409,
+      errorBody?.error ?? "HttpError",
+      errorBody?.message ?? requestFailedText(409),
+      retryAfterFrom(response),
+    );
+  }
+  if (!response.ok) {
+    const error = await readError(response);
+    if (response.status === 401) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw error;
+  }
+  const body = (await response.json()) as MemoryWrite;
+  if (!body.fact) {
+    throw new ApiRequestError(502, "Unexpected", locale.real.fallback.requestFailed);
+  }
+  return { kind: "saved", fact: body.fact };
+}
+
+export async function excludeMemory(
+  agentId: string,
+  memoryId: string,
+  until: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await requestEmpty(
+    `/api/agents/${encodeURIComponent(agentId)}/memory/${encodeURIComponent(memoryId)}/exclude`,
+    { method: "POST", body: JSON.stringify({ until }) },
+    signal,
+  );
+}
+
+export async function supersedeMemory(
+  agentId: string,
+  memoryId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await requestEmpty(
+    `/api/agents/${encodeURIComponent(agentId)}/memory/${encodeURIComponent(memoryId)}/supersede`,
+    { method: "POST" },
+    signal,
+  );
+}
+
+export async function deleteMemory(
+  agentId: string,
+  memoryId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await requestEmpty(
+    `/api/agents/${encodeURIComponent(agentId)}/memory/${encodeURIComponent(memoryId)}/delete`,
+    { method: "POST" },
+    signal,
+  );
+}
+
+export interface Persona {
+  personaId: string;
+  name: string;
+  tone: string;
+  instructions: string[];
+  requestedPermissions: string[];
+  activatedAt: string;
+  version: number;
+}
+
+export interface SetPersonaInput {
+  personaId?: string;
+  name: string;
+  tone: string;
+  instructions: string[];
+  requestedPermissions: string[];
+}
+
+export async function getPersona(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<Persona | null> {
+  const body = await requestJson<{ persona?: Persona | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/profile/persona`,
+    { signal },
+  );
+  return body.persona ?? null;
+}
+
+export async function setPersona(
+  agentId: string,
+  input: SetPersonaInput,
+  signal?: AbortSignal,
+): Promise<Persona> {
+  return requestJson<Persona>(
+    `/api/agents/${encodeURIComponent(agentId)}/profile/persona`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+}
+
+export interface ProfileFact {
+  key: string;
+  value: string;
+  source: string;
+  updatedAt: string;
+  version: number;
+}
+
+export async function listProfileFacts(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<ProfileFact[]> {
+  const body = await requestJson<{ facts: ProfileFact[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/profile/facts`,
+    { signal },
+  );
+  return body.facts ?? [];
+}
+
+export async function setProfileFact(
+  agentId: string,
+  key: string,
+  input: { value: string; source: string },
+  signal?: AbortSignal,
+): Promise<ProfileFact> {
+  return requestJson<ProfileFact>(
+    `/api/agents/${encodeURIComponent(agentId)}/profile/facts/${encodeURIComponent(key)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+}
+
+export interface CognitiveCommit {
+  proposalId: string;
+  action: string;
+  scope: string;
+  expectedOutcome: string;
+  version: number;
+  committedAt: string;
+}
+
+export interface CognitiveStatus {
+  version: number;
+  focus?: string | null;
+  pendingReflections: number;
+  updatedAt: string;
+  committed?: CognitiveCommit | null;
+}
+
+export async function getCognition(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<CognitiveStatus> {
+  return requestJson<CognitiveStatus>(
+    `/api/agents/${encodeURIComponent(agentId)}/cognition`,
+    { signal },
+  );
+}

@@ -10,10 +10,14 @@ import {
   CardTitle,
 } from "@/components/motion/card";
 import type { AuthSession, SetupStatus } from "./api";
+import { CognitionView } from "./CognitionView";
 import { ControlCenter } from "./ControlCenter";
 import { errorMessageFor } from "./errors";
 import { locale } from "./i18n";
+import { MemoryView } from "./MemoryView";
 import { DesktopNavButtons, MobileBottomNav, SidebarLogout, type OwnerSection } from "./OwnerNav";
+import { type OwnerScopeData } from "./OwnerScopedShell";
+import { ProfileView } from "./ProfileView";
 import type { ChatLayout } from "./RealChatApp";
 import { RealDesktopShell } from "./RealDesktopShell";
 import { RealMobileShell, type MobileView } from "./RealMobileShell";
@@ -64,10 +68,13 @@ export function OwnerWorkspace({
   useEffect(() => {
     document.documentElement.dataset.layout = layout;
     document.documentElement.dataset.theme = theme;
-    document.documentElement.dataset.mode =
-      section === "chat" ? "chat" : section === "control" ? "control" : "account";
+    document.documentElement.dataset.mode = section;
     document.documentElement.dataset.mobileView = mobileView;
   }, [layout, theme, section, mobileView]);
+
+  const reloadAgents = useCallback(() => {
+    setRefreshKey((key) => key + 1);
+  }, []);
 
   const handleSignOut = useCallback(async () => {
     if (logoutBusy) {
@@ -113,8 +120,7 @@ export function OwnerWorkspace({
       <ControlCenter
         layout={layout}
         status={status}
-        onNavigateChat={() => navigate("chat")}
-        onNavigateAccount={() => navigate("account")}
+        onNavigate={navigate}
         onLogout={() => {
           void handleSignOut();
         }}
@@ -123,6 +129,39 @@ export function OwnerWorkspace({
         onAgentsChanged={handleAgentsChanged}
       />
     );
+  }
+
+  if (
+    section === "memory" ||
+    section === "profile" ||
+    section === "cognition"
+  ) {
+    const scope: OwnerScopeData = {
+      agents: workspace.agents,
+      agentsState: workspace.agentsState,
+      agentsError: workspace.agentsError,
+      selectedAgentId: workspace.selectedAgentId,
+      onSelectAgent: workspace.selectAgent,
+      onReloadAgents: reloadAgents,
+      onNavigate: navigate,
+    };
+    const common = {
+      layout,
+      scope,
+      onNavigate: navigate,
+      onLogout: () => {
+        void handleSignOut();
+      },
+      logoutBusy,
+      logoutError,
+    };
+    if (section === "memory") {
+      return <MemoryView {...common} />;
+    }
+    if (section === "profile") {
+      return <ProfileView {...common} />;
+    }
+    return <CognitionView {...common} />;
   }
 
   if (section === "account" && layout === "mobile") {
@@ -311,7 +350,7 @@ export function OwnerWorkspace({
       <RealDesktopShell
         workspace={workspace}
         owner={{
-          onOpenControlCenter: () => navigate("control"),
+          onNavigate: navigate,
           onLogout: () => {
             void handleSignOut();
           },

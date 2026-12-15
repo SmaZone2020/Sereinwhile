@@ -1015,11 +1015,33 @@ async function checkProfileEndpoints(host, cookie, origin, agentA, agentB) {
     cookie: cookie.cookie,
   });
   assert(missingFact.status === 200 && missingFact.body?.fact == null, "missing profile fact returns null");
+  const factsList = await request(host.baseUrl, `api/agents/${agentA}/profile/facts`, {
+    cookie: cookie.cookie,
+  });
+  assert(factsList.status === 200
+    && Array.isArray(factsList.body?.facts)
+    && factsList.body.facts.length === 1
+    && factsList.body.facts[0].key === "timezone"
+    && factsList.body.facts[0].value === "UTC"
+    && factsList.body.facts[0].version === 2,
+  `profile facts list returned ${factsList.status}: ${factsList.text}`);
+  const otherFacts = await request(host.baseUrl, `api/agents/${agentB}/profile/facts`, {
+    cookie: cookie.cookie,
+  });
+  assert(otherFacts.status === 200
+    && Array.isArray(otherFacts.body?.facts)
+    && otherFacts.body.facts.length === 0,
+  "profile facts list is Agent-scoped");
   const unknownAgent = await request(host.baseUrl, `api/agents/${randomUUID()}/profile/persona`, {
     cookie: cookie.cookie,
   });
   assert(unknownAgent.status === 404 && unknownAgent.body?.error === "AgentNotFound",
     "profile rejects unknown Agent");
+  const unknownAgentFacts = await request(host.baseUrl, `api/agents/${randomUUID()}/profile/facts`, {
+    cookie: cookie.cookie,
+  });
+  assert(unknownAgentFacts.status === 404 && unknownAgentFacts.body?.error === "AgentNotFound",
+    "profile facts list rejects unknown Agent");
   pass("profile persona/facts endpoints enforce validation, permissions and Agent scope");
 }
 

@@ -87,6 +87,12 @@ camelCase; null optional fields are omitted.
 | POST | `/api/agents/{agentId}/memory/{memoryId}/exclude` | `ExcludeMemoryRequest` | 204 | Hide the fact until a future time. |
 | POST | `/api/agents/{agentId}/memory/{memoryId}/delete` | none | 204 | Permanently delete the fact and propagate to derived facts. |
 | POST | `/api/agents/{agentId}/memory/{memoryId}/supersede` | none | 204 | Mark the fact superseded without deleting its history. |
+| GET | `/api/agents/{agentId}/profile/persona` | none | `{ "persona": PersonaDto \| null }` | Owner/Agent-scoped active persona. |
+| PUT | `/api/agents/{agentId}/profile/persona` | `SetPersonaRequest` | `PersonaDto` | Replace style-only persona; requested permissions must be a subset of active Agent grant capabilities. |
+| GET | `/api/agents/{agentId}/profile/facts` | none | `{ "facts": ProfileFactDto[] }` | Owner/Agent-scoped profile facts (up to 64, ordered by key). |
+| GET | `/api/agents/{agentId}/profile/facts/{key}` | none | `{ "fact": ProfileFactDto \| null }` | Read one owner/Agent-scoped profile fact. |
+| PUT | `/api/agents/{agentId}/profile/facts/{key}` | `SetProfileFactRequest` | `ProfileFactDto` | Upsert an owner/Agent-scoped profile fact with version increment. |
+| GET | `/api/agents/{agentId}/cognition` | none | `CognitiveStatusDto` | Owner/Agent-scoped durable cognition blackboard and committed action status. |
 | POST | `/api/conversations/{conversationId}/messages` | `SendMessageRequest` | `text/event-stream` | Persist the user turn and stream the assistant result. |
 | GET | `/api/management/agents` | none | `ManagementAgentListDto` | Owner-authenticated Agent snapshots/grants/budget allocations. |
 | GET | `/api/management/agents/{agentId}` | none | `ManagementAgentDto` | Owner-authenticated Agent snapshot plus optional ledger budget state. |
@@ -332,6 +338,40 @@ like the chat API. `InvalidRequest` is 400, `NotFound` is 404, `StoreFailure` is
 as chat: owner session/token by default, or explicit dev no-auth mode. It has no
 multi-owner authorization.
 
+### Profile and cognition endpoints
+
+All profile and cognition routes are owner/Agent-scoped through
+`HostAgentGuard` and the Host-resolved owner; the browser never sends an owner
+id. Unknown or cross-owner Agents return 404 `AgentNotFound`; profile store
+failures return 503 `StoreFailure`.
+
+- `GET /api/agents/{agentId}/profile/persona` returns
+  `{ "persona": { "personaId", "name", "tone", "instructions",
+  "requestedPermissions", "activatedAt", "version" } | null }`. An unset persona
+  means the reviewed default Lvy Ma persona applies to chat.
+- `PUT /api/agents/{agentId}/profile/persona` accepts `personaId?`, `name`
+  (1-128), `tone` (1-256), `instructions` (at most 32, each at most 8,000
+  characters, total at most 24,000, no disallowed control characters) and
+  `requestedPermissions?` (bounded non-control strings). The persona is
+  style-only: requested permissions are accepted only when every capability is
+  an active owner grant for that Agent, otherwise 403 `Denied`; the permission
+  set is never widened. Unknown request fields are rejected 400 `InvalidRequest`.
+  Success replaces the active persona style for that Agent and returns
+  `PersonaDto`.
+- `GET /api/agents/{agentId}/profile/facts` returns `{ "facts":
+  ProfileFactDto[] }` using the bounded owner/Agent-scoped store list (ordered by
+  key, at most 64). `GET .../facts/{key}` returns `{ "fact": ProfileFactDto |
+  null }`; `PUT .../facts/{key}` accepts `{ "value": "1-2000 chars", "source":
+  "1-128 chars" }`, upserts with a version increment and returns `ProfileFactDto`
+  (`key`, `value`, `source`, `updatedAt`, `version`).
+- `GET /api/agents/{agentId}/cognition` returns `{ "version", "focus"?,
+  "pendingReflections", "updatedAt", "committed"?: { "proposalId", "action",
+  "scope", "expectedOutcome", "version", "committedAt" } }` from the durable
+  cognitive blackboard and latest committed action; it is read-only and exposes
+  no private reasoning. Loop on/off configuration is read-only through
+  `GET /api/management/stats` (`loops.dreaming|cognitive|radar|worldWatch`).
+  There is no autonomy toggle endpoint in this slice.
+
 ### 2.9 Management, audit, readiness and operational stats (SW-0057)
 
 `GET /api/readiness` is public and returns `{ "status": "ready" | "degraded" |
@@ -440,6 +480,38 @@ with consequences). It shows recent `GET /api/management/audit` events and
 while pause/resume/revoke remain available; management responses never expose
 `secretKeyName`, endpoint or credential values. Explicit dev no-auth keeps
 chat only and management returns 403 `ManagementRequiresOwnerAuth`.
+
+### 2.11 Memory, profile and cognition owner views (SW-0063)
+
+The authenticated owner workspace desktop sidebar and independent mobile bottom
+navigation now include Memory, Profile and Cognition alongside Chat, Control
+center and Account. Each view has an Agent scope selector backed by the owner
+roster and keeps mutations owner-scoped through the existing Host routes; no
+owner, provider, credential or endpoint fields are sent from the browser.
+
+- Memory view recalls active facts with query/subject/predicate/limit controls
+  (bounded results showing value, identity, status, source kind/reference/source
+  id, confidence, observed time, validity, excluded-until and derived-from), and
+  remembers facts with subject/predicate/value/source kind/reference/confidence/
+  validity. Overlapping 409 conflicts render a typed warning with the existing
+  fact. Exclude (future `until`), supersede and delete require explicit
+  confirmation with consequence copy and refresh recall after mutation. Loading,
+  empty, typed error, offline and long-content states are handled; fact writes
+  never include credentials.
+- Profile view loads/edits style-only persona name, tone and instructions while
+  preserving `personaId` and existing requested permissions that are covered by
+  active Agent grants; unsupported requested permissions are shown and omitted
+  on save. Requested permissions are read-only and clearly explained as unable
+  to exceed active Agent grants. Profile facts are listed via the new bounded
+  `GET .../profile/facts` endpoint and set/updated via `PUT .../profile/facts/{key}`.
+  Plugin UI is not included.
+- Cognition view reads `GET .../cognition` (version, focus, pending reflections,
+  updated time and committed action/scope/outcome/time) and read-only loop
+  on/off/interval state from `GET /api/management/stats`. It clearly states that
+  background/model-driven autonomy is off by default and Host-controlled; no
+  toggle or autonomy mutation endpoint is added (per-Agent opt-in controls are
+  SW-0070). Empty committed status, loading, typed error, offline and loop
+  unavailable states are explicit.
 
 ### Chat capabilities and message images
 
@@ -616,6 +688,8 @@ failures are `failed` events.
 | `ContextTooLong` | 400 | Transcript over 256 messages. |
 | `Cancelled` | 400 | Request cancelled before the stream started. |
 | `AgentNotFound` | 404 | Unknown or cross-owner Agent. |
+| `NotFound` | 404 | Unknown or cross-owner resource (memory fact, profile resource). |
+| `Denied` | 403 | Persona requested a permission the owner did not grant. |
 | `ConversationNotFound` | 404 | Unknown or cross-owner conversation. |
 | `ImageNotFound` | 404 | Unknown, cross-owner or mismatched persisted message image. |
 | `AgentPaused` | 409 | Agent is paused; no provider work. |

@@ -663,7 +663,7 @@ def phase_pending(browser, failures: list[str]) -> None:
             m = metrics(page)
             assert m["mobileNav"] is not None, "mobile bottom nav missing"
             buttons = page.locator('[data-owner-nav="mobile"] button')
-            assert buttons.count() == 3, "mobile nav should have three items"
+            assert buttons.count() == 6, "mobile nav should have six items"
             last = buttons.last.bounding_box()
             assert last is not None and last["y"] + last["height"] <= m["viewport"]["height"] - 34 + TOLERANCE, (
                 "mobile nav ignores bottom safe area"

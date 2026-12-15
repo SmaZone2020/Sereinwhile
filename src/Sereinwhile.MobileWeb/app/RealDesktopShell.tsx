@@ -2,12 +2,12 @@ import { ChatView } from "./ChatView";
 import { AgentRoster, ConversationList } from "./WorkspaceLists";
 import type { useChatWorkspace } from "./useChatWorkspace";
 import { locale } from "./i18n";
-import { DesktopNavButtons, SidebarLogout } from "./OwnerNav";
+import { DesktopNavButtons, SidebarLogout, type OwnerSection } from "./OwnerNav";
 
 type Workspace = ReturnType<typeof useChatWorkspace>;
 
 export interface DesktopOwnerChrome {
-  onOpenControlCenter: () => void;
+  onNavigate: (section: OwnerSection) => void;
   onLogout: () => void;
   logoutBusy: boolean;
   logoutError: string | null;
@@ -49,11 +49,7 @@ export function RealDesktopShell({
           <div className="shrink-0 px-2 pb-2 pt-1">
             <DesktopNavButtons
               section="chat"
-              onNavigate={(next) => {
-                if (next === "control") {
-                  owner.onOpenControlCenter();
-                }
-              }}
+              onNavigate={owner.onNavigate}
             />
           </div>
         ) : null}

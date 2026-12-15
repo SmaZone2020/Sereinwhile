@@ -112,6 +112,38 @@ internal static class HostProfileEndpoints
             });
 
         app.MapGet(
+            "/api/agents/{agentId:guid}/profile/facts",
+            async (
+                Guid agentId,
+                AgentControlService control,
+                PostgresProfileStore profiles,
+                CancellationToken cancellationToken) =>
+            {
+                (AgentSnapshot? agent, IResult? error) = await HostAgentGuard.RequireAsync(
+                    control,
+                    configuration.OwnerUserId,
+                    agentId,
+                    cancellationToken);
+                if (error is not null || agent is null)
+                {
+                    return error!;
+                }
+
+                try
+                {
+                    IReadOnlyList<ProfileFact> facts = await profiles.ListFactsAsync(
+                        new ProfileScope(configuration.OwnerUserId, agentId),
+                        cancellationToken);
+                    return Results.Ok(new ProfileFactListDto(
+                        facts.Select(ProfileDtoMapper.FromFact).ToArray()));
+                }
+                catch (NpgsqlException)
+                {
+                    return StoreUnavailable();
+                }
+            });
+
+        app.MapGet(
             "/api/agents/{agentId:guid}/profile/facts/{key}",
             async (
                 Guid agentId,

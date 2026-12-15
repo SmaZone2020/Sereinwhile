@@ -23,6 +23,8 @@ public sealed record ProfileFactDto(
 
 public sealed record ProfileFactResponseDto(ProfileFactDto? Fact);
 
+public sealed record ProfileFactListDto(IReadOnlyList<ProfileFactDto> Facts);
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SetPersonaRequest(
     Guid? PersonaId,

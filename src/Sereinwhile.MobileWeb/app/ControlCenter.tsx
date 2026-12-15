@@ -31,6 +31,7 @@ import {
   DesktopNavButtons,
   MobileBottomNav,
   SidebarLogout,
+  type OwnerSection,
 } from "./OwnerNav";
 import type { ChatLayout } from "./RealChatApp";
 
@@ -39,8 +40,7 @@ type LoadState = "loading" | "ready" | "error";
 interface ControlCenterProps {
   layout: ChatLayout;
   status: SetupStatus;
-  onNavigateChat: () => void;
-  onNavigateAccount: () => void;
+  onNavigate: (section: OwnerSection) => void;
   onLogout: () => void;
   logoutBusy: boolean;
   logoutError: string | null;
@@ -91,8 +91,7 @@ function newCommandId(): string {
 export function ControlCenter({
   layout,
   status,
-  onNavigateChat,
-  onNavigateAccount,
+  onNavigate,
   onLogout,
   logoutBusy,
   logoutError,
@@ -1191,11 +1190,7 @@ export function ControlCenter({
           <div className="flex min-h-0 flex-1 flex-col px-2 pt-2">
             <DesktopNavButtons
               section="control"
-              onNavigate={(next) => {
-                if (next === "chat") {
-                  onNavigateChat();
-                }
-              }}
+              onNavigate={onNavigate}
             />
           </div>
           <SidebarLogout
@@ -1276,16 +1271,7 @@ export function ControlCenter({
         ) : null}
       </header>
       <main className="scroll-region flex-1 px-3 py-4">{mobileContent}</main>
-      <MobileBottomNav
-        section="control"
-        onNavigate={(next) => {
-          if (next === "chat") {
-            onNavigateChat();
-          } else if (next === "account") {
-            onNavigateAccount();
-          }
-        }}
-      />
+      <MobileBottomNav section="control" onNavigate={onNavigate} />
     </div>
   );
 }

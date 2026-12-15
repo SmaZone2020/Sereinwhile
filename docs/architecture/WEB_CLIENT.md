@@ -1,6 +1,6 @@
 # Web Client and UI Baseline
 
-Status: current on local `main` after SW-0062 (owner setup wizard, login/logout, provider guidance and control center over the SW-0055/SW-0057 owner auth and management contracts).
+Status: current on local `main` after SW-0063 (owner Memory, Profile and Cognition views over the existing owner-scoped memory/profile/cognition routes and the SW-0055/SW-0057 owner auth and management contracts).
 
 Owner: `src/Sereinwhile.MobileWeb` (React 19 + Vite + Tailwind 4). This is the
 working local chat client, not a finished product design. The UI pages will be
@@ -43,9 +43,13 @@ as the API; all API paths are relative.
 | `app/AppRoot.tsx` | Bootstrap/auth gate (`setup/status` + `auth/me`), same-origin cookie fetches, 401 unauthorized event -> login with session-expired notice, dev-no-auth/chat routing. |
 | `app/SetupWizard.tsx` | Confirmed three-step owner setup: setup code + credential/confirm, secret-free provider diagnostics with host env guidance and provider-pending finish, editable/skippable default Lvy Ma first Agent, existing-workspace preservation. |
 | `app/LoginScreen.tsx` | Owner credential login with official Input + Base Button show/hide, typed errors/Retry-After feedback and session-expired notice. |
-| `app/OwnerWorkspace.tsx` | Owner shell state: chat vs control center vs mobile account, logout, provider-pending/no-Agent read-only guidance, desktop owner nav + sidebar logout, mobile bottom nav. |
+| `app/OwnerWorkspace.tsx` | Owner shell state: chat vs control center vs memory/profile/cognition vs mobile account, logout, provider-pending/no-Agent read-only guidance, desktop owner nav + sidebar logout, mobile bottom nav; shared chat workspace Agent selection. |
 | `app/ControlCenter.tsx` | Owner-authenticated Agent list/detail, route-safe create, model route reset, version-guarded pause/resume/revoke with revoke confirmation, budget/grants, recent audit and stats; loading/empty/error/offline/provider-pending states. |
-| `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout, mobile bottom nav (Chat/Control center/Account) and safe-area bottom padding. |
+| `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout, independent mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) and safe-area bottom padding, active `aria-current`. |
+| `app/OwnerScopedShell.tsx` | Shared desktop/mobile shell and Agent selector/gate for Memory, Profile and Cognition; loading/error/empty Agent roster guidance. |
+| `app/MemoryView.tsx` | Owner/Agent-scoped recall filters/results, remember fact form, explicit exclude/supersede/delete confirmations with consequences, conflict/loading/empty/error/offline states. |
+| `app/ProfileView.tsx` | Style-only persona summary/edit, read-only requested permissions vs active grants explanation, profile facts list/edit/set with errors, loading and empty states. |
+| `app/CognitionView.tsx` | Read-only cognition status (version/focus/pending/committed action) and read-only Host loop on/off configuration with default-off explanation; typed loading/error/offline states. |
 | `app/RealChatApp.tsx` | Dev-no-auth real chat wrapper picking RealDesktopShell/RealMobileShell and mobile view state. |
 | `app/useChatWorkspace.ts` | The single chat data hook: roster (with reload key after management changes), chat capabilities, conversations, selected Agent/conversation, conversation snapshot, budget, stream state, pending user, draft restoration, image/effort payload and send/stop/retry. |
 | `app/api.ts` | Wire DTO types, JSON fetch wrapper with same-origin credentials and `UNAUTHORIZED_EVENT`, typed `ApiRequestError` including `retryAfterSeconds`, setup/auth/management APIs and SSE parser. |
@@ -59,8 +63,10 @@ as the API; all API paths are relative.
 
 The desktop and mobile shells share `useChatWorkspace` and the same presentational
 pieces where practical. They are deliberately different layouts, not one layout
-scaled down. Setup/login/control center use the official beUI Card, Input and
-Base Button components through documented props/classNames/slots only.
+scaled down. Setup/login/control center and the SW-0063 views use the official
+beUI Card, Input, Dropdown Menu (Agent selector) and Base Button components
+through documented props/classNames/slots only; no vendor file or pin changed in
+SW-0063.
 
 ## 3. Data flow
 
@@ -86,6 +92,16 @@ Base Button components through documented props/classNames/slots only.
    generated command ids + `expectedVersion`, omit route fields so the Host
    trusted route applies, refresh audit/stats and trigger a roster reload in the
    shared chat hook.
+5. `MemoryView` loads `GET /api/agents/{id}/memory` with query/subject/predicate/
+   limit params, posts remember/exclude/supersede/delete mutations and refreshes
+   recall after each mutation; conflict 409 responses render the existing fact.
+   `ProfileView` loads `GET .../profile/persona` and `GET .../profile/facts`,
+   replaces persona via `PUT .../profile/persona` preserving `personaId` and
+   granted requested permissions only, and upserts facts via `PUT
+   .../profile/facts/{key}`. `CognitionView` loads `GET .../cognition` and
+   read-only loop flags from `GET /api/management/stats`; it never mutates
+   cognition or loop configuration. All three share the Agent selected in the
+   chat workspace via the official Dropdown Menu selector.
 
 ### Load
 
@@ -173,17 +189,33 @@ Implemented in the real client:
   official Dropdown Menu/Base Button reasoning-effort selector populated from
   capabilities, stop/send, IME/safe-area handling in the mobile shell, retry
   block, restored draft and error-code copy.
-- Desktop owner sidebar nav + sign out; mobile bottom nav (Chat / Control center /
-  Account with sign out) with safe-area bottom padding; independent layouts
-  sharing data hooks and the wire contract.
+- Owner Memory view: Agent-scoped recall search/filters, bounded results with
+  provenance/confidence/validity/derived-from/status, remember fact form,
+  exclude-until/supersede/delete confirmations with consequences, refresh after
+  mutation, conflict/loading/empty/error/offline/long-content states.
+- Owner Profile view: style-only persona display/edit, requested-permission and
+  active-grant boundary explanation (no permission grants; unsupported requests
+  omitted), profile facts list/create/update with long value wrapping and typed
+  states; plugin UI is not included.
+- Owner Cognition view: Agent-scoped status version/focus/pending reflections/
+  updated time/committed action scope outcome time, read-only Host loop on/off
+  table (Dreaming/Cognitive/Radar/WorldWatch) and default-off host-controlled
+  explanation; no autonomy toggles or mutation endpoints.
+- Desktop owner sidebar nav (Chat/Control center/Memory/Profile/Cognition) + sign
+  out; independent mobile bottom nav (Chat/Control/Memory/Profile/Cognition/
+  Account) with safe-area bottom padding and existing Account sign out.
+- Shared `useChatWorkspace` Agent selection scopes memory/profile/cognition; long
+  instructions/values wrap in read-only summaries while edit fields remain
+  official single-line beUI Inputs (no custom textarea component).
 
 Not implemented as UI pages:
 
 - Recovery/health diagnostics, budget top-up, provider route/endpoint/price/
   credential setup, backup/restore. Provider keys never enter the browser.
 - Conversation rename/delete, search, pagination, pinning or folders.
-- Tool calls, approvals, background jobs, discovery, memory, persona/profile,
-  evolution, Radar or proactive notification pages (future SW-0063+ rounds).
+- Tool calls, approvals, background jobs, discovery, evolution, Radar,
+  proactive notification, plugin UI or per-Agent autonomy opt-in controls
+  (future SW-0064/SW-0065/SW-0070 rounds).
 - Multi-user/tenant switching, roles, OIDC or per-route authorization. The Host
   is single-owner; remote single-owner TLS/token remains a host profile.
 - A production theme/settings surface. Theme and layout are URL parameters.
@@ -275,14 +307,27 @@ node tests/contracts/SW-0062/runner.mjs
 It builds Host/Admin/Web, starts a disposable PostgreSQL cluster, a loopback
 synthetic provider and real Host processes for pending/ready/skip/existing/
 dev-no-auth phases, and writes 34 screenshots under
-`tests/contracts/SW-0062/screenshots/`. The Docker end-to-end path is `node
-tests/contracts/SW-0032/runner.mjs`.
+`tests/contracts/SW-0062/screenshots/`. The SW-0063 Memory/Profile/Cognition
+browser contract is:
+
+```sh
+$env:PG_BIN='C:\Program Files\PostgreSQL\18\bin'
+node tests/contracts/SW-0063/runner.mjs
+```
+
+It runs main and cognitive-loop phases against disposable PostgreSQL and real
+Host processes, writes bounded screenshots under `tests/contracts/SW-0063/
+screenshots/`, and covers memory lifecycle/conflicts, permission-safe persona/
+facts, cognition/loop status, error/loading/offline, zh-CN, keyboard/focus,
+reduced motion, safe area and desktop/mobile light/dark layouts. The Docker
+end-to-end path is `node tests/contracts/SW-0032/runner.mjs`.
 
 Not Run / not claimed: native MAUI/WebView, real Android WebView or iOS
 WKWebView, real OS IME/keyboard, device rotation, safe-area on a physical device,
 screen reader, high-contrast or 200% zoom, Docker UI smoke, live paid provider
 calls or release packaging. Browser matrices are Chromium automation, not native
-validation; owner auth/session/management is covered by SW-0055/SW-0057/SW-0062.
+validation; owner auth/session/management is covered by SW-0055/SW-0057/SW-0062
+and owner memory/profile/cognition is covered by SW-0063.
 
 See [API_CONTRACT.md](API_CONTRACT.md) for the wire contract and
 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for persisted state.

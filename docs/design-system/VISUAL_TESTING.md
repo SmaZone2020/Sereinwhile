@@ -45,6 +45,20 @@ disposable PostgreSQL, a loopback synthetic provider and owner-auth/dev-no-auth
 phases. Native OS IME/keyboard, physical safe areas, screen reader/high-contrast/
 200% zoom and Docker UI smoke were Not Run.
 
+### SW-0063 baseline — memory, profile and cognition (2026-12-15)
+
+Real-Host browser evidence in `tests/contracts/SW-0063/screenshots/` (27
+captures): desktop 1440×900 light Memory/confirm/Profile/Cognition, dark
+Memory/Profile/Cognition and zh-CN Memory/Profile/Cognition; desktop 1024×768
+loading/error states for Memory/Profile/Cognition; desktop 1440×900 cognitive
+loop On with real committed action; mobile 390×844 light Memory/confirm/Profile/
+Cognition and dark Memory/Profile/Cognition; mobile 390×844 dark reduced-motion
+Memory; mobile 320×640 light Memory/Profile/Cognition. `node
+tests/contracts/SW-0063/runner.mjs` reproduced them against real Host processes,
+disposable PostgreSQL, a loopback synthetic provider and main/loops phases.
+Native OS IME/keyboard, physical safe areas, screen reader/high-contrast/200%
+zoom and Docker UI smoke were Not Run.
+
 ### SW-0060 baseline — Digital Humanism beUI foundation (2026-12-15)
 
 实际渲染证据和命令见 [tests/spikes/SW-0060/README.md](../../tests/spikes/SW-0060/README.md)。基线截图在 `tests/spikes/SW-0060/screenshots/`：desktop 1440×900 / mobile 390×844 的 light/dark chat、reduced-motion、zh-CN（浏览器自动与 `?lang=zh-CN` override）、键盘焦点（桌面导航与移动端 composer）、以及模拟 `corner-shape: round` 降级。SW-0006 fixture 64-case 矩阵（显式 `locale="en-US"` 以保持英文断言确定性）会更新 `tests/spikes/SW-0006/screenshots/` 基线。浏览器检查记录：Chrome 158.0.8127.108 headless、superellipse 计算值、`@supports` 规则、token 对比、light/dark 切换、焦点 `:focus-visible` outline、composer focus-within、无水平溢出/外部请求、reduced-motion 禁用 CSS 动画与过渡、locale 自动检测与 query 覆盖。Native、真实 OS IME、屏幕阅读器、200% zoom/high-contrast 与真实主机 SW-0017 全矩阵未在本轮通过，详见 SW-0060 README。

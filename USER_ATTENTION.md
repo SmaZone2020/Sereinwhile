@@ -1,7 +1,73 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0062 committed on local main; supervisor verified)
-Updated by: supervised Round 8 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0063 committed on local main; supervisor verified)
+Updated by: supervised Round 9 implementation, verified by supervisor
+
+## SW-0063 memory, profile and cognition owner UI (2026-12-15)
+
+Committed locally on `main`; no push/tag/release. Supervisor re-ran
+`node scripts/quality.mjs` and `node tests/contracts/SW-0063/runner.mjs`
+(main + loops phases passed).
+
+- **Navigation/shell:** authenticated desktop sidebar and independent mobile
+  bottom nav (6 touch targets, safe-area padding, active `aria-current`) now
+  include Memory, Profile and Cognition alongside Chat/Control center and the
+  existing Account/sidebar logout. Shared shell/Agent scope selector uses
+  vendored official Base Button, Card, Input and Dropdown Menu only; no vendor
+  file, pin, exception or custom control changed (51 pins unchanged).
+- **Memory:** owner/Agent-scoped recall query/subject/predicate/limit bounded
+  results (value, identity, status, source kind/reference/source id,
+  confidence, observed/validity/excluded time, derived-from, version) and
+  remember form (subject/predicate/value/source kind/reference/confidence/
+  validity). 409 overlap renders existing fact conflict details. Exclude until,
+  supersede and delete require explicit confirmations with consequence copy,
+  client future-time validation and refresh after mutation; delete copy states
+  derived-fact propagation. Loading/empty/typed error/offline/long-content/focus
+  states covered; no owner/secret fields are sent.
+- **Profile:** style-only persona summary/edit (name/tone/instructions; up to 32
+  instructions). Requested permissions are read-only and explained as unable to
+  exceed active Agent grants; unsupported existing requests are omitted on save
+  with visible warning; UI never adds permissions and the Host 403 `Denied`
+  boundary is exercised. Profile facts use the new bounded `GET
+  /api/agents/{agentId}/profile/facts` endpoint (reusing
+  `PostgresProfileStore.ListFactsAsync` + `HostAgentGuard`) and existing
+  `PUT .../profile/facts/{key}`; long instructions/values wrap in read-only
+  summaries. Plugin UI is not included.
+- **Cognition:** Agent-scoped `GET .../cognition` status (version, focus,
+  pendingReflections, updatedAt, committed action/scope/outcome/time/proposal)
+  and read-only loop on/off/interval table from `GET /api/management/stats`
+  (Dreaming/Cognitive/Radar/WorldWatch). Concise copy states background and
+  model-driven autonomy is off by default and Host-controlled; no toggles or
+  autonomy mutation endpoints. Empty committed status, loading, typed error,
+  offline and loop-unavailable states covered; a real 1-second cognitive loop
+  phase verifies read-only On state and committed action display.
+- **i18n/a11y:** en + zh-CN parity strings for every new label/copy/error;
+  browser language detection; superellipse panels/inputs/buttons; token focus
+  ring; focus on validation errors/confirmation groups; role=alert/status
+  announcements; reduced-motion reveal/transition checks; safe-area and 320/390
+  mobile width checks; no marketing copy/eyebrows/fake stats.
+- **Evidence (working tree):** `node tests/contracts/SW-0063/runner.mjs` passed
+  main (memory lifecycle/conflict, Agent switch scope, persona/facts
+  permission-safe flow, cognition/loops default off, error/loading/offline,
+  zh-CN, dark/light, 390/320 mobile, safe area, reduced motion) and loops-on
+  phases with 27 tracked screenshots under `tests/contracts/SW-0063/screenshots/`
+  (debug captures removed). `node scripts/quality.mjs` passed (51 pins);
+  `node tests/contracts/SW-0058/runner.mjs` passed with new profile facts list
+  assertions; `node tests/contracts/SW-0062/runner.mjs` passed all phases after
+  the mobile nav count update (21 owner-shell screenshots intentionally
+  refreshed for the new nav); `node tests/contracts/SW-0061/runner.mjs` passed on
+  rerun (one pre-existing flaky effort-keyboard timeout on first run, screenshots
+  restored), `node tests/contracts/SW-0017/browser.mjs` passed (screenshots
+  restored), and SW-0060/SW-0006 fixture browser checks passed with screenshots
+  restored. Details in `tests/contracts/SW-0063/README.md`.
+- **Not Run:** native MAUI/WebView, real OS keyboard/IME, physical safe area/
+  rotation, screen reader/high-contrast/200% zoom, Docker UI smoke, live/paid
+  calls, release packaging, Tasks/Tools/Inbox, Radar/World/Evolution, plugin UI
+  and per-Agent autonomy controls (SW-0064/65/70).
+- **Supervisor attention:** review the new views/shell/API docs, new profile
+  facts list endpoint, SW-0062 mobile nav count/screenshot baseline updates
+  (owner nav intentionally adds items), and commit atomically after re-running
+  gates.
 
 ## SW-0062 setup wizard, login and control center UI (2026-12-15)
 

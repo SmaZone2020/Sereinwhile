@@ -343,12 +343,42 @@ packaging that the wizard consumes.
 
 ### Round 9 — Memory, profile and cognition UI (P1)
 
-- [ ] **SW-0063 — Memory, persona/profile, cognition/motivation views.**
+- [x] **SW-0063 — Memory, persona/profile, cognition/motivation views.**
   Owner UI for remember/recall/exclude/delete facts, persona/style-only
   replacement and profile facts, cognition status/committed action and
-  opt-in background controls with clear on/off/paused states. Acceptance:
-  permission boundaries are visible; all mutations use owner-scoped endpoints;
-  desktop/mobile states and accessibility checks recorded.
+  read-only background loop on/off states (per-Agent opt-in controls remain
+  SW-0070). Acceptance: permission boundaries are visible; all mutations use
+  owner-scoped endpoints; desktop/mobile states and accessibility checks
+  recorded.
+  Status: Done (2026-12-15; supervisor re-ran quality and SW-0063 main+loops phases).
+  Evidence: desktop sidebar + independent mobile
+  bottom nav extended to Memory/Profile/Cognition with shared Agent selector
+  shell (`OwnerScopedShell`, `MemoryView`, `ProfileView`, `CognitionView`);
+  Memory recall/filter/remember/conflict/confirm exclude-until-supersede-delete
+  with refresh and typed loading/empty/error/offline/long-content states;
+  Profile style-only persona summary/edit preserving personaId/granted
+  requested permissions, active-grant/permission boundary copy, profile facts
+  list/edit via new bounded `GET /api/agents/{agentId}/profile/facts` reusing
+  `PostgresProfileStore.ListFactsAsync` + `HostAgentGuard` and existing
+  `PUT .../profile/facts/{key}`; Cognition status/committed action + read-only
+  loop on/off/interval from management stats with default-off Host-controlled
+  copy and no autonomy toggles/endpoints; en/zh-CN parity keys, superellipse
+  components (no vendor/pin/exception changes), focus/alert/status a11y,
+  reduced motion, safe-area and 320/390 mobile checks. Private subagent runs:
+  `node tests/contracts/SW-0063/runner.mjs` (main + loops-on phases passed, 27
+  screenshots); `node scripts/quality.mjs` passed (`[quality] all checks
+  passed`, 51 pinned files, 24 locale sections); `node
+  tests/contracts/SW-0058/runner.mjs` passed including updated profile facts
+  list/scope assertions; `node tests/contracts/SW-0062/runner.mjs` passed all
+  phases after mobile nav count 6 update with 21 owner-shell screenshots
+  intentionally refreshed; `node tests/contracts/SW-0017/browser.mjs` passed
+  (screenshots restored); `node tests/contracts/SW-0061/runner.mjs` passed on
+  rerun (first run hit pre-existing flaky effort-keyboard timeout; screenshots
+  restored); SW-0060/SW-0006 fixture browser checks passed (screenshots
+  restored). Supervisor attention: re-run gates listed in
+  `tests/contracts/SW-0063/README.md`, review new endpoint/docs/screenshots,
+  intentional SW-0062 nav baseline updates and commit atomically with `Refs:
+  SW-0063`.
 
 ### Round 10 — Tasks, tools and inbox UI (P0)
 
