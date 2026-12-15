@@ -105,7 +105,8 @@ internal static class HostToolEndpoints
                     IReadOnlyList<ToolGrant> items = await grants.ListAsync(
                         configuration.OwnerUserId,
                         agentId,
-                        cancellationToken);
+                        cancellationToken,
+                        limit: 200);
                     return Results.Ok(new ToolGrantListDto(items.Select(FromGrant).ToArray()));
                 }
                 catch (NpgsqlException)

@@ -83,6 +83,63 @@ public sealed class PostgresTaskStore : ITaskStore, IAsyncDisposable
         return value is Guid taskId ? taskId : null;
     }
 
+    public async Task<IReadOnlyList<TaskStateRecord>> ListAsync(
+        string ownerUserId,
+        Guid agentId,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(ownerUserId)
+            || ownerUserId.Length > 128
+            || agentId == Guid.Empty
+            || limit is < 1 or > 100)
+        {
+            return Array.Empty<TaskStateRecord>();
+        }
+
+        await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted,
+            cancellationToken).ConfigureAwait(false);
+        var taskIds = new List<Guid>(limit);
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT task_id
+            FROM sereinwhile.task
+            WHERE owner_user_id = @owner AND agent_id = @agent
+            ORDER BY updated_at DESC, task_id
+            LIMIT @limit
+            """,
+            connection,
+            transaction))
+        {
+            command.Parameters.AddWithValue("owner", ownerUserId);
+            command.Parameters.AddWithValue("agent", agentId);
+            command.Parameters.AddWithValue("limit", limit);
+            await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken)
+                .ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                taskIds.Add(reader.GetGuid(0));
+            }
+        }
+
+        var records = new List<TaskStateRecord>(taskIds.Count);
+        foreach (Guid taskId in taskIds)
+        {
+            TaskStateRecord? record = await ReadAsync(connection, transaction, taskId, cancellationToken)
+                .ConfigureAwait(false);
+            if (record is not null)
+            {
+                records.Add(record);
+            }
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return records;
+    }
+
     public ValueTask DisposeAsync() => _dataSource.DisposeAsync();
 
     private static async Task<TaskStateRecord?> ReadAsync(

@@ -4,7 +4,7 @@ import { ChatView } from "./ChatView";
 import { AgentRoster, ConversationList } from "./WorkspaceLists";
 import type { useChatWorkspace } from "./useChatWorkspace";
 import { locale } from "./i18n";
-import { MobileBottomNav, type OwnerSection } from "./OwnerNav";
+import { MobileBottomNav, MobileSectionMenu, type OwnerSection } from "./OwnerNav";
 
 type Workspace = ReturnType<typeof useChatWorkspace>;
 
@@ -73,6 +73,9 @@ export function RealMobileShell({
         <h1 className="min-w-0 flex-1 truncate font-heading text-lg">
           {title}
         </h1>
+        {owner !== undefined ? (
+          <MobileSectionMenu section="chat" onNavigate={owner.onNavigate} />
+        ) : null}
       </header>
 
       <main className="flex min-h-0 flex-1 flex-col">

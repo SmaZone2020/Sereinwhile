@@ -3,17 +3,32 @@ import {
   Comment,
   Cpu,
   Database,
+  Ellipsis,
+  EnvelopeOpen,
+  ListCheck,
   Person,
   PersonPencil,
   Sliders,
+  Wrench,
 } from "@gravity-ui/icons";
 import { Button } from "@/components/motion/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/motion/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { locale } from "./i18n";
 
 export type OwnerSection =
   | "chat"
   | "control"
+  | "tasks"
+  | "tools"
+  | "inbox"
   | "memory"
   | "profile"
   | "cognition"
@@ -34,6 +49,19 @@ const NAV_ITEMS: ReadonlyArray<{
   { section: "memory", label: locale.shell.memory, Icon: Database },
   { section: "profile", label: locale.shell.profile, Icon: PersonPencil },
   { section: "cognition", label: locale.shell.cognition, Icon: Cpu },
+  { section: "tasks", label: locale.shell.tasks, Icon: ListCheck },
+  { section: "tools", label: locale.shell.tools, Icon: Wrench },
+  { section: "inbox", label: locale.shell.inbox, Icon: EnvelopeOpen },
+];
+
+const MOBILE_MORE_ITEMS: ReadonlyArray<{
+  section: "tasks" | "tools" | "inbox";
+  label: string;
+  Icon: typeof Comment;
+}> = [
+  { section: "tasks", label: locale.shell.tasks, Icon: ListCheck },
+  { section: "tools", label: locale.shell.tools, Icon: Wrench },
+  { section: "inbox", label: locale.shell.inbox, Icon: EnvelopeOpen },
 ];
 
 export function DesktopNavButtons({ section, onNavigate }: OwnerNavProps) {
@@ -62,6 +90,56 @@ export function DesktopNavButtons({ section, onNavigate }: OwnerNavProps) {
         );
       })}
     </nav>
+  );
+}
+
+export function MobileSectionMenu({ section, onNavigate }: OwnerNavProps) {
+  const activeMore =
+    MOBILE_MORE_ITEMS.some((item) => item.section === section) ? section : "";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger>
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          aria-label={locale.shell.more}
+          className="shape-control control-outline size-11 shrink-0 gap-0 px-0"
+          data-mobile-more="trigger"
+        >
+          <Ellipsis aria-hidden="true" className="size-5 shrink-0" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side="bottom"
+        align="end"
+        sideOffset={6}
+        className="shape-card w-56 max-w-[calc(100vw-2rem)]"
+      >
+        <DropdownMenuLabel>{locale.shell.moreMenuLabel}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={activeMore}
+          onValueChange={(value) => {
+            if (value === "tasks" || value === "tools" || value === "inbox") {
+              onNavigate(value);
+            }
+          }}
+          className="flex flex-col gap-0.5"
+        >
+          {MOBILE_MORE_ITEMS.map(({ section: item, label, Icon }) => (
+            <DropdownMenuRadioItem
+              key={item}
+              value={item}
+              closeOnSelect
+              textValue={label}
+            >
+              <Icon aria-hidden="true" className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

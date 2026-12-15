@@ -68,9 +68,10 @@ public sealed class PostgresToolGrantStore : IAsyncDisposable
     public async ValueTask<IReadOnlyList<ToolGrant>> ListAsync(
         string ownerUserId,
         Guid agentId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int limit = 200)
     {
-        if (!IsIdentifier(ownerUserId) || agentId == Guid.Empty)
+        if (!IsIdentifier(ownerUserId) || agentId == Guid.Empty || limit is < 1 or > 500)
         {
             return Array.Empty<ToolGrant>();
         }
@@ -78,10 +79,11 @@ public sealed class PostgresToolGrantStore : IAsyncDisposable
         await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken)
             .ConfigureAwait(false);
         await using var select = new NpgsqlCommand(
-            $"{SelectColumns} WHERE owner_user_id = @owner AND agent_id = @agent ORDER BY issued_at, grant_id",
+            $"{SelectColumns} WHERE owner_user_id = @owner AND agent_id = @agent ORDER BY issued_at, grant_id LIMIT @limit",
             connection);
         select.Parameters.AddWithValue("owner", ownerUserId);
         select.Parameters.AddWithValue("agent", agentId);
+        select.Parameters.AddWithValue("limit", limit);
         var grants = new List<ToolGrant>();
         await using NpgsqlDataReader reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

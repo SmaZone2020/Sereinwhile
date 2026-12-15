@@ -630,7 +630,7 @@ async function phaseMain() {
 
     await checkProfileEndpoints(host1, cookie, origin, agentA, agentB);
     await checkWorldEndpoints(host1, cookie, origin, agentA, agentB);
-    const approvalState = await checkTaskAndApprovalEndpoints(host1, cookie, origin, agentA);
+    const approvalState = await checkTaskAndApprovalEndpoints(host1, cookie, origin, agentA, agentB);
     await checkEvolutionEndpoints(host1, cookie, origin, agentA);
     const toolState = await checkToolsEndpoints(
       host1,
@@ -1179,7 +1179,7 @@ async function checkWorldEndpoints(host, cookie, origin, agentA, agentB) {
   pass("world claim remember/recall/get/conflict/supersede/delete and scope contracts");
 }
 
-async function checkTaskAndApprovalEndpoints(host, cookie, origin, agentA) {
+async function checkTaskAndApprovalEndpoints(host, cookie, origin, agentA, agentB) {
   const taskId = randomUUID();
   const future = new Date(Date.now() + 3_600_000).toISOString();
   const created = await request(host.baseUrl, `api/agents/${agentA}/tasks`, {
@@ -1203,6 +1203,31 @@ async function checkTaskAndApprovalEndpoints(host, cookie, origin, agentA) {
   `task create returned ${created.status}: ${created.text}`);
   const fetched = await request(host.baseUrl, `api/agents/${agentA}/tasks/${taskId}`, { cookie: cookie.cookie });
   assert(fetched.status === 200 && fetched.body?.task?.taskId === taskId, "task get returns task");
+  assert(fetched.body.task.title === "Plan task"
+    && fetched.body.task.steps?.length === 2
+    && Array.isArray(fetched.body.task.approvals)
+    && fetched.body.task.approvals.length === 0
+    && fetched.body.task.maxCheckpoints === 2
+    && fetched.body.task.version === 1
+    && fetched.body.task.expired === false,
+  `task detail includes plan, approvals and version: ${fetched.text}`);
+  const listed = await request(host.baseUrl, `api/agents/${agentA}/tasks`, { cookie: cookie.cookie });
+  assert(listed.status === 200
+    && listed.body?.tasks?.some((task) => task.taskId === taskId
+      && task.title === "Plan task"
+      && task.steps?.length === 2
+      && Array.isArray(task.approvals)),
+  `task list returns bounded detail: ${listed.status} ${listed.text}`);
+  const otherAgentList = await request(host.baseUrl, `api/agents/${agentB}/tasks`, {
+    cookie: cookie.cookie,
+  });
+  assert(otherAgentList.status === 200 && otherAgentList.body?.tasks?.length === 0,
+    "task list is Agent-scoped");
+  const otherAgentDetail = await request(host.baseUrl, `api/agents/${agentB}/tasks/${taskId}`, {
+    cookie: cookie.cookie,
+  });
+  assert(otherAgentDetail.status === 404 && otherAgentDetail.body?.error === "NotFound",
+    "task detail is Agent-scoped");
   const missingTask = await request(host.baseUrl, `api/agents/${agentA}/tasks/${randomUUID()}`, {
     cookie: cookie.cookie,
   });
@@ -1336,6 +1361,17 @@ async function checkTaskAndApprovalEndpoints(host, cookie, origin, agentA) {
     && approval.body?.approval?.scope?.class === "External",
   `approval request returned ${approval.status}: ${approval.text}`);
   const approvalId = approval.body.approval.approvalId;
+  const detailWithApproval = await request(
+    host.baseUrl,
+    `api/agents/${agentA}/tasks/${approvalTaskId}`,
+    { cookie: cookie.cookie },
+  );
+  assert(detailWithApproval.status === 200
+    && detailWithApproval.body?.task?.approvals?.length === 1
+    && detailWithApproval.body.task.approvals[0].approvalId === approvalId
+    && detailWithApproval.body.task.approvals[0].state === "Pending"
+    && detailWithApproval.body.task.approvals[0].scope.toolName === "mock:echo",
+  "task detail includes pending approval card with exact scope");
 
   const badDecision = await request(
     host.baseUrl,
@@ -1385,6 +1421,15 @@ async function checkTaskAndApprovalEndpoints(host, cookie, origin, agentA) {
   );
   assert(decideAgain.status === 409 && decideAgain.body?.error === "ApprovalDecided",
     "deciding a non-pending approval fails closed");
+  const detailAfterDecision = await request(
+    host.baseUrl,
+    `api/agents/${agentA}/tasks/${approvalTaskId}`,
+    { cookie: cookie.cookie },
+  );
+  assert(detailAfterDecision.status === 200
+    && detailAfterDecision.body?.task?.approvals?.[0]?.state === "Approved"
+    && detailAfterDecision.body.task.approvals[0].decidedBy === OWNER,
+  "task detail reflects approval decision state");
 
   return { approvalTaskId, approvalId };
 }

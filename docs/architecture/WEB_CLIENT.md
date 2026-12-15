@@ -1,6 +1,6 @@
 # Web Client and UI Baseline
 
-Status: current on local `main` after SW-0063 (owner Memory, Profile and Cognition views over the existing owner-scoped memory/profile/cognition routes and the SW-0055/SW-0057 owner auth and management contracts).
+Status: current on local `main` after SW-0064 (owner Tasks/approvals, Tools/grants/MCP-skills and Inbox views over the owner-scoped task/tool/skills/inbox routes plus a bounded task list/detail endpoint; extends the SW-0063 Memory/Profile/Cognition and SW-0055/SW-0057 owner auth/management foundation).
 
 Owner: `src/Sereinwhile.MobileWeb` (React 19 + Vite + Tailwind 4). This is the
 working local chat client, not a finished product design. The UI pages will be
@@ -43,13 +43,17 @@ as the API; all API paths are relative.
 | `app/AppRoot.tsx` | Bootstrap/auth gate (`setup/status` + `auth/me`), same-origin cookie fetches, 401 unauthorized event -> login with session-expired notice, dev-no-auth/chat routing. |
 | `app/SetupWizard.tsx` | Confirmed three-step owner setup: setup code + credential/confirm, secret-free provider diagnostics with host env guidance and provider-pending finish, editable/skippable default Lvy Ma first Agent, existing-workspace preservation. |
 | `app/LoginScreen.tsx` | Owner credential login with official Input + Base Button show/hide, typed errors/Retry-After feedback and session-expired notice. |
-| `app/OwnerWorkspace.tsx` | Owner shell state: chat vs control center vs memory/profile/cognition vs mobile account, logout, provider-pending/no-Agent read-only guidance, desktop owner nav + sidebar logout, mobile bottom nav; shared chat workspace Agent selection. |
+| `app/OwnerWorkspace.tsx` | Owner shell state: chat vs control center vs tasks/tools/inbox/memory/profile/cognition vs mobile account, logout, provider-pending/no-Agent read-only guidance, desktop owner nav + sidebar logout, mobile bottom nav + section overflow menu; shared chat workspace Agent selection. |
 | `app/ControlCenter.tsx` | Owner-authenticated Agent list/detail, route-safe create, model route reset, version-guarded pause/resume/revoke with revoke confirmation, budget/grants, recent audit and stats; loading/empty/error/offline/provider-pending states. |
-| `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout, independent mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) and safe-area bottom padding, active `aria-current`. |
-| `app/OwnerScopedShell.tsx` | Shared desktop/mobile shell and Agent selector/gate for Memory, Profile and Cognition; loading/error/empty Agent roster guidance. |
+| `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout (Chat/Control/Memory/Profile/Cognition/Tasks/Tools/Inbox), independent six-item mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) with safe-area padding/active `aria-current`, and official Dropdown Menu `MobileSectionMenu` for Tasks/Tools/Inbox on mobile. |
+| `app/OwnerScopedShell.tsx` | Shared desktop/mobile shell, mobile section menu and Agent selector/gate for Tasks, Tools, Inbox, Memory, Profile and Cognition; loading/error/empty Agent roster guidance. |
 | `app/MemoryView.tsx` | Owner/Agent-scoped recall filters/results, remember fact form, explicit exclude/supersede/delete confirmations with consequences, conflict/loading/empty/error/offline states. |
 | `app/ProfileView.tsx` | Style-only persona summary/edit, read-only requested permissions vs active grants explanation, profile facts list/edit/set with errors, loading and empty states. |
 | `app/CognitionView.tsx` | Read-only cognition status (version/focus/pending/committed action) and read-only Host loop on/off configuration with default-off explanation; typed loading/error/offline states. |
+| `app/TasksView.tsx` | Agent-scoped task list/detail, create plan validation, start/cancel confirmation, sequential checkpoint form, exact-scope approval request/cards with Approve/Reject/Revoke confirmations, conflict/expired states, and tool execution preflight + explicit confirmation with content/`isError` display. |
+| `app/ToolsView.tsx` | Read-only MCP tool catalog and reviewed-skill metadata/body viewer, tool grant list/issue/revoke with confirmation and explicit empty/disabled states; links to task-detail execution. |
+| `app/InboxView.tsx` | Durable Inbox list with message fields/receipts and Delivered-only Mark read without focus theft; loading/empty/error/offline states. |
+| `app/scopeValidation.ts` | Client-side relative resource path/prefix and resource-within-prefix validation matching the Host task/grant rules; local datetime input formatting. |
 | `app/RealChatApp.tsx` | Dev-no-auth real chat wrapper picking RealDesktopShell/RealMobileShell and mobile view state. |
 | `app/useChatWorkspace.ts` | The single chat data hook: roster (with reload key after management changes), chat capabilities, conversations, selected Agent/conversation, conversation snapshot, budget, stream state, pending user, draft restoration, image/effort payload and send/stop/retry. |
 | `app/api.ts` | Wire DTO types, JSON fetch wrapper with same-origin credentials and `UNAUTHORIZED_EVENT`, typed `ApiRequestError` including `retryAfterSeconds`, setup/auth/management APIs and SSE parser. |
@@ -63,10 +67,10 @@ as the API; all API paths are relative.
 
 The desktop and mobile shells share `useChatWorkspace` and the same presentational
 pieces where practical. They are deliberately different layouts, not one layout
-scaled down. Setup/login/control center and the SW-0063 views use the official
-beUI Card, Input, Dropdown Menu (Agent selector) and Base Button components
-through documented props/classNames/slots only; no vendor file or pin changed in
-SW-0063.
+scaled down. Setup/login/control center and the SW-0063/SW-0064 views use the
+official beUI Card, Input, Dropdown Menu (Agent/tool/class/mobile-section
+selectors) and Base Button components through documented props/classNames/slots
+only; no vendor file or pin changed in SW-0064 (51 pinned files unchanged).
 
 ## 3. Data flow
 
@@ -102,6 +106,17 @@ SW-0063.
    read-only loop flags from `GET /api/management/stats`; it never mutates
    cognition or loop configuration. All three share the Agent selected in the
    chat workspace via the official Dropdown Menu selector.
+6. `TasksView` loads `GET /api/agents/{id}/tasks` (bounded newest 50 full task
+   details) and selected `GET .../tasks/{taskId}`, plus `GET /api/tools` and
+   `GET .../tool-grants` for execution preflight; mutations use the existing
+   create/start/cancel/checkpoint/approvals/decision routes and never include
+   owner or Agent body fields. `ToolsView` loads the read-only tool/skill
+   catalog and grants, views skill bodies via `GET /api/skills/{name}`, and
+   issues/revokes grants. `InboxView` loads `GET .../inbox` and posts Mark read
+   only for Delivered items. Tool execution calls
+   `POST .../tasks/{taskId}/tools/execute` only after running/grant/approval
+   preflight and an explicit confirmation; results are rendered locally and
+   never logged to console.
 
 ### Load
 
@@ -201,21 +216,40 @@ Implemented in the real client:
   updated time/committed action scope outcome time, read-only Host loop on/off
   table (Dreaming/Cognitive/Radar/WorldWatch) and default-off host-controlled
   explanation; no autonomy toggles or mutation endpoints.
-- Desktop owner sidebar nav (Chat/Control center/Memory/Profile/Cognition) + sign
-  out; independent mobile bottom nav (Chat/Control/Memory/Profile/Cognition/
-  Account) with safe-area bottom padding and existing Account sign out.
-- Shared `useChatWorkspace` Agent selection scopes memory/profile/cognition; long
-  instructions/values wrap in read-only summaries while edit fields remain
-  official single-line beUI Inputs (no custom textarea component).
+- Owner Tasks/approvals view: Agent-scoped task list/detail, create plan
+  validation (1–16 steps/deadline/maxCheckpoints), start, cancel confirmation,
+  sequential checkpoint validation, approval request form, exact-scope approval
+  cards with Approve/Reject/Revoke confirmations/consequences, loading/empty/
+  error/offline/expired/stale-conflict states, and running/grant/approval
+  preflighted tool execution with explicit confirmation and result/`isError`
+  display; no automatic execution or console result logging.
+- Owner Tools view: read-only configured MCP tool catalog, reviewed-skill
+  metadata and body viewer, tool grant list/issue/revoke (catalog-only tool,
+  safe relative prefix, class, future expiry <=365 days) and explicit empty/
+  disabled states when no tools/skills are configured.
+- Owner Inbox view: durable items with kind/title/body/evidence/topic/status/
+  reason/times/receipt, Delivered-only Mark read without focus theft and
+  loading/empty/error/offline states.
+- Desktop owner sidebar nav (Chat/Control center/Memory/Profile/Cognition/Tasks/
+  Tools/Inbox) + sign out; independent six-item mobile bottom nav (Chat/Control/
+  Memory/Profile/Cognition/Account) with safe-area bottom padding and existing
+  Account sign out, plus official Dropdown Menu overflow menu for Tasks/Tools/
+  Inbox in owner mobile headers.
+- Shared `useChatWorkspace` Agent selection scopes tasks/tools/inbox/memory/
+  profile/cognition; long instructions/values wrap in read-only summaries while
+  edit fields remain official single-line beUI Inputs (no custom textarea
+  component).
 
 Not implemented as UI pages:
 
 - Recovery/health diagnostics, budget top-up, provider route/endpoint/price/
   credential setup, backup/restore. Provider keys never enter the browser.
 - Conversation rename/delete, search, pagination, pinning or folders.
-- Tool calls, approvals, background jobs, discovery, evolution, Radar,
-  proactive notification, plugin UI or per-Agent autonomy opt-in controls
-  (future SW-0064/SW-0065/SW-0070 rounds).
+- Automatic model-driven tool calling, background jobs, Radar/World/Evolution/
+  Lab UI, proactive notification channel UI, plugin/Skill Studio UI or per-Agent
+  autonomy opt-in controls (future SW-0065/SW-0070/SW-0071 rounds). Tasks,
+  manual approvals, tool grants, MCP/skill read-only catalog, explicit tool
+  execution and durable Inbox are implemented in SW-0064.
 - Multi-user/tenant switching, roles, OIDC or per-route authorization. The Host
   is single-owner; remote single-owner TLS/token remains a host profile.
 - A production theme/settings surface. Theme and layout are URL parameters.
@@ -319,15 +353,30 @@ It runs main and cognitive-loop phases against disposable PostgreSQL and real
 Host processes, writes bounded screenshots under `tests/contracts/SW-0063/
 screenshots/`, and covers memory lifecycle/conflicts, permission-safe persona/
 facts, cognition/loop status, error/loading/offline, zh-CN, keyboard/focus,
-reduced motion, safe area and desktop/mobile light/dark layouts. The Docker
-end-to-end path is `node tests/contracts/SW-0032/runner.mjs`.
+reduced motion, safe area and desktop/mobile light/dark layouts. The SW-0064
+Tasks/Tools/Inbox browser contract is:
+
+```sh
+$env:PG_BIN='C:\Program Files\PostgreSQL\18\bin'
+node tests/contracts/SW-0064/runner.mjs
+```
+
+It starts disposable PostgreSQL, a loopback synthetic provider, a local mock MCP
+stdio fixture and a reviewed-skill fixture for `main` and `empty` Host phases,
+writes 37 screenshots under `tests/contracts/SW-0064/screenshots/`, and covers
+task plans/checkpoints, exact-scope approval request/decisions, grant issue/
+revoke, read-only skills, ReadOnly and External approval-gated tool execution +
+`isError`, Inbox list/read, error/loading/empty/offline/conflict/expired, zh-CN,
+dark/light, reduced motion, keyboard/focus, safe area and 320/390 mobile layouts.
+The Docker end-to-end path is `node tests/contracts/SW-0032/runner.mjs`.
 
 Not Run / not claimed: native MAUI/WebView, real Android WebView or iOS
 WKWebView, real OS IME/keyboard, device rotation, safe-area on a physical device,
 screen reader, high-contrast or 200% zoom, Docker UI smoke, live paid provider
 calls or release packaging. Browser matrices are Chromium automation, not native
-validation; owner auth/session/management is covered by SW-0055/SW-0057/SW-0062
-and owner memory/profile/cognition is covered by SW-0063.
+validation; owner auth/session/management is covered by SW-0055/SW-0057/SW-0062,
+owner memory/profile/cognition by SW-0063 and owner tasks/tools/inbox by
+SW-0064.
 
 See [API_CONTRACT.md](API_CONTRACT.md) for the wire contract and
 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for persisted state.

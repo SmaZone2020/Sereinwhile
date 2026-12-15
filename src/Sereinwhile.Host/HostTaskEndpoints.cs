@@ -6,8 +6,52 @@ namespace Sereinwhile.Host;
 
 internal static class HostTaskEndpoints
 {
+    private const int MaximumListedTasks = 50;
+
     public static void Map(WebApplication app, HostConfiguration configuration)
     {
+        app.MapGet(
+            "/api/agents/{agentId:guid}/tasks",
+            async (
+                Guid agentId,
+                AgentControlService control,
+                DurableTaskService tasks,
+                CancellationToken cancellationToken) =>
+            {
+                (AgentSnapshot? agent, IResult? error) = await HostAgentGuard.RequireAsync(
+                    control,
+                    configuration.OwnerUserId,
+                    agentId,
+                    cancellationToken);
+                if (error is not null || agent is null)
+                {
+                    return error!;
+                }
+
+                try
+                {
+                    TaskRecordListResult result = await tasks.ListAsync(
+                        configuration.OwnerUserId,
+                        agentId,
+                        MaximumListedTasks,
+                        cancellationToken);
+                    if (result.Error != TaskError.None)
+                    {
+                        return Invalid("The task list request is invalid.");
+                    }
+
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
+                    return Results.Ok(new TaskListDto(
+                        result.Records
+                            .Select(record => TaskDtoMapper.FromRecord(record, now))
+                            .ToArray()));
+                }
+                catch (NpgsqlException)
+                {
+                    return StoreUnavailable();
+                }
+            });
+
         app.MapPost(
             "/api/agents/{agentId:guid}/tasks",
             async (
@@ -79,15 +123,21 @@ internal static class HostTaskEndpoints
 
                 try
                 {
-                    TaskResult result = await tasks.GetAsync(
+                    TaskRecordResult result = await tasks.GetRecordAsync(
                         taskId,
                         configuration.OwnerUserId,
                         agentId,
-                        DateTimeOffset.UtcNow,
                         cancellationToken);
-                    return result.Error == TaskError.None
-                        ? Results.Ok(TaskDtoMapper.FromResult(result))
-                        : ErrorResult(result.Error);
+                    if (result.Error != TaskError.None || result.Record is null)
+                    {
+                        return ErrorResult(result.Error == TaskError.None
+                            ? TaskError.NotFound
+                            : result.Error);
+                    }
+
+                    return Results.Ok(new TaskDetailResponseDto(
+                        TaskDtoMapper.FromRecord(result.Record, DateTimeOffset.UtcNow),
+                        null));
                 }
                 catch (NpgsqlException)
                 {

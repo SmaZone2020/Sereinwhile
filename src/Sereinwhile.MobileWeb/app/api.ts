@@ -957,3 +957,372 @@ export async function getCognition(
     { signal },
   );
 }
+
+export interface TaskStep {
+  stepId: string;
+  description: string;
+}
+
+export interface TaskCheckpoint {
+  stepId: string;
+  output: string;
+  at: string;
+}
+
+export interface ToolScope {
+  toolName: string;
+  resource: string;
+  class: string;
+}
+
+export interface ToolApproval {
+  approvalId: string;
+  taskId: string;
+  scope: ToolScope;
+  reason: string;
+  createdAt: string;
+  expiresAt: string;
+  state: string;
+  decidedBy?: string | null;
+  decidedAt?: string | null;
+}
+
+export interface TaskDetail {
+  taskId: string;
+  title: string;
+  state: string;
+  steps: TaskStep[];
+  nextStepIndex: number;
+  checkpoints: TaskCheckpoint[];
+  deadline: string;
+  maxCheckpoints: number;
+  approvals: ToolApproval[];
+  version: number;
+  updatedAt: string;
+  expired: boolean;
+}
+
+export interface TaskMutationResponse {
+  task?: {
+    taskId: string;
+    state: string;
+    nextStepIndex: number;
+    checkpoints: TaskCheckpoint[];
+    updatedAt: string;
+  } | null;
+  approval?: ToolApproval | null;
+}
+
+export async function listTasks(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<TaskDetail[]> {
+  const body = await requestJson<{ tasks: TaskDetail[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/tasks`,
+    { signal },
+  );
+  return body.tasks ?? [];
+}
+
+export async function getTaskDetail(
+  agentId: string,
+  taskId: string,
+  signal?: AbortSignal,
+): Promise<TaskDetail> {
+  const body = await requestJson<{ task?: TaskDetail | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/tasks/${encodeURIComponent(taskId)}`,
+    { signal },
+  );
+  if (!body.task) {
+    throw new ApiRequestError(404, "NotFound", locale.tasks.errors.NotFound);
+  }
+  return body.task;
+}
+
+export interface CreateTaskInput {
+  title: string;
+  steps: TaskStep[];
+  deadline: string;
+  maxCheckpoints: number;
+}
+
+export async function createTask(
+  agentId: string,
+  input: CreateTaskInput,
+  signal?: AbortSignal,
+): Promise<TaskMutationResponse> {
+  return requestJson<TaskMutationResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/tasks`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+}
+
+export async function startTask(
+  agentId: string,
+  taskId: string,
+  signal?: AbortSignal,
+): Promise<TaskMutationResponse> {
+  return requestJson<TaskMutationResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/tasks/${encodeURIComponent(taskId)}/start`,
+    { method: "POST", signal },
+  );
+}
+
+export async function cancelTask(
+  agentId: string,
+  taskId: string,
+  signal?: AbortSignal,
+): Promise<TaskMutationResponse> {
+  return requestJson<TaskMutationResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/tasks/${encodeURIComponent(taskId)}/cancel`,
+    { method: "POST", signal },
+  );
+}
+
+export async function checkpointTask(
+  agentId: string,
+  taskId: string,
+  input: { stepId: string; output: string },
+  signal?: AbortSignal,
+): Promise<TaskMutationResponse> {
+  return requestJson<TaskMutationResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/tasks/${encodeURIComponent(taskId)}/checkpoint`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+}
+
+export interface RequestToolApprovalInput {
+  toolName: string;
+  resource: string;
+  class: string;
+  reason: string;
+  lifetimeSeconds?: number;
+}
+
+export async function requestToolApproval(
+  agentId: string,
+  taskId: string,
+  input: RequestToolApprovalInput,
+  signal?: AbortSignal,
+): Promise<TaskMutationResponse> {
+  return requestJson<TaskMutationResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/tasks/${encodeURIComponent(taskId)}/approvals`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+}
+
+export async function decideToolApproval(
+  agentId: string,
+  taskId: string,
+  approvalId: string,
+  decision: "Approved" | "Rejected" | "Revoked",
+  signal?: AbortSignal,
+): Promise<TaskMutationResponse> {
+  return requestJson<TaskMutationResponse>(
+    `/api/agents/${encodeURIComponent(agentId)}/tasks/${encodeURIComponent(taskId)}/approvals/${encodeURIComponent(approvalId)}/decision`,
+    {
+      method: "POST",
+      body: JSON.stringify({ decision }),
+      signal,
+    },
+  );
+}
+
+export interface ToolGrant {
+  grantId: string;
+  toolName: string;
+  resourcePrefix: string;
+  class: string;
+  issuedAt: string;
+  expiresAt: string;
+  revokedAt?: string | null;
+  version: number;
+}
+
+export async function listToolGrants(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<ToolGrant[]> {
+  const body = await requestJson<{ grants: ToolGrant[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/tool-grants`,
+    { signal },
+  );
+  return body.grants ?? [];
+}
+
+export interface IssueToolGrantInput {
+  toolName: string;
+  resourcePrefix: string;
+  class: string;
+  expiresAt?: string;
+  expiresInSeconds?: number;
+}
+
+export async function issueToolGrant(
+  agentId: string,
+  input: IssueToolGrantInput,
+  signal?: AbortSignal,
+): Promise<ToolGrant> {
+  const body = await requestJson<{ grant?: ToolGrant | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/tool-grants`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+  if (!body.grant) {
+    throw new ApiRequestError(502, "Unexpected", locale.tools.errors.Unknown);
+  }
+  return body.grant;
+}
+
+export async function revokeToolGrant(
+  agentId: string,
+  grantId: string,
+  signal?: AbortSignal,
+): Promise<ToolGrant> {
+  const body = await requestJson<{ grant?: ToolGrant | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/tool-grants/${encodeURIComponent(grantId)}/revoke`,
+    { method: "POST", signal },
+  );
+  if (!body.grant) {
+    throw new ApiRequestError(502, "Unexpected", locale.tools.errors.Unknown);
+  }
+  return body.grant;
+}
+
+export interface McpToolDescriptor {
+  toolName: string;
+  serverId: string;
+  rawName: string;
+}
+
+export interface SkillSummary {
+  name: string;
+  description: string;
+  sha256: string;
+  hasScripts: boolean;
+}
+
+export interface SkillDetail extends SkillSummary {
+  body: string;
+}
+
+export interface ToolCatalog {
+  mcpTools: McpToolDescriptor[];
+  skills: SkillSummary[];
+}
+
+export async function getToolCatalog(
+  signal?: AbortSignal,
+): Promise<ToolCatalog> {
+  const body = await requestJson<ToolCatalog>("/api/tools", { signal });
+  return {
+    mcpTools: body.mcpTools ?? [],
+    skills: body.skills ?? [],
+  };
+}
+
+export async function getSkillDetail(
+  name: string,
+  signal?: AbortSignal,
+): Promise<SkillDetail> {
+  return requestJson<SkillDetail>(
+    `/api/skills/${encodeURIComponent(name)}`,
+    { signal },
+  );
+}
+
+export interface ToolExecutionContent {
+  type: string;
+  text?: string | null;
+}
+
+export interface ToolExecution {
+  toolName: string;
+  isError: boolean;
+  content: ToolExecutionContent[];
+}
+
+export interface ExecuteTaskToolInput {
+  toolName: string;
+  resource: string;
+  class: string;
+  approvalId?: string;
+  arguments?: Record<string, unknown>;
+}
+
+export async function executeTaskTool(
+  agentId: string,
+  taskId: string,
+  input: ExecuteTaskToolInput,
+  signal?: AbortSignal,
+): Promise<ToolExecution> {
+  return requestJson<ToolExecution>(
+    `/api/agents/${encodeURIComponent(agentId)}/tasks/${encodeURIComponent(taskId)}/tools/execute`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+}
+
+export interface InboxReceipt {
+  channel: string;
+  policyVersion: string;
+  status: string;
+  at: string;
+  attempts: number;
+  reason?: string | null;
+}
+
+export interface InboxItem {
+  messageId: string;
+  kind: string;
+  title: string;
+  body: string;
+  evidenceRefs: string[];
+  topic?: string | null;
+  createdAt: string;
+  expiresAt?: string | null;
+  status: string;
+  reason?: string | null;
+  updatedAt: string;
+  receipt?: InboxReceipt | null;
+}
+
+export async function listInbox(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<InboxItem[]> {
+  const body = await requestJson<{ items: InboxItem[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/inbox`,
+    { signal },
+  );
+  return body.items ?? [];
+}
+
+export async function markInboxRead(
+  agentId: string,
+  messageId: string,
+  signal?: AbortSignal,
+): Promise<InboxItem> {
+  return requestJson<InboxItem>(
+    `/api/agents/${encodeURIComponent(agentId)}/inbox/${encodeURIComponent(messageId)}/read`,
+    { method: "POST", signal },
+  );
+}

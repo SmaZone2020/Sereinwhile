@@ -56,7 +56,8 @@ internal static class HostInboxEndpoints
                     IReadOnlyList<InboxItem> items = await inbox.ListAsync(
                         configuration.OwnerUserId,
                         agentId,
-                        cancellationToken);
+                        cancellationToken,
+                        limit: 200);
                     return Results.Ok(new InboxListDto(items.Select(FromItem).ToArray()));
                 }
                 catch (NpgsqlException)

@@ -1,6 +1,6 @@
 # Database Schema
 
-Status: current on local `main` after SW-0061 (tracked SQL migrations including host audit and persisted chat images, owner-authenticated management/audit/health, bounded retention and Option A reconciliation; includes the merged SW-0037 completion-draft table).
+Status: current on local `main` after SW-0064 (no schema change since SW-0061; SW-0064 reads task list/detail through the existing task tables/index under owner auth; tracked SQL migrations including host audit and persisted chat images, owner-authenticated management/audit/health, bounded retention and Option A reconciliation; includes the merged SW-0037 completion-draft table).
 
 Owner: `Sereinwhile.Persistence`, through `AgentControlDbContext`. Source of truth:
 
@@ -643,6 +643,14 @@ Purpose: exact-scope approval cards and their one-way decision.
 - Primary key: `approval_id`; lookup index `(task_id, state)`.
 - The adapter replaces the aggregate's child rows inside the same transaction as
   the task row, so checkpoint and approval writes cannot diverge from the state.
+- SW-0064 adds no task schema migration: bounded owner/Agent list queries
+  (`WHERE owner_user_id = @owner AND agent_id = @agent ORDER BY updated_at DESC,
+  task_id LIMIT @limit`, max 50) use the existing `task_owner_idx`; detail/list
+  responses assemble plans, checkpoints and approval cards from these tables.
+- `ToolGrant` rows remain in `sereinwhile.tool_grant` (bounded owner/Agent
+  scoped list/issue/revoke); Inbox read lifecycle remains in
+  `sereinwhile.inbox_item` (`Queued`/`Deferred`/`Delivered`/`Read`/`Suppressed`),
+  unchanged by SW-0064.
 
 ### World adapter tables
 

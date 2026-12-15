@@ -27,7 +27,22 @@ public interface ITaskStore
     Task<ITaskStoreTransaction> BeginAsync(Guid taskId, CancellationToken cancellationToken);
 
     Task<Guid?> FindApprovalTaskIdAsync(Guid approvalId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<TaskStateRecord>> ListAsync(
+        string ownerUserId,
+        Guid agentId,
+        int limit,
+        CancellationToken cancellationToken);
 }
+
+public sealed record TaskRecordListResult(
+    TaskError Error,
+    IReadOnlyList<TaskStateRecord> Records);
+
+public sealed record TaskRecordResult(
+    TaskError Error,
+    TaskStateRecord? Record = null,
+    string? Detail = null);
 
 public interface ITaskStoreTransaction : IAsyncDisposable
 {
@@ -259,6 +274,48 @@ public sealed class DurableTaskService(ITaskStore store)
             : TaskRuntime.Restore(record).Get(taskId, now);
     }
 
+    public async Task<TaskRecordListResult> ListAsync(
+        string ownerUserId,
+        Guid agentId,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(ownerUserId)
+            || ownerUserId.Length > 128
+            || agentId == Guid.Empty
+            || limit is < 1 or > 100)
+        {
+            return new TaskRecordListResult(TaskError.InvalidRequest, Array.Empty<TaskStateRecord>());
+        }
+
+        IReadOnlyList<TaskStateRecord> records = await store
+            .ListAsync(ownerUserId, agentId, limit, cancellationToken)
+            .ConfigureAwait(false);
+        return new TaskRecordListResult(TaskError.None, records);
+    }
+
+    public async Task<TaskRecordResult> GetRecordAsync(
+        Guid taskId,
+        string ownerUserId,
+        Guid agentId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(ownerUserId)
+            || ownerUserId.Length > 128
+            || agentId == Guid.Empty
+            || taskId == Guid.Empty)
+        {
+            return new TaskRecordResult(TaskError.NotFound, null, "task not found");
+        }
+
+        await using ITaskStoreTransaction transaction = await store.BeginAsync(taskId, cancellationToken)
+            .ConfigureAwait(false);
+        TaskStateRecord? record = await transaction.LoadAsync(cancellationToken).ConfigureAwait(false);
+        return record is null || !Owns(record, ownerUserId, agentId)
+            ? new TaskRecordResult(TaskError.NotFound, null, "task not found")
+            : new TaskRecordResult(TaskError.None, record);
+    }
+
     private Task<TaskResult> ExecuteOwnedAsync(
         Guid taskId,
         string ownerUserId,
@@ -334,6 +391,35 @@ public sealed class InMemoryTaskStore : ITaskStore
             TaskStateRecord? record = _records.Values.FirstOrDefault(candidate =>
                 candidate.Approvals.Any(approval => approval.ApprovalId == approvalId));
             return Task.FromResult(record is null ? null : (Guid?)record.Plan.TaskId);
+        }
+    }
+
+    public Task<IReadOnlyList<TaskStateRecord>> ListAsync(
+        string ownerUserId,
+        Guid agentId,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(ownerUserId) || agentId == Guid.Empty || limit < 1)
+        {
+            return Task.FromResult<IReadOnlyList<TaskStateRecord>>(Array.Empty<TaskStateRecord>());
+        }
+
+        lock (_gate)
+        {
+            IReadOnlyList<TaskStateRecord> records = _records.Values
+                .Where(record => string.Equals(record.Plan.OwnerUserId, ownerUserId, StringComparison.Ordinal)
+                    && record.Plan.AgentId == agentId)
+                .OrderByDescending(record => record.UpdatedAt)
+                .ThenBy(record => record.Plan.TaskId)
+                .Take(limit)
+                .Select(record => record with
+                {
+                    Checkpoints = record.Checkpoints.ToArray(),
+                    Approvals = record.Approvals.ToArray(),
+                })
+                .ToArray();
+            return Task.FromResult(records);
         }
     }
 

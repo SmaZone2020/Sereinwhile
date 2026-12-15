@@ -15,6 +15,7 @@ import { agentStatusLabel, locale } from "./i18n";
 import {
   DesktopNavButtons,
   MobileBottomNav,
+  MobileSectionMenu,
   SidebarLogout,
   type OwnerSection,
 } from "./OwnerNav";
@@ -33,7 +34,7 @@ export interface OwnerScopeData {
 
 interface OwnerScopedShellProps {
   layout: ChatLayout;
-  section: "memory" | "profile" | "cognition";
+  section: "memory" | "profile" | "cognition" | "tasks" | "tools" | "inbox";
   title: string;
   onNavigate: (section: OwnerSection) => void;
   onLogout: () => void;
@@ -96,6 +97,7 @@ export function OwnerScopedShell({
     >
       <header className="workstation-header flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 pt-[var(--safe-top)]">
         <h1 className="min-w-0 flex-1 truncate font-heading text-lg">{title}</h1>
+        <MobileSectionMenu section={section} onNavigate={onNavigate} />
       </header>
       <main className="scroll-region flex-1 px-3 py-4">
         <div className="view-reveal min-w-0">{children}</div>

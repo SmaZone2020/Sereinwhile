@@ -142,9 +142,10 @@ public sealed class PostgresInboxStore : IAsyncDisposable
     public async ValueTask<IReadOnlyList<InboxItem>> ListAsync(
         string ownerUserId,
         Guid agentId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int limit = 200)
     {
-        if (!IsIdentifier(ownerUserId) || agentId == Guid.Empty)
+        if (!IsIdentifier(ownerUserId) || agentId == Guid.Empty || limit is < 1 or > 500)
         {
             return Array.Empty<InboxItem>();
         }
@@ -157,10 +158,12 @@ public sealed class PostgresInboxStore : IAsyncDisposable
             FROM sereinwhile.inbox_item
             WHERE owner_user_id = @owner AND agent_id = @agent
             ORDER BY created_at, message_id
+            LIMIT @limit
             """,
             connection);
         select.Parameters.AddWithValue("owner", ownerUserId);
         select.Parameters.AddWithValue("agent", agentId);
+        select.Parameters.AddWithValue("limit", limit);
         var items = new List<InboxItem>();
         await using NpgsqlDataReader reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

@@ -1,7 +1,80 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0063 committed on local main; supervisor verified)
-Updated by: supervised Round 9 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0064 committed on local main; supervisor verified)
+Updated by: supervised Round 10 implementation, verified by supervisor
+
+## SW-0064 tasks, tools and Inbox owner UI (2026-12-15)
+
+Committed locally on `main`; no push/tag/release. Supervisor re-ran
+`node scripts/quality.mjs` and `node tests/contracts/SW-0064/runner.mjs`
+(main + empty phases passed). No Git identity, `.env`/`certs/`, Docker volume
+or external network/paid call was touched.
+
+- **Minimal Host addition:** `ITaskStore`/`PostgresTaskStore`/`InMemoryTaskStore`
+  add bounded owner/Agent-scoped `ListAsync`; `DurableTaskService` exposes
+  `ListAsync`/`GetRecordAsync`. New `GET /api/agents/{agentId}/tasks` returns up
+  to 50 newest full task details; `GET /api/agents/{agentId}/tasks/{taskId}` now
+  includes plan steps, deadline, max checkpoints, exact-scope approvals, version
+  and server-computed `expired` while preserving existing `taskId`/`state`/
+  `nextStepIndex`/`checkpoints`/`updatedAt`. Reuses existing durable task tables/
+  owner auth/Agent guard (no migration, no owner/Agent request fields, no
+  unauthenticated admin route). Existing create/start/checkpoint/cancel/
+  approval/decision response shapes remain. Existing Inbox/tool-grant list
+  queries cap results at up to 200 rows for bounded UI responses.
+- **Tasks/approvals UI:** Agent-scoped task list/detail with create plan form
+  (title, 1–16 unique step ids/descriptions, future deadline, maxCheckpoints
+  step-count..64 matching backend), start, cancel confirmation with consequences/
+  focus, sequential checkpoint validation, approval request form (configured
+  tool, relative resource, class, reason, 1–3600s lifetime), exact-scope
+  approval cards (tool/resource/class/reason/created/expires/state/decided by/
+  time) with explicit Approve/Reject/Revoke confirmations restating exact scope
+  and consequences, loading/empty/error/offline/expired/stale-version-conflict
+  states with refresh. No auto tool execution.
+- **Tools/grants/skills UI:** read-only configured MCP tool catalog, reviewed
+  skills metadata and read-only skill body viewer, tool grants list/issue/revoke
+  (tool only from configured catalog, safe relative resource prefix, class,
+  future expiry <=365 days; revoke confirmation/consequences), explicit empty/
+  disabled states when no tools/skills are configured (no fake catalog entries).
+  Task-detail tool execution requires running non-expired task + active matching
+  grant + (External) approved exact-scope non-expired approval card preflight,
+  then a second explicit confirmation; displays result content and `isError`
+  tool-reported errors/typed failures, sends only documented body fields, and
+  does not log results or secrets to console.
+- **Inbox UI:** durable owner/Agent Inbox list with kind/title/body/evidence/
+  topic/status/reason/times/receipt, Mark read action for Delivered items,
+  read-state persistence and focus stability, empty/loading/error/offline states.
+- **Navigation/UI:** desktop sidebar gains Tasks/Tools/Inbox after Cognition;
+  mobile keeps six >=44px bottom-nav items (Chat/Control/Memory/Profile/
+  Cognition/Account) and adds an official Dropdown Menu + Base Button overflow
+  menu for Tasks/Tools/Inbox in every owner mobile header. Shared
+  `OwnerScopedShell` Agent selector/gate retained; en/zh-CN parity copy;
+  superellipse/focus/reduced-motion/safe-area/320–390 overflow checks. Uses
+  only already-vendored official Base Button/Card/Input/Dropdown Menu through
+  documented props/slots/className; 51 pins/vendor files and exceptions
+  unchanged; no custom visible controls or direct lucide imports.
+- **Evidence (working tree):** `node tests/contracts/SW-0064/runner.mjs` passed
+  `main` + `empty` phases with disposable PostgreSQL + loopback synthetic
+  provider + local mock MCP stdio + reviewed-skill fixture, 37 tracked
+  screenshots (no DEBUG captures); `node scripts/quality.mjs` passed (`all
+  checks passed`, 51 pins, 27 locale sections); `node tests/contracts/SW-0058/
+  runner.mjs` passed including new task list/detail/approval/scope assertions;
+  `node tests/contracts/SW-0057/runner.mjs` passed; `node
+  tests/contracts/SW-0062/runner.mjs` and `node tests/contracts/SW-0063/
+  runner.mjs` passed with intentional owner-shell nav screenshot baseline
+  refreshes; `node tests/contracts/SW-0061/runner.mjs` passed on rerun after the
+  documented pre-existing flaky effort-keyboard timeout (screenshots restored);
+  `node tests/contracts/SW-0017/browser.mjs` passed on rerun after two
+  nondeterministic chat-load/resume timing timeouts (screenshots restored and
+  DEBUG removed). Details in `tests/contracts/SW-0064/README.md`.
+- **Not Run:** native MAUI/WebView, real OS keyboard/IME, physical safe-area/
+  rotation, screen reader/high-contrast/200% zoom, Docker UI smoke, live/paid
+  calls, release packaging, SW-0065 Radar/World/Evolution/Lab, SW-0070+
+  autonomy/model tool-calling, plugin/Skill Studio UI.
+- **Supervisor attention:** review the bounded task list/detail endpoints and
+  DTO compatibility, new Tasks/Tools/Inbox views and mobile overflow navigation,
+  SW-0058 test additions, SW-0062/SW-0063 intentional screenshot updates, docs/
+  registry changes, and commit atomically with `Refs: SW-0064` after re-running
+  gates.
 
 ## SW-0063 memory, profile and cognition owner UI (2026-12-15)
 

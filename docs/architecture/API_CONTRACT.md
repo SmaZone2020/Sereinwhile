@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on local `main` after SW-0062 (owner onboarding/auth/session and browser setup/login/control-center client over the SW-0057 owner-authenticated management API, durable audit, rate limits, readiness/stats and host-side retention/reconcile operator commands; internal only).
+Status: current on local `main` after SW-0064 (Tasks/approvals, Tools/grants/MCP-skills and Inbox owner views over the existing owner-scoped routes plus bounded task list/detail; owner onboarding/auth/session and control center from SW-0062/SW-0063; internal only).
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`, `HostAuthContracts.cs`)
 and `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is
@@ -93,6 +93,22 @@ camelCase; null optional fields are omitted.
 | GET | `/api/agents/{agentId}/profile/facts/{key}` | none | `{ "fact": ProfileFactDto \| null }` | Read one owner/Agent-scoped profile fact. |
 | PUT | `/api/agents/{agentId}/profile/facts/{key}` | `SetProfileFactRequest` | `ProfileFactDto` | Upsert an owner/Agent-scoped profile fact with version increment. |
 | GET | `/api/agents/{agentId}/cognition` | none | `CognitiveStatusDto` | Owner/Agent-scoped durable cognition blackboard and committed action status. |
+| GET | `/api/agents/{agentId}/tasks` | none | `TaskListDto` | Owner/Agent-scoped bounded task list (up to 50 newest) with plan, checkpoints, exact-scope approvals, version and server `expired`. |
+| POST | `/api/agents/{agentId}/tasks` | `CreateTaskRequest` (taskId optional) | `TaskResponseDto` | Create a durable bounded task plan (1–16 steps, future deadline, maxCheckpoints bounds). |
+| GET | `/api/agents/{agentId}/tasks/{taskId}` | none | `TaskDetailResponseDto` | Owner/Agent-scoped task detail including plan steps, checkpoints, approval cards/state, version and `expired`. |
+| POST | `/api/agents/{agentId}/tasks/{taskId}/start` | none | `TaskResponseDto` | Start a Created task (deadline guarded). |
+| POST | `/api/agents/{agentId}/tasks/{taskId}/checkpoint` | `CheckpointTaskRequest` | `TaskResponseDto` | Record the next sequential step checkpoint (output 1–4096; Completes after last step). |
+| POST | `/api/agents/{agentId}/tasks/{taskId}/cancel` | none | `TaskResponseDto` | Cancel a Created/Running task. |
+| POST | `/api/agents/{agentId}/tasks/{taskId}/approvals` | `RequestToolApprovalRequest` | `TaskResponseDto` | Request an exact-scope tool approval card (Running task; class ReadOnly/Mutating/External; lifetime 1–3600s; publishes Outbox event). |
+| POST | `/api/agents/{agentId}/tasks/{taskId}/approvals/{approvalId}/decision` | `DecideToolApprovalRequest` | `TaskResponseDto` | Approve/Reject/Revoke a Pending non-expired approval card (idempotency/expiry fail closed). |
+| GET | `/api/tools` | none | `ToolCatalogDto` | Owner-authenticated read-only configured MCP tool descriptors and reviewed-skill metadata (no config paths/secrets). |
+| GET | `/api/skills` / `/api/skills/{name}` | none | `SkillListDto` / `SkillDetailDto` | Reviewed skill metadata and read-only SKILL.md body; scripts flagged, never executed. |
+| GET | `/api/agents/{agentId}/tool-grants` | none | `ToolGrantListDto` | Owner/Agent-scoped expiring/revocable tool grants (bounded up to 200). |
+| POST | `/api/agents/{agentId}/tool-grants` | `IssueToolGrantRequest` | `ToolGrantResponseDto` | Issue a grant for a configured tool, safe relative resource prefix, class and bounded expiry (>=60s/<=365d). |
+| POST | `/api/agents/{agentId}/tool-grants/{grantId}/revoke` | none | `ToolGrantResponseDto` | Idempotent versioned revoke of a tool grant. |
+| POST | `/api/agents/{agentId}/tasks/{taskId}/tools/execute` | `ExecuteToolRequest` | `ToolExecutionDto` | Audited tool execution requiring available Agent, host-allowlisted tool, active scoped grant, task ownership/running/not-expired and (External) approved exact-scope card; returns content + `isError` or typed error. |
+| GET | `/api/agents/{agentId}/inbox` | none | `InboxListDto` | Owner/Agent-scoped durable Inbox items (bounded up to 200) with kind/title/body/evidence/topic/status/receipt/time. |
+| POST | `/api/agents/{agentId}/inbox/{messageId}/read` | none | `InboxItemDto` | Mark a Delivered Inbox item Read; preserves receipt; typed NotFound/NotDelivered otherwise. |
 | POST | `/api/conversations/{conversationId}/messages` | `SendMessageRequest` | `text/event-stream` | Persist the user turn and stream the assistant result. |
 | GET | `/api/management/agents` | none | `ManagementAgentListDto` | Owner-authenticated Agent snapshots/grants/budget allocations. |
 | GET | `/api/management/agents/{agentId}` | none | `ManagementAgentDto` | Owner-authenticated Agent snapshot plus optional ledger budget state. |
@@ -513,6 +529,38 @@ owner, provider, credential or endpoint fields are sent from the browser.
   SW-0070). Empty committed status, loading, typed error, offline and loop
   unavailable states are explicit.
 
+### 2.12 Tasks, tools and Inbox owner views (SW-0064)
+
+The authenticated owner workspace desktop sidebar and independent mobile bottom
+navigation now include Tasks, Tools and Inbox. Mobile navigation keeps its six
+primary bottom targets and exposes Tasks/Tools/Inbox through an official
+Dropdown Menu overflow menu in the owner header. Views share the existing Agent
+scope selector and send no owner, provider, credential or endpoint fields.
+
+- `GET .../tasks` returns `{ "tasks": TaskDetailDto[] }` bounded to 50 newest
+  updated tasks for the route Agent and configured owner. `TaskDetailDto`
+  extends the snapshot fields with `title`, ordered `steps`, `deadline`,
+  `maxCheckpoints`, `approvals` (full exact-scope cards), `version` and server
+  `expired`. `GET .../tasks/{taskId}` returns `{ "task": TaskDetailDto | null,
+  "approval": ... }`; unknown/cross-Agent ids return 404. Existing mutation
+  endpoints keep `TaskResponseDto` (`task` snapshot + optional `approval`).
+- Tasks UI validates plan/checkpoint/approval forms client-side within the
+  documented server bounds, requires explicit confirmation for Cancel and
+  Approve/Reject/Revoke decisions (with exact-scope/consequence copy), shows
+  typed stale-state/version conflict and expired states, and never executes a
+  tool automatically.
+- Tools UI lists configured MCP tools (`GET /api/tools`) and reviewed skills/
+  bodies (`GET /api/skills/{name}`) read-only, lists/issues/revokes grants with
+  catalog-only tool selection and bounded prefix/class/expiry validation, and
+  shows explicit empty/disabled states when no tools/skills exist. Tool
+  execution in task detail requires a running/non-expired task, active matching
+  grant and (External) approved exact-scope card preflight, then an explicit
+  confirm; results show returned content or `isError` and typed errors without
+  console logging results/secrets.
+- Inbox UI lists durable items with all message fields and receipts, and marks
+  Delivered items read without stealing focus; loading/empty/error/offline states
+  are explicit.
+
 ### Chat capabilities and message images
 
 `GET /api/chat/capabilities` is owner-authenticated (session/token, or open only
@@ -784,9 +832,10 @@ tracked ordered schema catalog) and:
 - Multi-owner identity, OIDC/roles and per-route roles. Browser onboarding/login
   and the owner-authenticated control center are implemented in SW-0062;
   provider route/endpoint/key creation remains host env or Admin CLI only.
-- Conversation rename/delete, message pagination, search, attachments, tool
-  calls, background jobs, scheduler or outbox delivery.
+- Conversation rename/delete, message pagination, search, attachments, automatic
+  model-driven tool calling, background jobs or scheduler/outbox operator UI.
 - Stream resume/replay from a cursor; the client reloads the conversation.
+- Radar/World/Evolution/Lab UI (SW-0065) and plugin/Skill Studio UI (SW-0071).
 - A public versioning scheme. Treat this as an internal MVP contract; additive
   fields are preferred, but no compatibility guarantee is claimed.
 

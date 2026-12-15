@@ -382,12 +382,46 @@ packaging that the wizard consumes.
 
 ### Round 10 — Tasks, tools and inbox UI (P0)
 
-- [ ] **SW-0064 — Tasks/approvals, tool grants, MCP/skills, Inbox.**
+- [x] **SW-0064 — Tasks/approvals, tool grants, MCP/skills, Inbox.**
   Task plan/checkpoint/approval cards, tool grant issue/revoke, MCP tool
   catalog and reviewed skills read-only catalog, tool execution with approval
   and result display, durable Inbox list/read lifecycle. Acceptance: approval
   and grant flows work end-to-end in the UI with no unaudited side effects;
   approval cards show exact scope; desktop/mobile light/dark tested.
+  Status: Done (2026-12-15; supervisor re-ran quality and both SW-0064 phases).
+  Evidence: `ITaskStore`/`PostgresTaskStore`/`InMemoryTaskStore` bounded
+  owner/Agent-scoped list plus `DurableTaskService.ListAsync`/`GetRecordAsync`;
+  new `GET /api/agents/{agentId}/tasks` (`TaskListDto`, limit 50 newest first)
+  and enriched `GET .../tasks/{taskId}` (`TaskDetailDto`: plan/steps/deadline/
+  maxCheckpoints/approvals/version/expired; existing snapshot fields preserved;
+  no schema migration). `TasksView` plan validation/create/start/cancel
+  confirmation/sequential checkpoint, exact-scope approval cards with
+  Approve/Reject/Revoke confirmations + consequences, stale-state conflict,
+  expired state and explicit preflight/confirmation tool execution showing
+  content/`isError` without console result/secret logging; `ToolsView` read-only
+  MCP catalog, reviewed-skill metadata/body viewer, tool grant list/issue/revoke
+  with catalog-only tools, relative prefix/class/expiry validation and explicit
+  empty/disabled states; `InboxView` durable list fields/receipt and Mark read
+  without focus theft; shared `OwnerScopedShell` Agent selector and desktop nav
+  extended with Tasks/Tools/Inbox while mobile bottom nav keeps six >=44px
+  targets plus official Dropdown Menu overflow menu in all owner mobile
+  headers; en/zh-CN parity, superellipse/focus/reduced-motion/safe-area/320–390
+  layouts, no vendor/pin/exception change (51 pins unchanged). New
+  `tests/contracts/SW-0064` runner passes `main` + `empty` phases with disposable
+  PostgreSQL, loopback synthetic provider, local mock MCP stdio server and
+  reviewed-skill fixture (37 tracked screenshots, no DEBUG captures);
+  `node scripts/quality.mjs`, SW-0058 (with updated task list/detail assertions),
+  SW-0057, SW-0062 (intentional nav screenshot refreshes; login baseline
+  restored), SW-0063 (intentional nav screenshot refreshes), SW-0061 (pass on
+  rerun after documented flaky effort-keyboard timeout; screenshots restored),
+  SW-0017 browser (pass on rerun after two nondeterministic timing timeouts;
+  screenshots restored) passed in working tree. API_CONTRACT/DATABASE_SCHEMA/
+  WEB_CLIENT/CHANGELOG/USER_ATTENTION/registry usedBy/tests README updated.
+  Not Run: native shells/real OS IME-keyboard/physical safe areas/screen reader/
+  high-contrast/200% zoom, Docker UI smoke, live/paid calls, release packaging,
+  SW-0065/0070+ scopes. Supervisor attention: review new bounded task
+  list/detail endpoints, new views/nav overflow, SW-0062/0063 nav screenshot
+  baselines and commit atomically with `Refs: SW-0064`.
 
 ### Round 11 — Knowledge and evolution UI (P1)
 

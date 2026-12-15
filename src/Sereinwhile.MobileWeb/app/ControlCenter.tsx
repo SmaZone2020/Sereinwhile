@@ -30,6 +30,7 @@ import { formatDateTime, locale } from "./i18n";
 import {
   DesktopNavButtons,
   MobileBottomNav,
+  MobileSectionMenu,
   SidebarLogout,
   type OwnerSection,
 } from "./OwnerNav";
@@ -1269,6 +1270,7 @@ export function ControlCenter({
             <ArrowRotateRight aria-hidden="true" className="size-5" />
           </Button>
         ) : null}
+        <MobileSectionMenu section="control" onNavigate={onNavigate} />
       </header>
       <main className="scroll-region flex-1 px-3 py-4">{mobileContent}</main>
       <MobileBottomNav section="control" onNavigate={onNavigate} />

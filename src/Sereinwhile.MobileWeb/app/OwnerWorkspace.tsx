@@ -14,11 +14,20 @@ import { CognitionView } from "./CognitionView";
 import { ControlCenter } from "./ControlCenter";
 import { errorMessageFor } from "./errors";
 import { locale } from "./i18n";
+import { InboxView } from "./InboxView";
 import { MemoryView } from "./MemoryView";
-import { DesktopNavButtons, MobileBottomNav, SidebarLogout, type OwnerSection } from "./OwnerNav";
+import {
+  DesktopNavButtons,
+  MobileBottomNav,
+  MobileSectionMenu,
+  SidebarLogout,
+  type OwnerSection,
+} from "./OwnerNav";
 import { type OwnerScopeData } from "./OwnerScopedShell";
 import { ProfileView } from "./ProfileView";
 import type { ChatLayout } from "./RealChatApp";
+import { TasksView } from "./TasksView";
+import { ToolsView } from "./ToolsView";
 import { RealDesktopShell } from "./RealDesktopShell";
 import { RealMobileShell, type MobileView } from "./RealMobileShell";
 import { useChatWorkspace } from "./useChatWorkspace";
@@ -132,6 +141,9 @@ export function OwnerWorkspace({
   }
 
   if (
+    section === "tasks" ||
+    section === "tools" ||
+    section === "inbox" ||
     section === "memory" ||
     section === "profile" ||
     section === "cognition"
@@ -155,6 +167,15 @@ export function OwnerWorkspace({
       logoutBusy,
       logoutError,
     };
+    if (section === "tasks") {
+      return <TasksView {...common} />;
+    }
+    if (section === "tools") {
+      return <ToolsView {...common} />;
+    }
+    if (section === "inbox") {
+      return <InboxView {...common} />;
+    }
     if (section === "memory") {
       return <MemoryView {...common} />;
     }
@@ -171,10 +192,11 @@ export function OwnerWorkspace({
         data-shell="mobile"
         data-mode="account"
       >
-        <header className="workstation-header flex h-14 shrink-0 items-center border-b border-border/70 px-3 pt-[var(--safe-top)]">
+        <header className="workstation-header flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 pt-[var(--safe-top)]">
           <h1 className="min-w-0 flex-1 truncate font-heading text-lg">
             {locale.auth.accountTitle}
           </h1>
+          <MobileSectionMenu section="account" onNavigate={navigate} />
         </header>
         <main className="scroll-region flex-1 px-3 py-4">
           <Card size="compact" className="shape-surface border-border bg-card">
@@ -334,10 +356,11 @@ export function OwnerWorkspace({
         data-shell="mobile"
         data-mode="guidance"
       >
-        <header className="workstation-header flex h-14 shrink-0 items-center border-b border-border/70 px-3 pt-[var(--safe-top)]">
+        <header className="workstation-header flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 pt-[var(--safe-top)]">
           <h1 className="min-w-0 flex-1 truncate font-heading text-lg">
             {locale.real.chat}
           </h1>
+          <MobileSectionMenu section="chat" onNavigate={navigate} />
         </header>
         <main className="scroll-region flex-1 px-3 py-4">{guidanceCard}</main>
         <MobileBottomNav section="chat" onNavigate={navigate} />

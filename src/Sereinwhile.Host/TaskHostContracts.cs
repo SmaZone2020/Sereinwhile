@@ -29,6 +29,24 @@ public sealed record ToolApprovalDto(
 
 public sealed record TaskResponseDto(TaskDto? Task, ToolApprovalDto? Approval);
 
+public sealed record TaskDetailDto(
+    Guid TaskId,
+    string Title,
+    string State,
+    IReadOnlyList<TaskStepDto> Steps,
+    int NextStepIndex,
+    IReadOnlyList<TaskCheckpointDto> Checkpoints,
+    DateTimeOffset Deadline,
+    int MaxCheckpoints,
+    IReadOnlyList<ToolApprovalDto> Approvals,
+    long Version,
+    DateTimeOffset UpdatedAt,
+    bool Expired);
+
+public sealed record TaskDetailResponseDto(TaskDetailDto? Task, ToolApprovalDto? Approval);
+
+public sealed record TaskListDto(IReadOnlyList<TaskDetailDto> Tasks);
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CreateTaskRequest(
     Guid? TaskId,
@@ -79,4 +97,27 @@ internal static class TaskDtoMapper
             approval.State.ToString(),
             approval.DecidedBy,
             approval.DecidedAt);
+
+    public static TaskDetailDto FromRecord(TaskStateRecord record, DateTimeOffset now) =>
+        new(
+            record.Plan.TaskId,
+            record.Plan.Title,
+            record.State.ToString(),
+            record.Plan.Steps
+                .Select(step => new TaskStepDto(step.StepId, step.Description))
+                .ToArray(),
+            record.NextStepIndex,
+            record.Checkpoints
+                .Select(checkpoint => new TaskCheckpointDto(checkpoint.StepId, checkpoint.Output, checkpoint.At))
+                .ToArray(),
+            record.Plan.Deadline,
+            record.Plan.MaxCheckpoints,
+            record.Approvals
+                .OrderBy(approval => approval.CreatedAt)
+                .ThenBy(approval => approval.ApprovalId)
+                .Select(FromApproval)
+                .ToArray(),
+            record.Version,
+            record.UpdatedAt,
+            record.State is TaskState.Created or TaskState.Running && now >= record.Plan.Deadline);
 }
