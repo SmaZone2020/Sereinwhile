@@ -1,4 +1,5 @@
 using Sereinwhile.Chat;
+using Sereinwhile.ModelProvider;
 
 namespace SW0017.ChatChecks;
 
@@ -18,6 +19,19 @@ internal static class RestartChecks
         Check.True(completed.Found && completed.Snapshot is not null, "The completed conversation survives restart.");
         Check.Equal(2, completed.Snapshot!.Messages.Count, "The completed exchange survives restart.");
         Check.Equal(1, completed.Snapshot.Messages[1].Sources.Count, "The typed source survives restart.");
+        Check.Equal(1, completed.Snapshot.Messages[0].Images.Count, "The user image metadata survives restart.");
+        ChatImageReadResult restartImage = await harness.Chat.GetMessageImageAsync(
+            Fixtures.Owner,
+            Fixtures.ConversationRestart,
+            completed.Snapshot.Messages[0].MessageId,
+            completed.Snapshot.Messages[0].Images[0].ImageId,
+            cancellationToken);
+        Check.True(
+            restartImage.Found
+            && restartImage.Image is not null
+            && restartImage.Image.MediaType == "image/png"
+            && restartImage.Image.Data.SequenceEqual(Convert.FromBase64String(Fixtures.ImagePngBase64)),
+            "The persisted user image bytes survive restart.");
         Check.Equal(ChatTurnStatus.Completed, completed.Snapshot.LastTurn?.Status, "The completed turn survives restart.");
 
         ConversationListResult list = await harness.Chat.ListConversationsAsync(
@@ -92,7 +106,8 @@ internal static class RestartChecks
                     Fixtures.ConversationRestart,
                     Guid.NewGuid(),
                     "Hello restart",
-                    Fixtures.RestartCompletedKey),
+                    Fixtures.RestartCompletedKey,
+                    images: [new ModelImage("image/png", Fixtures.ImagePngBase64)]),
                 cancellationToken));
         Check.NotNull(replay.Completed, "The completed turn replays after restart.");
         Check.Equal(beforeReplay, harness.Handler.Requests, "The restart replay performs no provider call.");

@@ -75,10 +75,12 @@ camelCase; null optional fields are omitted.
 | POST | `/api/auth/logout` | none | 204 + cleared cookie | Owner-authenticated logout; revokes the presented session cookie. |
 | GET | `/api/auth/me` | none | `AuthSessionDto` | Owner-authenticated session summary (`access-token`, `session` or explicit `dev-no-auth`). |
 | GET | `/api/host` | none | `HostDto` | Static host mode/boundary description (auth mode may be `owner-session`, token/TLS variants or `dev-no-auth`). |
+| GET | `/api/chat/capabilities` | none | `ChatCapabilitiesDto` | Owner-authenticated read-only chat capability limits/defaults; no secrets or endpoints. |
 | GET | `/api/roster` | none | `{ "agents": AgentDto[] }` | Owner-scoped Agent roster with grant summaries. |
 | GET | `/api/agents/{agentId}/conversations` | none | `ConversationSummaryDto[]` | Owner/Agent-scoped conversation list. |
 | POST | `/api/agents/{agentId}/conversations` | `CreateConversationRequest` | `ConversationDto` | Idempotent create/resume by supplied conversation id. |
-| GET | `/api/conversations/{conversationId}` | none | `ConversationDto` | Conversation, messages, sources and last turn. |
+| GET | `/api/conversations/{conversationId}` | none | `ConversationDto` | Conversation, messages, bounded image metadata, sources and last turn. |
+| GET | `/api/conversations/{conversationId}/messages/{messageId}/images/{imageId}` | none | image bytes (`Content-Type` from stored media type) | Owner/Agent/conversation/message-scoped persisted user image bytes; `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`. |
 | GET | `/api/agents/{agentId}/budget` | none | `{ "budget": BudgetDto \| null }` | User-interaction budget partition. |
 | GET | `/api/agents/{agentId}/memory` | query parameters | `MemoryRecallDto` | Lexical memory recall with subject/predicate filters and bounds. |
 | POST | `/api/agents/{agentId}/memory` | `RememberMemoryRequest` | `MemoryWriteDto` | Store a fact; duplicate or overlapping conflict returns 409. |
@@ -399,6 +401,37 @@ address; defaults per minute are chat send 60
 auth failure limiters also return numeric `Retry-After`. Limits are cleared on
 Host restart and do not affect single-turn default tests.
 
+### Chat capabilities and message images
+
+`GET /api/chat/capabilities` is owner-authenticated (session/token, or open only
+in explicit dev no-auth) and exposes only bounded client configuration:
+
+```json
+{
+  "imageInputEnabled": true,
+  "maxImagesPerMessage": 4,
+  "maxImageBytes": 1500000,
+  "allowedImageMediaTypes": ["image/png", "image/jpeg", "image/webp", "image/gif"],
+  "defaultReasoningEffort": "medium",
+  "effortOptions": ["low", "medium", "high"]
+}
+```
+
+`defaultReasoningEffort` is always present (`null` when no Host default is
+configured). `effortOptions` reflects the validated Host `AI_EFFORT` /
+`SEREINWHILE_EFFORT_OPTIONS` list (empty when not configured; a configured
+default is included). `imageInputEnabled` reflects the Host image-input flag.
+No endpoint, price, key name, credential or owner identity is exposed.
+
+Every `MessageDto` includes `images`: an ordered array of bounded metadata
+`{ "imageId": "uuid", "mediaType": "image/png", "byteLength": 8 }`. Conversation
+GET responses never include image bytes or base64 data. The owner/Agent/
+conversation/message-scoped image endpoint returns the exact stored decoded
+bytes with the stored media type plus `X-Content-Type-Options: nosniff` and
+`Cache-Control: no-store`; cross-owner, cross-Agent or mismatched ids return
+404 `ImageNotFound` without revealing existence. Images are available only while
+the owner-scoped message exists (message/conversation deletion cascades).
+
 ## 3. Sending a message
 
 `POST /api/conversations/{conversationId}/messages` with
@@ -408,9 +441,24 @@ Host restart and do not affect single-turn default tests.
 {
   "messageId": "uuid",
   "text": "Hello",
-  "idempotencyKey": "client-generated-key"
+  "idempotencyKey": "client-generated-key",
+  "images": [{ "mediaType": "image/png", "base64Data": "iVBORw0KGgo=" }],
+  "reasoningEffort": "high"
 }
 ```
+
+- `images` is optional. When present, at most 4 PNG/JPEG/WebP/GIF inputs are
+  accepted, each strict base64 within `ModelImage.MaximumBase64Length` (decoded
+  bytes capped at 1,500,000). The Host validates media type, base64 and decode
+  bounds before SSE start and returns 400 `InvalidRequest` when image input is
+  disabled or any image is invalid. Validated decoded bytes are persisted with
+  the user message and turn; only current-turn images are sent to the provider.
+- `reasoningEffort` is optional. Omitted uses the Host-configured default (if
+  any). Provided values are normalized to lowercase and must be one of
+  `none`, `minimal`, `low`, `medium`, `high`, `max` and be listed in the Host
+  effort options; unsupported/disabled values return 400 `InvalidRequest` before
+  SSE start. The selected effort is passed to the provider request and is not
+  persisted or logged; private reasoning is never exposed.
 
 - `messageId` is required and non-empty; it is the persisted user message id.
 - `text` is required, non-blank and at most 100,000 characters.
@@ -441,7 +489,8 @@ should parse `data:` lines and JSON-decode the joined payload.
 
 Event sequence:
 
-1. `accepted` — the user message and Pending turn are durable.
+1. `accepted` — the user message (including bounded `images` metadata) and
+   Pending turn are durable.
    `{ "type": "accepted", "userMessage": MessageDto }`
 2. `started` — the budget reservation/permit exists.
    `{ "type": "started", "reservationId": "...", "grantId": "...", "reservedUnits": 10 }`
@@ -454,7 +503,7 @@ Event sequence:
      ```json
      {
        "type": "completed",
-       "message": { "messageId": "uuid", "role": "assistant", "content": "...", "createdAt": "...", "sources": [] },
+       "message": { "messageId": "uuid", "role": "assistant", "content": "...", "createdAt": "...", "sources": [], "images": [] },
        "usage": { "inputTokens": 10, "outputTokens": 20, "totalTokens": 30 },
        "actualUnits": 28,
        "releasedUnits": 0
@@ -503,9 +552,11 @@ shows the stored assistant message.
 - At most one `Pending` turn may exist per owner/conversation. The database has a
   partial unique index and `BeginTurnAsync` takes a per-conversation advisory
   lock before the idempotency lookup.
-- Same key, same text, completed turn: replay the stored user/assistant messages
+- Same key, same text and same ordered image payloads (media type, byte length
+  and content hash), completed turn: replay the stored user/assistant messages
   and usage; no provider call.
-- Same key, different text: `IdempotencyConflict` (HTTP 409) and no provider call.
+- Same key, different text or different images: `IdempotencyConflict` (HTTP 409)
+  and no provider call.
 - Same key, Pending turn: `TurnInProgress` (409), `userMessagePersisted=true`,
   with the held reservation id/retention where known.
 - Same key, terminal non-completed turn: `TurnInProgress` (409); use a new key.
@@ -521,11 +572,12 @@ failures are `failed` events.
 
 | Code | HTTP | Meaning |
 | --- | --- | --- |
-| `InvalidRequest` | 400 | Malformed/blank/oversized input, unknown request field. |
+| `InvalidRequest` | 400 | Malformed/blank/oversized input, unknown request field, unsupported/disabled reasoning effort, disabled image input or invalid image. |
 | `ContextTooLong` | 400 | Transcript over 256 messages. |
 | `Cancelled` | 400 | Request cancelled before the stream started. |
 | `AgentNotFound` | 404 | Unknown or cross-owner Agent. |
 | `ConversationNotFound` | 404 | Unknown or cross-owner conversation. |
+| `ImageNotFound` | 404 | Unknown, cross-owner or mismatched persisted message image. |
 | `AgentPaused` | 409 | Agent is paused; no provider work. |
 | `AgentRevoked` | 409 | Agent is revoked; no provider work. |
 | `VersionConflict` | 409 | Management command `expectedVersion` does not match. |

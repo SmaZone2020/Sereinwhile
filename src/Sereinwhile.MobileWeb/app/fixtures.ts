@@ -9,8 +9,12 @@ export const fixtureStates = [
   "empty",
   "error",
   "loading",
+  "images",
 ] as const;
 export type FixtureState = (typeof fixtureStates)[number];
+
+export const fixtureImageDataUrl =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAAAwElEQVR42u3RQQ0AIAwAMfyCAJTggOAAD3OFAP57LE1OwbXN1VW4ZgFgARZgARZgARZgwAIswAIswAIswIAFWIAFWIAFWIAFGLAAC7AAC7AACzBgARZgAVYG8I2twgEGLMACLMACLMACDFiABViABViABRiwAAuwAAuwAAuwAAMWYAEWYAEWYAEGLMACLMBKAY4zVDjAgAVYgAVYgAVYgAELsAALsAALsAADFmABFmABFmABFmDAAizAAizAAqyvB/qW7gAGI7AQAAAAAElFTkSuQmCC";
 
 export type Theme = "light" | "dark";
 

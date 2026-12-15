@@ -10,7 +10,10 @@ import {
   type Theme,
 } from "./app/fixtures";
 import { language, locale } from "./app/i18n";
+import { installRightDragGuard } from "./app/rightDragGuard";
 import "./style.css";
+
+installRightDragGuard();
 
 const parameters = new URLSearchParams(window.location.search);
 const layouts = ["mobile", "desktop"] as const;

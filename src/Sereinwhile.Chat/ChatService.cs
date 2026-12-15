@@ -36,6 +36,7 @@ public sealed class ChatService
     private readonly IChatContextSource? _context;
     private readonly IChatSystemPromptSource? _systemPrompt;
     private readonly string? _reasoningEffort;
+    private readonly IReadOnlyList<string> _effortOptions;
 
     public ChatService(
         IChatStore chat,
@@ -72,13 +73,45 @@ public sealed class ChatService
         _authorization = authorization;
         _context = context;
         _systemPrompt = systemPrompt;
-        if (modelOptions?.ReasoningEffort is not null
-            && !ModelReasoningEffort.IsSupported(modelOptions.ReasoningEffort))
+        string? defaultEffort = modelOptions?.ReasoningEffort;
+        if (defaultEffort is not null && !ModelReasoningEffort.IsSupported(defaultEffort))
         {
             throw new ArgumentException("The chat reasoning effort is invalid.", nameof(modelOptions));
         }
 
-        _reasoningEffort = modelOptions?.ReasoningEffort;
+        var effortOptions = new List<string>();
+        if (modelOptions?.EffortOptions is not null)
+        {
+            foreach (string option in modelOptions.EffortOptions)
+            {
+                if (!ModelReasoningEffort.IsSupported(option))
+                {
+                    throw new ArgumentException("The chat reasoning effort options are invalid.", nameof(modelOptions));
+                }
+
+                if (!effortOptions.Contains(option, StringComparer.Ordinal))
+                {
+                    effortOptions.Add(option);
+                }
+            }
+        }
+
+        if (defaultEffort is not null)
+        {
+            if (effortOptions.Count == 0)
+            {
+                effortOptions.Add(defaultEffort);
+            }
+            else if (!effortOptions.Contains(defaultEffort, StringComparer.Ordinal))
+            {
+                throw new ArgumentException(
+                    "The chat reasoning effort options must include the default effort.",
+                    nameof(modelOptions));
+            }
+        }
+
+        _reasoningEffort = defaultEffort;
+        _effortOptions = effortOptions;
     }
 
     public async Task<ChatAgentListResult> ListAgentsAsync(
@@ -261,6 +294,55 @@ public sealed class ChatService
         }
     }
 
+    public async Task<ChatImageReadResult> GetMessageImageAsync(
+        string ownerUserId,
+        Guid conversationId,
+        Guid messageId,
+        Guid imageId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!IsIdentifier(ownerUserId)
+            || conversationId == Guid.Empty
+            || messageId == Guid.Empty
+            || imageId == Guid.Empty)
+        {
+            return ChatImageReadResult.Failure(ChatErrorCode.InvalidRequest);
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return ChatImageReadResult.Failure(ChatErrorCode.Cancelled);
+        }
+
+        try
+        {
+            ConversationRecord? conversation = await _chat
+                .ReadConversationAsync(ownerUserId, conversationId, cancellationToken)
+                .ConfigureAwait(false);
+            if (conversation is null)
+            {
+                return ChatImageReadResult.Missing();
+            }
+
+            ChatMessageImageData? image = await _chat
+                .ReadMessageImageAsync(
+                    ownerUserId,
+                    conversation.AgentId,
+                    conversationId,
+                    messageId,
+                    imageId,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return image is null
+                ? ChatImageReadResult.Missing()
+                : ChatImageReadResult.Success(image);
+        }
+        catch (ChatStoreException)
+        {
+            return ChatImageReadResult.Failure(ChatErrorCode.StoreFailure);
+        }
+    }
+
     public async Task<ChatBudgetResult> GetBudgetAsync(
         string ownerUserId,
         Guid agentId,
@@ -332,16 +414,59 @@ public sealed class ChatService
             || string.IsNullOrWhiteSpace(command.Text)
             || command.Text.Length > MaximumUserTextLength
             || command.Deadline <= TimeSpan.Zero
-            || command.MaxOutputTokens <= 0
-            || (command.Images is not null
-                && (command.Images.Count > ModelImage.MaximumPerMessage
-                    || command.Images.Any(image => image is null
-                        || !ModelImage.TryCreate(image.MediaType, image.Base64Data, out _)))))
+            || command.MaxOutputTokens <= 0)
         {
             yield return new ChatFailed(new ChatFailure(
                 ChatErrorCode.InvalidRequest,
                 "The chat request is invalid."));
             yield break;
+        }
+
+        var verifiedImages = new List<(ChatImagePayload Payload, ChatMessageImageReference Reference)>();
+        if (command.Images is { Count: > 0 })
+        {
+            if (command.Images.Count > ChatImage.MaximumPerMessage)
+            {
+                yield return new ChatFailed(new ChatFailure(
+                    ChatErrorCode.InvalidRequest,
+                    "The chat request has too many images."));
+                yield break;
+            }
+
+            foreach (ModelImage image in command.Images)
+            {
+                if (!ChatImage.TryCreateImage(
+                        Guid.NewGuid(),
+                        image,
+                        out ChatImagePayload? payload,
+                        out ChatMessageImageReference? reference)
+                    || payload is null
+                    || reference is null)
+                {
+                    yield return new ChatFailed(new ChatFailure(
+                        ChatErrorCode.InvalidRequest,
+                        "The chat request contains an invalid image."));
+                    yield break;
+                }
+
+                verifiedImages.Add((payload, reference));
+            }
+        }
+
+        string? effectiveEffort = _reasoningEffort;
+        if (command.ReasoningEffort is not null)
+        {
+            string normalized = command.ReasoningEffort.Trim().ToLowerInvariant();
+            if (!ModelReasoningEffort.IsSupported(normalized)
+                || !_effortOptions.Contains(normalized, StringComparer.Ordinal))
+            {
+                yield return new ChatFailed(new ChatFailure(
+                    ChatErrorCode.InvalidRequest,
+                    "The chat reasoning effort is not supported by this Host."));
+                yield break;
+            }
+
+            effectiveEffort = normalized;
         }
 
         ConversationRecord? conversation = null;
@@ -376,6 +501,7 @@ public sealed class ChatService
                         conversation,
                         existingTurn,
                         command.Text,
+                        verifiedImages.Select(item => item.Reference).ToArray(),
                         cancellationToken).ConfigureAwait(false);
                     replayEvent ??= new ChatFailed(new ChatFailure(
                         ChatErrorCode.TurnInProgress,
@@ -450,7 +576,11 @@ public sealed class ChatService
             command.Text,
             [],
             now,
-            0);
+            0)
+        {
+            Images = verifiedImages.Select(item => item.Reference).ToArray(),
+            ImagePayloads = verifiedImages.Select(item => item.Payload).ToArray(),
+        };
         var turn = new ChatTurnRecord(
             command.OwnerUserId,
             conversation.AgentId,
@@ -691,7 +821,7 @@ public sealed class ChatService
             command.OwnerUserId,
             conversation.AgentId,
             authorization,
-            new ModelChatRequest(messages, command.MaxOutputTokens, _reasoningEffort),
+            new ModelChatRequest(messages, command.MaxOutputTokens, effectiveEffort),
             command.IdempotencyKey,
             command.Deadline);
 
@@ -1005,6 +1135,7 @@ public sealed class ChatService
         ConversationRecord conversation,
         ChatTurnRecord turn,
         string requestText,
+        IReadOnlyList<ChatMessageImageReference> requestImages,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<ChatMessageRecord> messages;
@@ -1024,7 +1155,8 @@ public sealed class ChatService
         ChatMessageRecord? user = messages
             .FirstOrDefault(message => message.MessageId == turn.UserMessageId);
         if (user is null
-            || !string.Equals(user.Content, requestText, StringComparison.Ordinal))
+            || !string.Equals(user.Content, requestText, StringComparison.Ordinal)
+            || !ChatImage.ImagesMatch(user.Images, requestImages))
         {
             return new ChatFailed(new ChatFailure(
                 ChatErrorCode.IdempotencyConflict,

@@ -3,14 +3,17 @@ import {
   ApiRequestError,
   type Budget,
   type ChatAgent,
+  type ChatCapabilities,
   type ChatFailure,
   type ChatMessage,
   type Conversation,
   type ConversationSummary,
+  type SendImageInput,
   type SourceReference,
   type Usage,
   createConversation as createConversationRequest,
   getBudget,
+  getChatCapabilities,
   getConversation,
   listAgents,
   listConversations,
@@ -47,6 +50,20 @@ const initialStream: StreamState = {
   failure: null,
 };
 
+export interface SendOptions {
+  images?: SendImageInput[];
+  reasoningEffort?: string | null;
+}
+
+function decodedByteLength(base64Data: string): number {
+  const padding = base64Data.endsWith("==")
+    ? 2
+    : base64Data.endsWith("=")
+      ? 1
+      : 0;
+  return Math.floor((base64Data.length * 3) / 4) - padding;
+}
+
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException
     ? error.name === "AbortError"
@@ -74,6 +91,9 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
   const [agents, setAgents] = useState<ChatAgent[]>([]);
   const [agentsState, setAgentsState] = useState<LoadState>("loading");
   const [agentsError, setAgentsError] = useState<string | null>(null);
+  const [capabilities, setCapabilities] = useState<ChatCapabilities | null>(
+    null,
+  );
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [conversationsState, setConversationsState] =
@@ -98,7 +118,12 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
     undefined,
   );
   const [draftKey, setDraftKey] = useState(0);
-  const [lastSentText, setLastSentText] = useState<string | null>(null);
+  const [lastSent, setLastSent] = useState<{
+    text: string;
+    images: SendImageInput[];
+    reasoningEffort: string | null;
+  } | null>(null);
+  const lastSentText = lastSent?.text ?? null;
 
   const abortRef = useRef<AbortController | null>(null);
   const selectedAgentRef = useRef<string | null>(null);
@@ -117,6 +142,20 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
   useEffect(() => {
     streamRef.current = stream;
   }, [stream]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getChatCapabilities(controller.signal)
+      .then((loaded) => {
+        if (!controller.signal.aborted) {
+          setCapabilities(loaded);
+        }
+      })
+      .catch(() => {
+        // Capabilities fail closed: hide optional controls when unavailable.
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -349,7 +388,7 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
   }, []);
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, options?: SendOptions) => {
       const conversationId = selectedConversationRef.current;
       const agentId = selectedAgentRef.current;
       const phase = streamRef.current.phase;
@@ -367,6 +406,8 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
       if (trimmed.length === 0) {
         return;
       }
+      const images = options?.images ?? [];
+      const reasoningEffort = options?.reasoningEffort ?? null;
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -377,8 +418,14 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
         content: trimmed,
         createdAt: new Date().toISOString(),
         sources: [],
+        images: images.map((image) => ({
+          imageId: crypto.randomUUID(),
+          mediaType: image.mediaType,
+          byteLength: decodedByteLength(image.base64Data),
+          previewUrl: `data:${image.mediaType};base64,${image.base64Data}`,
+        })),
       };
-      setLastSentText(trimmed);
+      setLastSent({ text: trimmed, images, reasoningEffort });
       setPendingUser(optimisticUser);
       setRestoredDraft(undefined);
       setStream({ ...initialStream, phase: "sending" });
@@ -421,7 +468,13 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
       try {
         await streamMessage(
           conversationId,
-          { messageId, text: trimmed, idempotencyKey: crypto.randomUUID() },
+          {
+            messageId,
+            text: trimmed,
+            idempotencyKey: crypto.randomUUID(),
+            ...(images.length > 0 ? { images } : {}),
+            ...(reasoningEffort !== null ? { reasoningEffort } : {}),
+          },
           controller.signal,
           (event) => {
             switch (event.type) {
@@ -562,10 +615,13 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
   );
 
   const retry = useCallback(() => {
-    if (lastSentText !== null) {
-      void send(lastSentText);
+    if (lastSent !== null) {
+      void send(lastSent.text, {
+        images: lastSent.images,
+        reasoningEffort: lastSent.reasoningEffort,
+      });
     }
-  }, [lastSentText, send]);
+  }, [lastSent, send]);
 
   const activeAgent =
     agents.find((agent) => agent.agentId === selectedAgentId) ?? null;
@@ -574,6 +630,7 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
     agents,
     agentsState,
     agentsError,
+    capabilities,
     activeAgent,
     selectedAgentId,
     selectAgent,

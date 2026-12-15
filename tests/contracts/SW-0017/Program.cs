@@ -1,4 +1,4 @@
-using Sereinwhile.Persistence;
+using Sereinwhile.Schema;
 using SW0017.ChatChecks;
 
 string connectionString = Environment.GetEnvironmentVariable("SW0017_CONNECTION_STRING")
@@ -13,7 +13,7 @@ try
         return 0;
     }
 
-    await AgentControlStore.MigrateAsync(connectionString);
+    await HostSchemaMigrations.ApplyAsync(connectionString);
     switch (mode)
     {
         case "seed":

@@ -213,6 +213,21 @@ body {
   outline-offset: var(--focus-ring-offset);
 }
 
+html[data-right-button-down="true"],
+html[data-right-button-down="true"] * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+html[data-right-button-down="true"] body {
+  cursor: grabbing;
+}
+
+html[data-right-dragging="true"] body {
+  cursor: grabbing;
+}
+
 .app-shell :where(button, a, [tabindex]):focus-visible {
   outline: var(--focus-ring-width) solid var(--ring);
   outline-offset: var(--focus-ring-offset);

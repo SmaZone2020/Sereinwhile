@@ -18,6 +18,7 @@
     <ProjectReference Include="..\..\..\src\Sereinwhile.ControlPlane\Sereinwhile.ControlPlane.csproj" />
     <ProjectReference Include="..\..\..\src\Sereinwhile.ModelProvider\Sereinwhile.ModelProvider.csproj" />
     <ProjectReference Include="..\..\..\src\Sereinwhile.Persistence\Sereinwhile.Persistence.csproj" />
+    <ProjectReference Include="..\..\..\src\Sereinwhile.Schema\Sereinwhile.Schema.csproj" />
   </ItemGroup>
 
   <ItemGroup>

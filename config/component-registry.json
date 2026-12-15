@@ -44,7 +44,8 @@
         "SW-0003",
         "SW-0006",
         "SW-0017",
-        "SW-0060"
+        "SW-0060",
+        "SW-0061"
       ],
       "notes": "Only the base variant is vendored. The SW-0003 probe pins remain historical; the active MobileWeb product uses the 44-file snapshot whose base.tsx matches the current official source. SW-0060 applies the approved superellipse shape through the documented className prop.",
       "pins": {
@@ -121,9 +122,10 @@
       "usedBy": [
         "SW-0006",
         "SW-0017",
-        "SW-0060"
+        "SW-0060",
+        "SW-0061"
       ],
-      "notes": "SW-0017 uses the official composer for the real chat path. models, actions, commands and leadingAction are not supplied, so model and slash menus stay hidden; per-Agent model selection is host configuration displayed as text. Transport is the SW-0017 Host API, not the component. SW-0060 passes labels and the documented className for superellipse/focus theming without altering vendor files.",
+      "notes": "SW-0017 uses the official composer for the real chat path. SW-0061 passes the documented leadingAction slot on the real chat composer for official Base Button attachment and Dropdown Menu effort controls without modifying vendor files. models, actions, commands and leadingAction are not supplied, so model and slash menus stay hidden; per-Agent model selection is host configuration displayed as text. Transport is the SW-0017 Host API, not the component. SW-0060 passes labels and the documented className for superellipse/focus theming without altering vendor files.",
       "pins": {
         "file": "src/Sereinwhile.MobileWeb/registry-pins.json",
         "files": {
@@ -192,6 +194,77 @@
         "note": "Prompt Input docs updated 2026-12-14; the pinned prompt-input.tsx hash still matches the current registry detail. The official raw endpoint omits the top comment line, so the registry content hash is authoritative. No vendor file or pin was refreshed."
       },
       "componentGap": "The internal send/stop Button is rounded-full inside Prompt Input and exposes no className/slot for its own shape; the composer form takes the approved shape-input className, while the internal button keeps its official shape and 32x32 target. Do not modify internals without an official update or approved exception."
+    },
+    {
+      "id": "beui-dropdown-menu",
+      "name": "Dropdown Menu",
+      "installSlug": "@beui/dropdown-menu",
+      "variantSlugs": [
+        "dropdown-menu"
+      ],
+      "sourceUrls": {
+        "index": "https://beui.dev/llms.txt",
+        "docs": "https://beui.dev/components/motion/dropdown-menu.md",
+        "registry": "https://beui.dev/r/dropdown-menu",
+        "raw": "https://beui.dev/r/dropdown-menu/raw",
+        "theme": "https://beui.dev/theme.css"
+      },
+      "license": "MIT",
+      "licenseUrl": "https://github.com/starc007/ui-components/blob/main/LICENSE",
+      "verifiedExports": [
+        "DropdownMenu",
+        "DropdownMenuTrigger",
+        "DropdownMenuContent",
+        "DropdownMenuLabel",
+        "DropdownMenuRadioGroup",
+        "DropdownMenuRadioItem",
+        "DropdownMenuItem",
+        "DropdownMenuCheckboxItem",
+        "DropdownMenuSeparator",
+        "DropdownMenuSub",
+        "DropdownMenuSubTrigger",
+        "DropdownMenuSubContent",
+        "DropdownMenuShortcut"
+      ],
+      "documentedPropsUsed": [
+        "className",
+        "side",
+        "align",
+        "sideOffset",
+        "disabled",
+        "value",
+        "onValueChange",
+        "closeOnSelect",
+        "textValue"
+      ],
+      "dependencies": [
+        "clsx",
+        "lucide-react",
+        "motion",
+        "react",
+        "react-dom",
+        "tailwind-merge"
+      ],
+      "builtInIcons": {
+        "library": "lucide-react",
+        "scope": "Dropdown menu check and chevron icons rendered internally by the official vendored component; no direct lucide-react import was added."
+      },
+      "usedBy": [
+        "SW-0061"
+      ],
+      "verifiedAt": "2026-12-15",
+      "officialDocsUpdatedAt": "2026-11-30",
+      "notes": "Already present in the reviewed 44-file vendor snapshot as the composer's dependency; SW-0061 uses the documented DropdownMenu/Trigger/Content/Label/RadioGroup/RadioItem composition for the chat reasoning-effort selector and passes the documented className shape-card to the menu panel. No vendor file was edited or added.",
+      "pins": {
+        "file": "src/Sereinwhile.MobileWeb/registry-pins.json",
+        "files": {
+          "components/motion/dropdown-menu.tsx": "D76523796AE12BD56BA4266F280FC05017A6AD187598D4D6E032713F8737D8DA",
+          "components/motion/dropdown-menu/context.ts": "8226C05A2FC01B6CC38711697DBC2842BE5CCACFED7490C7A098E0EB8DFEAB63",
+          "components/motion/dropdown-menu/item-base.tsx": "D3344A4DE601DD27128AFA0191AF047B117BB16DE6115AC9D6C83677EDF783D5",
+          "components/motion/dropdown-menu/menu-panel.tsx": "BC435A410C749E9D357B6F1EC5087DEEA515333EE51B8C2E86FF7C3BE2C990E3",
+          "components/motion/dropdown-menu/placement.ts": "06E648F5DFC4A8080D8F3B199C7B5215B61C32D6751EE62A82A210DFE46A0D7F"
+        }
+      }
     }
   ],
   "iconLibraries": [
@@ -217,6 +290,7 @@
     }
   ],
   "sw0060Review": "SW-0060 rechecked https://beui.dev/llms.txt, https://beui.dev/r, https://beui.dev/r/button-base.md, https://beui.dev/r/prompt-input.md, the two registry detail JSONs and https://beui.dev/theme.css on 2026-12-15. The active MobileWeb 44-file vendor snapshot still matches registry-pins.json and was not modified or refreshed. Official Prompt Input docs now show updatedAt 2026-12-14; upstream registry content still matches the pinned prompt-input source, while upstream components/motion/tooltip.tsx changed from the pinned 44EA2763... to 7BF1F53F... and was not adopted this round. Only already-authorized Base Button and Prompt Input are used. Superellipse shapes use documented className props plus approved global theme tokens/CSS; the internal Prompt Input send/stop button cannot take an external shape without editing internals and remains a recorded component gap.",
+  "sw0061Review": "SW-0061 rechecked https://beui.dev/llms.txt plus the official Base Button (updated 2026-11-25), Prompt Input (updated 2026-12-14) and Dropdown Menu (updated 2026-11-30) docs and the revised beUI index on 2026-12-15. The real chat adds only already-vendored official components through documented props/slots/className: Base Button for the native file-picker trigger/removable previews and the Dropdown Menu trigger, Prompt Input leadingAction for the attachment/effort controls, and Dropdown Menu radio items with shape-card panel className for the reasoning-effort selector. The hidden native file input is OS-owned interaction triggered by the official Base Button. The 44-file vendor snapshot and pins were unchanged; no vendor internals were edited, no custom visible control or direct lucide import was added, and the Dropdown Menu's built-in check icon is recorded under EX-0006-ICON-001.",
   "theme": {
     "id": "beui-theme",
     "name": "beUI theme tokens",

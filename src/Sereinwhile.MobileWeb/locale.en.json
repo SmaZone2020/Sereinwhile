@@ -131,6 +131,32 @@
     "retry": "Retry",
     "restoredDraft": "The draft was restored because it was not saved.",
     "reservationRetained": "Budget remains reserved for an ambiguous provider outcome.",
+    "images": {
+      "attach": "Attach images",
+      "attachedLabel": "Attached images",
+      "previewAlt": "Preview of {name}",
+      "remove": "Remove {name}",
+      "loading": "Loading image…",
+      "unavailable": "Image unavailable",
+      "attachedAlt": "Attached {type} image",
+      "unsupportedType": "Unsupported image type: {type}.",
+      "unknownType": "unknown",
+      "tooLarge": "Each image must be at most {maxMb} MB.",
+      "tooMany": "Up to {max} images can be attached.",
+      "readFailed": "The image could not be read."
+    },
+    "effort": {
+      "triggerLabel": "Reasoning effort: {effort}",
+      "menuLabel": "Reasoning effort",
+      "values": {
+        "none": "None",
+        "minimal": "Minimal",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "max": "Max"
+      }
+    },
     "usageLine": "Usage: {input} input + {output} output tokens · {units} budget units",
     "usageShort": "{input} input + {output} output tokens",
     "actualUnitsLine": "{units} budget units settled",
@@ -204,7 +230,8 @@
       "Cancelled": "The request was cancelled. No assistant reply was saved.",
       "DeadlineExceeded": "The provider deadline elapsed. No assistant reply was saved.",
       "StoreFailure": "The local chat store is unavailable.",
-      "Unexpected": "The request failed. No assistant reply was saved."
+      "Unexpected": "The request failed. No assistant reply was saved.",
+      "ImageNotFound": "The image was not found."
     }
   },
   "fixtureChat": {

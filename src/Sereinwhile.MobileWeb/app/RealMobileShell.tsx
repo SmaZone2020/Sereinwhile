@@ -125,8 +125,9 @@ export function RealMobileShell({
               draftKey={workspace.draftKey}
               lastTurn={conversation?.lastTurn}
               canRetry={workspace.lastSentText !== null}
-              onSend={(text) => {
-                void workspace.send(text);
+              capabilities={workspace.capabilities}
+              onSend={(text, options) => {
+                void workspace.send(text, options);
               }}
               onStop={workspace.stop}
               onRetry={workspace.retry}

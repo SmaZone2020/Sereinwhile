@@ -94,7 +94,7 @@ builder.Services.AddSingleton<IProviderRouteResolver>(_ =>
 builder.Services.AddSingleton<ModelExecutionService>();
 builder.Services.AddSingleton<AgentControlService>();
 builder.Services.AddSingleton<IChatStore>(_ => new ChatStore(configuration.ConnectionString));
-builder.Services.AddSingleton(new ChatModelOptions(configuration.ReasoningEffort));
+builder.Services.AddSingleton(new ChatModelOptions(configuration.ReasoningEffort, configuration.EffortOptions));
 builder.Services.AddSingleton<ChatService>();
 builder.Services.AddSingleton<IMemoryStore>(_ => new PostgresMemoryStore(configuration.ConnectionString));
 builder.Services.AddSingleton<MemoryRetriever>();
@@ -264,6 +264,15 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
 {
     app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
+    app.MapGet("/api/chat/capabilities", () =>
+        Results.Ok(new ChatCapabilitiesDto(
+            configuration.ImageInputEnabled,
+            ChatImage.MaximumPerMessage,
+            ChatImage.MaximumBytes,
+            ChatImage.AllowedMediaTypes,
+            configuration.ReasoningEffort,
+            configuration.EffortOptions)));
+
     app.MapGet("/api/host", () =>
         Results.Ok(new HostDto(
             "local",
@@ -334,6 +343,35 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
         });
 
     app.MapGet(
+        "/api/conversations/{conversationId:guid}/messages/{messageId:guid}/images/{imageId:guid}",
+        async (
+            HttpContext context,
+            Guid conversationId,
+            Guid messageId,
+            Guid imageId,
+            ChatService chat) =>
+        {
+            ChatImageReadResult result = await chat.GetMessageImageAsync(
+                configuration.OwnerUserId,
+                conversationId,
+                messageId,
+                imageId,
+                context.RequestAborted);
+            if (!result.Found || result.Image is null)
+            {
+                await WriteErrorAsync(context, result.Error);
+                return;
+            }
+
+            context.Response.StatusCode = StatusCodes.Status200OK;
+            context.Response.ContentType = result.Image.MediaType;
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            context.Response.ContentLength = result.Image.Data.Length;
+            await context.Response.Body.WriteAsync(result.Image.Data, context.RequestAborted);
+        });
+
+    app.MapGet(
         "/api/agents/{agentId:guid}/budget",
         async (Guid agentId, ChatService chat, CancellationToken cancellationToken) =>
         {
@@ -366,6 +404,15 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
                 return;
             }
 
+            if (!options.TryValidateReasoningEffort(request.ReasoningEffort, out string? reasoningEffort, out string? effortError))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(
+                    new ApiError("InvalidRequest", effortError ?? "The reasoning effort is invalid."),
+                    context.RequestAborted);
+                return;
+            }
+
             List<ModelImage>? images = null;
             if (request.Images is { Count: > 0 })
             {
@@ -378,7 +425,7 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
                     return;
                 }
 
-                if (request.Images.Count > ModelImage.MaximumPerMessage)
+                if (request.Images.Count > ChatImage.MaximumPerMessage)
                 {
                     context.Response.StatusCode = StatusCodes.Status400BadRequest;
                     await context.Response.WriteAsJsonAsync(
@@ -391,6 +438,12 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
                 foreach (ChatImageInput image in request.Images)
                 {
                     if (image is null
+                        || !ChatImage.TryCreateImage(
+                            Guid.NewGuid(),
+                            image.MediaType,
+                            image.Base64Data,
+                            out _,
+                            out _)
                         || !ModelImage.TryCreate(image.MediaType, image.Base64Data, out ModelImage? validated)
                         || validated is null)
                     {
@@ -429,7 +482,8 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
                 request.IdempotencyKey,
                 options.Deadline,
                 options.MaxOutputTokens,
-                images);
+                images,
+                reasoningEffort);
             var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
             {
                 DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -667,7 +721,7 @@ static IResult Error(ChatErrorCode error)
     string message = ErrorMessage(error);
     return error switch
     {
-        ChatErrorCode.AgentNotFound or ChatErrorCode.ConversationNotFound =>
+        ChatErrorCode.AgentNotFound or ChatErrorCode.ConversationNotFound or ChatErrorCode.ImageNotFound =>
             Results.NotFound(new ApiError(error.ToString(), message)),
         ChatErrorCode.InvalidRequest or ChatErrorCode.ContextTooLong =>
             Results.BadRequest(new ApiError(error.ToString(), message)),
@@ -696,6 +750,7 @@ static string ErrorMessage(ChatErrorCode error) => error switch
     ChatErrorCode.AgentPaused => "The Agent is paused.",
     ChatErrorCode.AgentRevoked => "The Agent is revoked.",
     ChatErrorCode.ConversationNotFound => "The conversation was not found.",
+    ChatErrorCode.ImageNotFound => "The image was not found.",
     ChatErrorCode.ConversationRevoked => "The Agent is revoked; no new conversation can start.",
     ChatErrorCode.ContextTooLong => "The conversation is too long for the configured context.",
     ChatErrorCode.TurnInProgress => "A turn with this request key is already in progress.",

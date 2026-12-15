@@ -5,12 +5,26 @@ namespace Sereinwhile.Host;
 
 public sealed record SourceDto(string Title, string Url, string? Snippet);
 
+public sealed record MessageImageDto(
+    Guid ImageId,
+    string MediaType,
+    int ByteLength);
+
 public sealed record MessageDto(
     Guid MessageId,
     string Role,
     string Content,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<SourceDto> Sources);
+    IReadOnlyList<SourceDto> Sources,
+    IReadOnlyList<MessageImageDto> Images);
+
+public sealed record ChatCapabilitiesDto(
+    bool ImageInputEnabled,
+    int MaxImagesPerMessage,
+    int MaxImageBytes,
+    IReadOnlyList<string> AllowedImageMediaTypes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? DefaultReasoningEffort,
+    IReadOnlyList<string> EffortOptions);
 
 public sealed record TurnDto(
     Guid TurnId,
@@ -82,7 +96,8 @@ public sealed record SendMessageRequest(
     Guid MessageId,
     string Text,
     string IdempotencyKey,
-    IReadOnlyList<ChatImageInput>? Images = null);
+    IReadOnlyList<ChatImageInput>? Images = null,
+    string? ReasoningEffort = null);
 
 public sealed record UsageDto(int InputTokens, int OutputTokens, long TotalTokens);
 
@@ -159,7 +174,10 @@ public static class DtoMapper
             message.Role == ChatMessageRole.User ? "user" : "assistant",
             message.Content,
             message.CreatedAt,
-            message.Sources.Select(FromSource).ToArray());
+            message.Sources.Select(FromSource).ToArray(),
+            message.Images
+                .Select(image => new MessageImageDto(image.ImageId, image.MediaType, image.ByteLength))
+                .ToArray());
 
     public static TurnDto FromTurn(ChatTurnRecord turn) =>
         new(

@@ -35,12 +35,12 @@ as the API; all API paths are relative.
 | File | Responsibility |
 | --- | --- |
 | `app/RealChatApp.tsx` | Picks the desktop or mobile shell, owns mobile view state, sets `data-layout`/`data-theme`/`data-mobile-view`. |
-| `app/useChatWorkspace.ts` | The single data hook: roster, conversations, selected Agent/conversation, conversation snapshot, budget, stream state, pending user, draft restoration, send/stop/retry. |
+| `app/useChatWorkspace.ts` | The single data hook: roster, chat capabilities, conversations, selected Agent/conversation, conversation snapshot, budget, stream state, pending user, draft restoration, image/effort send payload and send/stop/retry. |
 | `app/api.ts` | Wire DTO types, JSON fetch wrapper, typed `ApiRequestError`, SSE parser. |
 | `app/RealDesktopShell.tsx` | Desktop three-pane workspace: roster/conversation rail, chat, session inspector, header/footer. |
 | `app/RealMobileShell.tsx` | Mobile stack: roster -> conversations -> chat, plus a host panel; safe-area-aware header and bottom navigation. |
 | `app/WorkspaceLists.tsx` | `AgentRoster` and `ConversationList` with loading, error, empty and populated states; create-conversation action. |
-| `app/ChatView.tsx` | Conversation log, optimistic user bubble, streaming assistant bubble, sources, failure/retry block, activity, usage and `PromptInput` composer. |
+| `app/ChatView.tsx` | Conversation log, optimistic user bubble, streaming assistant bubble, persisted/optimistic image rendering, attachment previews, reasoning-effort selector, sources, failure/retry block, activity and `PromptInput` composer. |
 | `app/SessionInspector.tsx` | Desktop inspector for status, model, budget, last turn, usage and grants. |
 | `app/navigation.tsx`, `app/sections.tsx`, `app/FixtureApp.tsx`, `app/fixtures.ts` | Fixture-only shell and synthetic content. Not part of the real API path. |
 | `locale.en.json` | English UI strings and error-code labels. Runtime strings should stay in locale resources. |
@@ -54,7 +54,8 @@ scaled down.
 ### Load
 
 1. `useChatWorkspace(true)` (desktop) or `useChatWorkspace(false)` (mobile) calls
-   `GET /api/roster`.
+   `GET /api/roster` and `GET /api/chat/capabilities`; optional image/effort
+   controls fail closed hidden when capabilities are unavailable.
 2. Selecting an Agent loads `GET /api/agents/{agentId}/conversations`. Desktop
    auto-selects the first conversation; mobile waits for a user selection.
 3. Selecting a conversation loads `GET /api/conversations/{id}` and
@@ -70,10 +71,13 @@ the same id are idempotent; a different Agent for the same id is a conflict.
 
 ### Send
 
-`send(text)`:
+`send(text, options)` where `options` can carry bounded `images` (max 4 PNG/
+JPEG/WebP/GIF, validated client-side against capabilities) and the selected
+`reasoningEffort`:
 
 1. Generates a fresh `messageId` and `idempotencyKey` (both UUIDs) per call.
-2. Adds an optimistic user bubble keyed by `messageId`.
+2. Adds an optimistic user bubble keyed by `messageId` with local previews for
+   attached images.
 3. Streams `POST /api/conversations/{id}/messages` with the `Fetch` abort signal.
 4. Handles SSE frames:
    - `accepted`: clears the optimistic pending bubble and appends the committed
@@ -113,10 +117,14 @@ Implemented in the real client:
 
 - Owner-scoped Agent roster with status, provider/model and grant count.
 - Conversation list with create, select, empty/loading/error states.
-- Chat transcript with user/assistant roles, typed sources, streaming text,
-  activity phase, live/final usage and auto-scroll.
-- Composer with `PromptInput`, stop, send, IME/safe-area handling in the mobile
-  shell, retry block, restored draft and error-code copy.
+- Chat transcript with user/assistant roles, persisted image metadata rendered
+  through the owner-scoped image endpoint (loading/error fallback), typed
+  sources, streaming text, activity phase, live/final usage and auto-scroll.
+- Composer with `PromptInput`, `leadingAction` attachment trigger (official Base
+  Button opening the hidden native file picker) with removable previews and an
+  official Dropdown Menu/Base Button reasoning-effort selector populated from
+  capabilities, stop/send, IME/safe-area handling in the mobile shell, retry
+  block, restored draft and error-code copy.
 - Desktop session inspector: status, model, budget (available/limit, settled/
   reserved), last turn, usage, grants.
 - Mobile host panel: local mode, authentication boundary, Agent count, budget.
@@ -130,8 +138,9 @@ Not implemented as UI pages (this is the gap the next design should address):
 - Recovery/health diagnostics, budget top-up, provider/route/price/credential
   setup, backup/restore.
 - Conversation rename/delete, search, pagination, pinning or folders.
-- Attachments, tool calls, approvals, background jobs, discovery, memory or
-  proactive notifications.
+- Tool calls, approvals, background jobs, discovery, memory or proactive
+  notifications. Image attachments are limited to the chat composer and
+  persisted user-message history described above.
 - Sign-in, multi-user/tenant switching, roles or per-route authorization. The
   Host is single-owner and loopback-only.
 - A production theme/settings surface. Theme and layout are URL parameters.

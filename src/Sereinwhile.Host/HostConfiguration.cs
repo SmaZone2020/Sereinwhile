@@ -54,6 +54,7 @@ public sealed class HostConfiguration
         int? cognitiveIntervalSeconds,
         string? promptsRoot,
         string? reasoningEffort,
+        IReadOnlyList<string> effortOptions,
         bool imageInputEnabled,
         int? radarIntervalSeconds,
         IReadOnlyList<Uri> radarFeeds,
@@ -93,6 +94,7 @@ public sealed class HostConfiguration
         CognitiveIntervalSeconds = cognitiveIntervalSeconds;
         PromptsRoot = promptsRoot;
         ReasoningEffort = reasoningEffort;
+        EffortOptions = effortOptions;
         ImageInputEnabled = imageInputEnabled;
         RadarIntervalSeconds = radarIntervalSeconds;
         RadarFeeds = radarFeeds;
@@ -205,9 +207,50 @@ public sealed class HostConfiguration
     public string? ReasoningEffort { get; }
 
     /// <summary>
+    /// Ordered lowercase effort values allowed for per-request chat selection. Empty
+    /// when the Host advertises no effort options; otherwise includes the default
+    /// configured effort when one is set.
+    /// </summary>
+    public IReadOnlyList<string> EffortOptions { get; }
+
+    /// <summary>
     /// True only when the host operator enables inline image input for chat turns.
     /// </summary>
     public bool ImageInputEnabled { get; }
+
+    /// <summary>
+    /// Validates an optional request reasoning effort against the supported values
+    /// and the Host-configured option list. Null means the caller omitted it and
+    /// the Host default applies.
+    /// </summary>
+    public bool TryValidateReasoningEffort(
+        string? requested,
+        out string? normalized,
+        out string? error)
+    {
+        normalized = null;
+        error = null;
+        if (requested is null)
+        {
+            return true;
+        }
+
+        string candidate = requested.Trim().ToLowerInvariant();
+        if (!ModelReasoningEffort.IsSupported(candidate))
+        {
+            error = "The reasoning effort is not supported. Allowed values: none, minimal, low, medium, high, max.";
+            return false;
+        }
+
+        if (!EffortOptions.Contains(candidate, StringComparer.Ordinal))
+        {
+            error = "The reasoning effort is not enabled for this Host.";
+            return false;
+        }
+
+        normalized = candidate;
+        return true;
+    }
 
     /// <summary>
     /// Opt-in period for the Radar feed loop. Null disables all network Radar
@@ -388,14 +431,35 @@ public sealed class HostConfiguration
             }
         }
 
-        string? effortOptions = Optional("SEREINWHILE_EFFORT_OPTIONS");
-        if (effortOptions is not null)
+        string? effortOptionsText = Optional("SEREINWHILE_EFFORT_OPTIONS");
+        var effortOptions = new List<string>();
+        if (effortOptionsText is not null)
         {
-            string[] options = effortOptions.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            string[] options = effortOptionsText.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             if (options.Length == 0
-                || options.Any(option => !ModelReasoningEffort.IsSupported(option.ToLowerInvariant()))
-                || (reasoningEffort is not null
-                    && !options.Any(option => string.Equals(option, reasoningEffort, StringComparison.OrdinalIgnoreCase))))
+                || options.Any(option => !ModelReasoningEffort.IsSupported(option.ToLowerInvariant())))
+            {
+                throw new InvalidOperationException(
+                    "SEREINWHILE_EFFORT_OPTIONS must list supported efforts and include the selected reasoning effort.");
+            }
+
+            foreach (string option in options)
+            {
+                string normalized = option.ToLowerInvariant();
+                if (!effortOptions.Contains(normalized, StringComparer.Ordinal))
+                {
+                    effortOptions.Add(normalized);
+                }
+            }
+        }
+
+        if (reasoningEffort is not null)
+        {
+            if (effortOptions.Count == 0)
+            {
+                effortOptions.Add(reasoningEffort);
+            }
+            else if (!effortOptions.Contains(reasoningEffort, StringComparer.Ordinal))
             {
                 throw new InvalidOperationException(
                     "SEREINWHILE_EFFORT_OPTIONS must list supported efforts and include the selected reasoning effort.");
@@ -538,6 +602,7 @@ public sealed class HostConfiguration
             cognitiveIntervalSeconds,
             promptsRoot,
             reasoningEffort,
+            effortOptions,
             imageInputEnabled,
             radarIntervalSeconds,
             radarFeeds,

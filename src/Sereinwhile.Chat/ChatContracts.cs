@@ -30,6 +30,7 @@ public enum ChatErrorCode
     DeadlineExceeded,
     StoreFailure,
     Unexpected,
+    ImageNotFound,
 }
 
 public enum ChatMessageRole
@@ -96,7 +97,21 @@ public sealed record ChatMessageRecord(
     string Content,
     IReadOnlyList<ChatSourceReference> Sources,
     DateTimeOffset CreatedAt,
-    long Sequence);
+    long Sequence)
+{
+    /// <summary>
+    /// Ordered persisted image metadata. Empty for assistant messages and for
+    /// user messages without attachments.
+    /// </summary>
+    public IReadOnlyList<ChatMessageImageReference> Images { get; init; } = [];
+
+    /// <summary>
+    /// Decoded image bytes supplied only while staging a new user message write.
+    /// Conversation reads return metadata in <see cref="Images"/> and fetch bytes
+    /// separately through the owner-scoped image endpoint.
+    /// </summary>
+    public IReadOnlyList<ChatImagePayload> ImagePayloads { get; init; } = [];
+}
 
 public sealed record ChatTurnRecord(
     string OwnerUserId,
@@ -190,9 +205,27 @@ public sealed record SendMessageCommand(
     string IdempotencyKey,
     TimeSpan Deadline,
     int MaxOutputTokens,
-    IReadOnlyList<ModelImage>? Images = null);
+    IReadOnlyList<ModelImage>? Images = null,
+    string? ReasoningEffort = null);
 
-public sealed record ChatModelOptions(string? ReasoningEffort = null);
+public sealed record ChatModelOptions(
+    string? ReasoningEffort = null,
+    IReadOnlyList<string>? EffortOptions = null);
+
+public sealed record ChatImageReadResult(
+    bool Found,
+    ChatErrorCode Error,
+    ChatMessageImageData? Image)
+{
+    public static ChatImageReadResult Success(ChatMessageImageData image) =>
+        new(true, ChatErrorCode.None, image);
+
+    public static ChatImageReadResult Missing() =>
+        new(false, ChatErrorCode.ImageNotFound, null);
+
+    public static ChatImageReadResult Failure(ChatErrorCode error) =>
+        new(false, error, null);
+}
 
 public abstract record ChatStreamEvent;
 

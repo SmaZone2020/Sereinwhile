@@ -50,6 +50,13 @@ internal static class Fixtures
     public const string RestartCompletedKey = "restart-completed-key";
     public const string RestartInterruptedKey = "restart-interrupted-key";
     public const string RestartStaleKey = "restart-stale-key";
+    public const string ImagePngBase64 = "iVBORw0KGgo=";
+    public const string ImageGifBase64 = "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+
+    public static IReadOnlyList<ModelImage> Images(params string[] base64) =>
+        base64.Select(data => new ModelImage("image/png", data)).ToArray();
+
+    public static ModelImage Gif(string base64) => new("image/gif", base64);
 
     public static ModelProviderRoute Route => new(
         Provider,
@@ -95,14 +102,18 @@ internal static class Fixtures
         Guid messageId,
         string text,
         string idempotencyKey,
-        TimeSpan? deadline = null) => new(
+        TimeSpan? deadline = null,
+        IReadOnlyList<ModelImage>? images = null,
+        string? reasoningEffort = null) => new(
             Owner,
             conversationId,
             messageId,
             text,
             idempotencyKey,
             deadline ?? TimeSpan.FromSeconds(10),
-            MaxOutputTokens);
+            MaxOutputTokens,
+            images,
+            reasoningEffort);
 }
 
 internal sealed class TestClock : IPolicyClock
@@ -165,6 +176,21 @@ internal sealed class ReservationRecordingFailureStore(IChatStore inner) : IChat
         Guid conversationId,
         CancellationToken cancellationToken = default) =>
         _inner.ReadMessagesAsync(ownerUserId, agentId, conversationId, cancellationToken);
+
+    public Task<ChatMessageImageData?> ReadMessageImageAsync(
+        string ownerUserId,
+        Guid agentId,
+        Guid conversationId,
+        Guid messageId,
+        Guid imageId,
+        CancellationToken cancellationToken = default) =>
+        _inner.ReadMessageImageAsync(
+            ownerUserId,
+            agentId,
+            conversationId,
+            messageId,
+            imageId,
+            cancellationToken);
 
     public Task<ChatTurnRecord?> ReadTurnByKeyAsync(
         string ownerUserId,
@@ -287,6 +313,21 @@ internal sealed class DelayedBeginTurnStore(IChatStore inner) : IChatStore
         CancellationToken cancellationToken = default) =>
         _inner.ReadMessagesAsync(ownerUserId, agentId, conversationId, cancellationToken);
 
+    public Task<ChatMessageImageData?> ReadMessageImageAsync(
+        string ownerUserId,
+        Guid agentId,
+        Guid conversationId,
+        Guid messageId,
+        Guid imageId,
+        CancellationToken cancellationToken = default) =>
+        _inner.ReadMessageImageAsync(
+            ownerUserId,
+            agentId,
+            conversationId,
+            messageId,
+            imageId,
+            cancellationToken);
+
     public Task<ChatTurnRecord?> ReadTurnByKeyAsync(
         string ownerUserId,
         Guid conversationId,
@@ -390,7 +431,8 @@ internal sealed class Harness
         TestClock clock,
         TestIdGenerator ids,
         bool includeRoute,
-        IChatContextSource? context)
+        IChatContextSource? context,
+        ChatModelOptions? modelOptions)
     {
         ConnectionString = connectionString;
         Handler = handler;
@@ -417,7 +459,8 @@ internal sealed class Harness
             Execution,
             clock,
             Fixtures.Authorization,
-            context);
+            context,
+            modelOptions: modelOptions);
     }
 
     public string ConnectionString { get; }
@@ -446,14 +489,16 @@ internal sealed class Harness
         TestClock? clock = null,
         TestIdGenerator? ids = null,
         bool includeRoute = true,
-        IChatContextSource? context = null) =>
+        IChatContextSource? context = null,
+        ChatModelOptions? modelOptions = null) =>
         new(
             connectionString,
             handler ?? new ScenarioHandler(),
             clock ?? new TestClock(),
             ids ?? new TestIdGenerator("checks"),
             includeRoute,
-            context);
+            context,
+            modelOptions);
 
     public async Task CreateAvailableAsync(
         Guid agentId,
@@ -757,6 +802,7 @@ internal static class DbScan
         "conversation",
         "chat_message",
         "chat_message_source",
+        "chat_message_image",
         "chat_turn",
         "chat_completion_draft",
     ];

@@ -154,7 +154,66 @@ public sealed class ChatStore : IChatStore
                     && message.ConversationId == conversationId)
                 .OrderBy(message => message.Sequence)
                 .ToListAsync(cancellationToken);
-            return (IReadOnlyList<ChatMessageRecord>)rows.Select(MapMessage).ToArray();
+            Dictionary<Guid, IReadOnlyList<ChatMessageImageReference>> images =
+                await ReadImagesAsync(
+                    context,
+                    ownerUserId,
+                    agentId,
+                    conversationId,
+                    messageId: null,
+                    cancellationToken).ConfigureAwait(false);
+            return (IReadOnlyList<ChatMessageRecord>)rows
+                .Select(row => MapMessage(
+                    row,
+                    images.TryGetValue(row.MessageId, out IReadOnlyList<ChatMessageImageReference>? found)
+                        ? found
+                        : []))
+                .ToArray();
+        }, cancellationToken);
+
+    public Task<ChatMessageImageData?> ReadMessageImageAsync(
+        string ownerUserId,
+        Guid agentId,
+        Guid conversationId,
+        Guid messageId,
+        Guid imageId,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(async context =>
+        {
+            await context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            await using DbCommand command = CreateCommand(context);
+            command.CommandText =
+                """
+                SELECT image.image_id, image.media_type, image.data
+                FROM sereinwhile.chat_message_image AS image
+                INNER JOIN sereinwhile.chat_message AS message
+                    ON message.owner_user_id = image.owner_user_id
+                    AND message.agent_id = image.agent_id
+                    AND message.conversation_id = image.conversation_id
+                    AND message.message_id = image.message_id
+                WHERE image.owner_user_id = @owner
+                  AND image.agent_id = @agent
+                  AND image.conversation_id = @conversation
+                  AND image.message_id = @message
+                  AND image.image_id = @image
+                """;
+            AddParameter(command, "owner", ownerUserId);
+            AddParameter(command, "agent", agentId);
+            AddParameter(command, "conversation", conversationId);
+            AddParameter(command, "message", messageId);
+            AddParameter(command, "image", imageId);
+            await using DbDataReader reader = await command
+                .ExecuteReaderAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            return new ChatMessageImageData(
+                reader.GetGuid(0),
+                reader.GetString(1),
+                (byte[])reader.GetValue(2));
         }, cancellationToken);
 
     public Task<ChatTurnRecord?> ReadTurnByKeyAsync(
@@ -254,6 +313,18 @@ public sealed class ChatStore : IChatStore
                             && message.ConversationId == existing.ConversationId
                             && message.MessageId == existing.UserMessageId,
                         cancellationToken);
+                IReadOnlyList<ChatMessageImageReference> existingUserImages = existingUser is null
+                    ? []
+                    : (await ReadImagesAsync(
+                        context,
+                        existing.OwnerUserId,
+                        existing.AgentId,
+                        existing.ConversationId,
+                        existing.UserMessageId,
+                        cancellationToken).ConfigureAwait(false))
+                        .TryGetValue(existing.UserMessageId, out IReadOnlyList<ChatMessageImageReference>? foundImages)
+                            ? foundImages
+                            : [];
                 ChatMessageRow? existingAssistant = existing.AssistantMessageId is null
                     ? null
                     : await context.ChatMessages
@@ -265,14 +336,21 @@ public sealed class ChatStore : IChatStore
                                 && message.ConversationId == existing.ConversationId
                                 && message.MessageId == existing.AssistantMessageId.Value,
                             cancellationToken);
+                ChatMessageRecord? existingUserRecord = existingUser is null
+                    ? null
+                    : MapMessage(existingUser, existingUserImages);
+                ChatMessageRecord? existingAssistantRecord = existingAssistant is null
+                    ? null
+                    : MapMessage(existingAssistant);
                 if (existingUser is null
-                    || !string.Equals(existingUser.Content, userMessage.Content, StringComparison.Ordinal))
+                    || !string.Equals(existingUser.Content, userMessage.Content, StringComparison.Ordinal)
+                    || !ChatImage.ImagesMatch(existingUserImages, userMessage.Images))
                 {
                     return new BeginTurnResult(
                         BeginTurnOutcome.Conflict,
                         MapTurn(existing),
-                        existingUser is null ? null : MapMessage(existingUser),
-                        existingAssistant is null ? null : MapMessage(existingAssistant),
+                        existingUserRecord,
+                        existingAssistantRecord,
                         ChatErrorCode.IdempotencyConflict);
                 }
 
@@ -281,15 +359,15 @@ public sealed class ChatStore : IChatStore
                     ? new BeginTurnResult(
                         BeginTurnOutcome.ReplayCompleted,
                         existingTurn,
-                        existingUser is null ? null : MapMessage(existingUser),
-                        existingAssistant is null ? null : MapMessage(existingAssistant),
+                        existingUserRecord,
+                        existingAssistantRecord,
                         ChatErrorCode.None,
                         PayloadMatches: true)
                     : new BeginTurnResult(
                         BeginTurnOutcome.Conflict,
                         existingTurn,
-                        existingUser is null ? null : MapMessage(existingUser),
-                        existingAssistant is null ? null : MapMessage(existingAssistant),
+                        existingUserRecord,
+                        existingAssistantRecord,
                         ChatErrorCode.IdempotencyConflict,
                         PayloadMatches: true);
             }
@@ -311,6 +389,7 @@ public sealed class ChatStore : IChatStore
                     ChatErrorCode.TurnInProgress);
             }
 
+            ValidateMessageImages(userMessage, allowPayloads: true);
             var messageRow = new ChatMessageRow
             {
                 OwnerUserId = userMessage.OwnerUserId,
@@ -323,6 +402,23 @@ public sealed class ChatStore : IChatStore
             };
             context.ChatMessages.Add(messageRow);
             await context.SaveChangesAsync(cancellationToken);
+
+            for (int ordinal = 0; ordinal < userMessage.ImagePayloads.Count; ordinal++)
+            {
+                ChatImagePayload payload = userMessage.ImagePayloads[ordinal];
+                ChatMessageImageReference reference = userMessage.Images[ordinal];
+                await context.Database.ExecuteSqlInterpolatedAsync(
+                    $"""
+                    INSERT INTO sereinwhile.chat_message_image
+                        (owner_user_id, agent_id, conversation_id, message_id,
+                         image_id, ordinal, media_type, byte_length, sha256, data)
+                    VALUES
+                        ({userMessage.OwnerUserId}, {userMessage.AgentId}, {userMessage.ConversationId},
+                         {userMessage.MessageId}, {reference.ImageId}, {ordinal}, {reference.MediaType},
+                         {reference.ByteLength}, {reference.Sha256}, {payload.Data})
+                    """,
+                    cancellationToken);
+            }
 
             var turnRow = new ChatTurnRow
             {
@@ -343,7 +439,7 @@ public sealed class ChatStore : IChatStore
             return new BeginTurnResult(
                 BeginTurnOutcome.Started,
                 MapTurn(turnRow),
-                MapMessage(messageRow, []),
+                MapMessage(messageRow, [], userMessage.Images),
                 null,
                 ChatErrorCode.None);
         }, cancellationToken);
@@ -359,7 +455,9 @@ public sealed class ChatStore : IChatStore
             if (assistantMessage.OwnerUserId != turn.OwnerUserId
                 || assistantMessage.AgentId != turn.AgentId
                 || assistantMessage.ConversationId != turn.ConversationId
-                || assistantMessage.Role != ChatMessageRole.Assistant)
+                || assistantMessage.Role != ChatMessageRole.Assistant
+                || assistantMessage.Images.Count != 0
+                || assistantMessage.ImagePayloads.Count != 0)
             {
                 throw new ChatStoreException("The assistant message does not belong to the turn.");
             }
@@ -935,16 +1033,23 @@ public sealed class ChatStore : IChatStore
             row.UpdatedAt);
 
     private static ChatMessageRecord MapMessage(ChatMessageRow row) =>
+        MapMessage(row, []);
+
+    private static ChatMessageRecord MapMessage(
+        ChatMessageRow row,
+        IReadOnlyList<ChatMessageImageReference> images) =>
         MapMessage(
             row,
             row.Sources
                 .OrderBy(source => source.Ordinal)
                 .Select(source => new ChatSourceReference(source.Title, source.Url, source.Snippet))
-                .ToArray());
+                .ToArray(),
+            images);
 
     private static ChatMessageRecord MapMessage(
         ChatMessageRow row,
-        IReadOnlyList<ChatSourceReference> sources) =>
+        IReadOnlyList<ChatSourceReference> sources,
+        IReadOnlyList<ChatMessageImageReference>? images = null) =>
         new(
             row.OwnerUserId,
             row.AgentId,
@@ -954,7 +1059,112 @@ public sealed class ChatStore : IChatStore
             row.Content,
             sources,
             row.CreatedAt,
-            row.Sequence);
+            row.Sequence)
+        {
+            Images = images ?? [],
+        };
+
+    private static void ValidateMessageImages(ChatMessageRecord message, bool allowPayloads)
+    {
+        if (message.Role != ChatMessageRole.User)
+        {
+            if (message.Images.Count != 0 || message.ImagePayloads.Count != 0)
+            {
+                throw new ChatStoreException("Only user messages may carry images.");
+            }
+
+            return;
+        }
+
+        if (message.Images.Count > ChatImage.MaximumPerMessage
+            || message.ImagePayloads.Count > ChatImage.MaximumPerMessage
+            || message.Images.Count != message.ImagePayloads.Count)
+        {
+            throw new ChatStoreException("The message image payloads are invalid.");
+        }
+
+        var identifiers = new HashSet<Guid>();
+        for (int index = 0; index < message.Images.Count; index++)
+        {
+            ChatMessageImageReference reference = message.Images[index];
+            ChatImagePayload payload = message.ImagePayloads[index];
+            if (!allowPayloads
+                || !identifiers.Add(reference.ImageId)
+                || !ChatImage.PayloadMatchesReference(reference, payload))
+            {
+                throw new ChatStoreException("The message image payloads are invalid.");
+            }
+        }
+    }
+
+    private static async Task<Dictionary<Guid, IReadOnlyList<ChatMessageImageReference>>> ReadImagesAsync(
+        AgentControlDbContext context,
+        string ownerUserId,
+        Guid agentId,
+        Guid conversationId,
+        Guid? messageId,
+        CancellationToken cancellationToken)
+    {
+        await context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using DbCommand command = CreateCommand(context);
+        string messageFilter = messageId is null ? string.Empty : " AND message_id = @message";
+        command.CommandText =
+            $"""
+            SELECT message_id, image_id, media_type, byte_length, sha256
+            FROM sereinwhile.chat_message_image
+            WHERE owner_user_id = @owner
+              AND agent_id = @agent
+              AND conversation_id = @conversation{messageFilter}
+            ORDER BY message_id, ordinal
+            """;
+        AddParameter(command, "owner", ownerUserId);
+        AddParameter(command, "agent", agentId);
+        AddParameter(command, "conversation", conversationId);
+        if (messageId is not null)
+        {
+            AddParameter(command, "message", messageId.Value);
+        }
+
+        var grouped = new Dictionary<Guid, List<ChatMessageImageReference>>();
+        await using DbDataReader reader = await command
+            .ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            Guid message = reader.GetGuid(0);
+            var reference = new ChatMessageImageReference(
+                reader.GetGuid(1),
+                reader.GetString(2),
+                reader.GetInt32(3),
+                reader.GetString(4));
+            if (!grouped.TryGetValue(message, out List<ChatMessageImageReference>? list))
+            {
+                list = [];
+                grouped.Add(message, list);
+            }
+
+            list.Add(reference);
+        }
+
+        return grouped.ToDictionary(
+            pair => pair.Key,
+            pair => (IReadOnlyList<ChatMessageImageReference>)pair.Value.ToArray());
+    }
+
+    private static DbCommand CreateCommand(AgentControlDbContext context)
+    {
+        DbCommand command = context.Database.GetDbConnection().CreateCommand();
+        command.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
+        return command;
+    }
+
+    private static void AddParameter(DbCommand command, string name, object value)
+    {
+        DbParameter parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
 
     private static ChatTurnRecord MapTurn(ChatTurnRow row) =>
         new(

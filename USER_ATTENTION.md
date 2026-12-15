@@ -1,7 +1,61 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0060 committed on local main; supervisor verified)
-Updated by: supervised Round 6 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0061 committed on local main; supervisor verified)
+Updated by: supervised Round 7 implementation, verified by supervisor
+
+## SW-0061 chat images and reasoning effort (2026-12-15)
+
+Committed locally on `main`; no push/tag/release. No vendor internals, Git
+identity, `.env`/`certs/`, Docker volumes or release files changed. Supervisor
+added and verified a global right-button drag guard (`app/rightDragGuard.ts`)
+and re-ran `node scripts/quality.mjs` and `node tests/contracts/SW-0061/runner.mjs`
+(including the new guard browser check).
+
+- **Backend persistence/API:** SQL-managed migration `13:chat-images`
+  (`0004-chat-images.sql`) adds `sereinwhile.chat_message_image` keyed by
+  owner/Agent/conversation/message/image with unique ordinal, 4-image/1.5 MB/
+  media-type checks, parent message cascade and internal SHA-256. Images are
+  persisted in the same transaction as the user message/turn; `MessageDto`
+  exposes only bounded metadata (`images: [{imageId, mediaType, byteLength}]`);
+  the owner/Agent-scoped image endpoint returns exact bytes with stored
+  `Content-Type`, `nosniff` and `no-store`; replay/conflict binds ordered image
+  content hashes and draft recovery/restart preserve images. Existing SW-0058
+  assertion that conversation JSON omits base64 remains true.
+- **Capabilities and effort:** owner-authenticated `GET /api/chat/capabilities`
+  returns image input flag, image limits/allowed types, default effort and the
+  Host `AI_EFFORT`/`SEREINWHILE_EFFORT_OPTIONS` list (no secrets/endpoints).
+  `POST /messages` accepts optional `reasoningEffort`, normalized and validated
+  pre-SSE against supported values + Host options (400 on unsupported/disabled/
+  empty; omitted uses Host default); value is passed to the provider request and
+  never logged/persisted. Existing SendMessageRequest `images` behavior and
+  image-disabled fail-closed behavior stay intact.
+- **Chat UI:** real composer uses documented Prompt Input `leadingAction` with
+  official Base Button attachment trigger (hidden native file input is OS-owned),
+  client validation (max 4, types, size from capabilities), removable previews,
+  and official Dropdown Menu + Base Button effort selector (default follows
+  capability; hidden when image input disabled or no options). User history
+  images load through the authenticated endpoint with blob URLs and localized
+  loading/error fallback; synthetic fixture gains an `images` state. en/zh-CN
+  strings added; superellipse `shape-control`/`shape-card` via documented
+  className; no visible custom controls or direct lucide imports. Dropdown Menu
+  built-in check icon and usage recorded in `config/component-registry.json` and
+  EX-0006-ICON-001.
+- **Component provenance:** rechecked `https://beui.dev/llms.txt`, Base Button
+  (updated 2026-11-25), Prompt Input (updated 2026-12-14) and Dropdown Menu
+  (updated 2026-11-30) docs on 2026-12-15; 44-file vendor snapshot/pins
+  unchanged.
+- **Verification in working tree (2026-12-15):** commands and exact outcomes are
+  recorded in `tests/contracts/SW-0061/README.md` and TODO; 17 real screenshots
+  under `tests/contracts/SW-0061/screenshots/`. Existing SW-0006/SW-0060
+  fixture baselines are unchanged (only new fixture `images` state added).
+- **Not Run:** native MAUI/WebView, real OS file-picker/IME/keyboard, physical
+  safe areas/rotation, screen reader/high-contrast/200% zoom, Docker UI smoke,
+  live/paid provider calls, release packaging.
+- **Supervisor attention:** review migration 13 check SQL/hash, shared helper
+  `ChatImage`, new fixture state, component exception scope update for official
+  Dropdown Menu built-in icons, query/route auth for image bytes, refreshed
+  SW-0056/SW-0057 migration-count expectations (13 rows), and commit atomically
+  with `Refs: SW-0061` after re-running gates.
 
 ## SW-0060 beUI + superellipse Digital Humanism foundation (2026-12-15)
 

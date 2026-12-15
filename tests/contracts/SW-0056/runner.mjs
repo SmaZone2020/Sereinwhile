@@ -40,7 +40,7 @@ const DATABASES = {
 };
 const EXPECTED_MIGRATIONS =
   "1:owner-auth,2:memory,3:profile,4:world,5:tasks,6:evolution,"
-  + "7:radar,8:cognition,9:outbox,10:inbox,11:scheduler,12:host-audit";
+  + "7:radar,8:cognition,9:outbox,10:inbox,11:scheduler,12:host-audit,13:chat-images";
 
 const children = new Set();
 let cluster;
@@ -298,7 +298,7 @@ async function phaseMigrations() {
     "SELECT count(*) FROM sereinwhile.schema_migration WHERE checksum ~ '^[0-9a-f]{64}$'",
     database,
   );
-  assert(checksumCount === "12", "all tracked migrations record a 64-hex checksum");
+  assert(checksumCount === "13", "all tracked migrations record a 64-hex checksum");
 
   const agentId = randomUUID();
   const memoryId = randomUUID();
@@ -411,7 +411,7 @@ async function phaseMigrations() {
     + "(to_regclass('sereinwhile.owner_session') IS NOT NULL)::text",
     DATABASES.admin,
   );
-  assert(adminCount === "12" && ownerTables === "true:true",
+  assert(adminCount === "13" && ownerTables === "true:true",
     "Admin init applies the tracked Host schema catalog including owner auth");
   pass("Admin init records all Host-required migrations including owner auth");
 
@@ -442,7 +442,7 @@ async function phaseMigrations() {
   assert(orderGap.code === 1 && /missing|out-of-order/i.test(orderGap.stderr + orderGap.stdout),
     "an out-of-order migration state fails closed");
   const remainingRows = await psql("SELECT count(*) FROM sereinwhile.schema_migration", mismatch);
-  assert(remainingRows === "11", "a failed order check applies no new migrations");
+  assert(remainingRows === "12", "a failed order check applies no new migrations");
   await psql(
     `INSERT INTO sereinwhile.schema_migration (version, name, checksum, applied_at)
      VALUES (5, '${savedName}', '${savedChecksum}', now())

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Npgsql;
 using Sereinwhile.Chat;
 using Sereinwhile.ControlPlane;
+using Sereinwhile.ModelProvider;
 using Sereinwhile.Persistence;
 using Sereinwhile.Policy;
 
@@ -20,7 +21,7 @@ internal static class SeedChecks
             "Missing route",
             Fixtures.MissingModel);
         await harness.CreateAvailableAsync(Fixtures.AgentTinyBudget, "Tiny budget", budget: 1);
-        await harness.CreateAvailableAsync(Fixtures.AgentRestart, "Restart agent");
+        await harness.CreateAvailableAsync(Fixtures.AgentRestart, "Restart agent", budget: 300_000);
 
         AgentCommandResult paused = await harness.Control.ChangeStatusAsync(
             new ChangeAgentStatusCommand(
@@ -54,6 +55,7 @@ internal static class SeedChecks
         await SecretScanAsync(harness, cancellationToken).ConfigureAwait(false);
         await ContextInjectionAsync(connectionString, cancellationToken).ConfigureAwait(false);
         await ContextBoundsAsync(connectionString, cancellationToken).ConfigureAwait(false);
+        await ImagePersistenceAndEffortAsync(connectionString, cancellationToken).ConfigureAwait(false);
         await SeedRestartAsync(harness, cancellationToken).ConfigureAwait(false);
 
         Console.WriteLine("PASS  SW-0017 seed checks completed");
@@ -1975,6 +1977,325 @@ internal static class SeedChecks
         Console.WriteLine("PASS  context source bounds items and characters");
     }
 
+    private static async Task ImagePersistenceAndEffortAsync(
+        string connectionString,
+        CancellationToken cancellationToken)
+    {
+        var modelOptions = new ChatModelOptions("medium", ["low", "medium", "high"]);
+        var harness = Harness.Create(
+            connectionString,
+            ids: new TestIdGenerator($"image-{Guid.NewGuid():N}"),
+            modelOptions: modelOptions);
+        Guid agentId = Guid.NewGuid();
+        await harness.CreateAvailableAsync(agentId, "Image effort agent", budget: 300_000);
+        Guid conversationId = Guid.NewGuid();
+        await harness.CreateConversationAsync(agentId, conversationId);
+
+        ModelImage png = new("image/png", Fixtures.ImagePngBase64);
+        ModelImage gif = Fixtures.Gif(Fixtures.ImageGifBase64);
+        Guid userMessageId = Guid.NewGuid();
+        int providerBefore = harness.Handler.Requests;
+        ChatRun run = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    userMessageId,
+                    "Describe images",
+                    "image-high-key",
+                    images: [png, gif],
+                    reasoningEffort: "high"),
+                cancellationToken));
+        Check.NotNull(run.Accepted, "The image turn is accepted and persisted.");
+        Check.NotNull(run.Completed, "The image turn completes.");
+        Check.Equal(2, run.Accepted!.UserMessage.Images.Count, "The accepted user message reports both images.");
+        Check.Equal("image/png", run.Accepted.UserMessage.Images[0].MediaType, "The first image media type is normalized.");
+        Check.Equal(8, run.Accepted.UserMessage.Images[0].ByteLength, "The first image byte length is reported.");
+        Check.Equal("image/gif", run.Accepted.UserMessage.Images[1].MediaType, "The second image media type is reported.");
+        Check.Equal(1, harness.Handler.Requests - providerBefore, "One provider request is made for the image turn.");
+
+        using (JsonDocument body = JsonDocument.Parse(harness.Handler.Bodies[harness.Handler.Bodies.Count - 1]))
+        {
+            Check.Equal(
+                "high",
+                body.RootElement.GetProperty("reasoning_effort").GetString() ?? string.Empty,
+                "The per-request reasoning effort reaches the provider.");
+            JsonElement messagesElement = body.RootElement.GetProperty("messages");
+            JsonElement lastMessage = messagesElement[messagesElement.GetArrayLength() - 1];
+            JsonElement content = lastMessage.GetProperty("content");
+            Check.Equal(JsonValueKind.Array, content.ValueKind, "The image turn uses multimodal content.");
+            Check.True(
+                content.EnumerateArray().Any(part =>
+                    part.GetProperty("type").GetString() == "image_url"
+                    && part.GetProperty("image_url").GetProperty("url").GetString()
+                        == $"data:image/png;base64,{Fixtures.ImagePngBase64}"),
+                "The provider receives the PNG data URL.");
+            Check.True(
+                content.EnumerateArray().Any(part =>
+                    part.GetProperty("type").GetString() == "image_url"
+                    && part.GetProperty("image_url").GetProperty("url").GetString()
+                        == $"data:image/gif;base64,{Fixtures.ImageGifBase64}"),
+                "The provider receives the GIF data URL.");
+        }
+
+        ConversationReadResult read = await harness.Chat.GetConversationAsync(
+            Fixtures.Owner,
+            conversationId,
+            cancellationToken);
+        Check.Equal(2, read.Snapshot?.Messages.Count, "The image exchange is stored as two messages.");
+        ChatMessageRecord storedUser = read.Snapshot!.Messages[0];
+        Check.Equal(2, storedUser.Images.Count, "Conversation reads return image metadata.");
+        Check.Equal(0, read.Snapshot.Messages[1].Images.Count, "Assistant messages have no images.");
+        Check.Equal(
+            run.Accepted.UserMessage.Images[0].ImageId,
+            storedUser.Images[0].ImageId,
+            "The persisted image id matches the accepted message metadata.");
+
+        ChatImageReadResult imageRead = await harness.Chat.GetMessageImageAsync(
+            Fixtures.Owner,
+            conversationId,
+            userMessageId,
+            storedUser.Images[0].ImageId,
+            cancellationToken);
+        Check.True(imageRead.Found && imageRead.Image is not null, "The owner can read the stored image bytes.");
+        Check.Equal("image/png", imageRead.Image!.MediaType, "The stored image media type is preserved.");
+        Check.True(
+            imageRead.Image.Data.SequenceEqual(Convert.FromBase64String(Fixtures.ImagePngBase64)),
+            "The stored image bytes match the uploaded bytes.");
+        ChatImageReadResult gifRead = await harness.Chat.GetMessageImageAsync(
+            Fixtures.Owner,
+            conversationId,
+            userMessageId,
+            storedUser.Images[1].ImageId,
+            cancellationToken);
+        Check.True(
+            gifRead.Found
+            && gifRead.Image is not null
+            && gifRead.Image.Data.SequenceEqual(Convert.FromBase64String(Fixtures.ImageGifBase64)),
+            "The second stored image bytes match the uploaded bytes.");
+
+        ChatImageReadResult otherOwnerImage = await harness.Chat.GetMessageImageAsync(
+            Fixtures.OtherOwner,
+            conversationId,
+            userMessageId,
+            storedUser.Images[0].ImageId,
+            cancellationToken);
+        Check.Equal(
+            ChatErrorCode.ImageNotFound,
+            otherOwnerImage.Error,
+            "A cross-owner image read is reported as not found.");
+        ChatImageReadResult wrongImage = await harness.Chat.GetMessageImageAsync(
+            Fixtures.Owner,
+            conversationId,
+            userMessageId,
+            Guid.NewGuid(),
+            cancellationToken);
+        Check.Equal(
+            ChatErrorCode.ImageNotFound,
+            wrongImage.Error,
+            "An unknown image id is reported as not found.");
+        ChatImageReadResult wrongMessage = await harness.Chat.GetMessageImageAsync(
+            Fixtures.Owner,
+            conversationId,
+            read.Snapshot.Messages[1].MessageId,
+            storedUser.Images[0].ImageId,
+            cancellationToken);
+        Check.Equal(
+            ChatErrorCode.ImageNotFound,
+            wrongMessage.Error,
+            "An image cannot be read through a different message id.");
+        Check.True(
+            await harness.ChatStore.ReadMessageImageAsync(
+                Fixtures.Owner,
+                Guid.NewGuid(),
+                conversationId,
+                userMessageId,
+                storedUser.Images[0].ImageId,
+                cancellationToken) is null,
+            "A wrong Agent scope cannot read the image.");
+        Check.True(
+            await harness.ChatStore.ReadMessageImageAsync(
+                Fixtures.OtherOwner,
+                agentId,
+                conversationId,
+                userMessageId,
+                storedUser.Images[0].ImageId,
+                cancellationToken) is null,
+            "A wrong owner scope cannot read the image.");
+
+        int providerBeforeReplay = harness.Handler.Requests;
+        ChatRun replay = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "Describe images",
+                    "image-high-key",
+                    images: [png, gif],
+                    reasoningEffort: "high"),
+                cancellationToken));
+        Check.NotNull(replay.Completed, "The same-key image turn replays as completed.");
+        Check.Equal(providerBeforeReplay, harness.Handler.Requests, "The image replay makes no provider call.");
+        ChatRun imageConflict = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "Describe images",
+                    "image-high-key",
+                    images: [png],
+                    reasoningEffort: "high"),
+                cancellationToken));
+        Check.Equal(
+            ChatErrorCode.IdempotencyConflict,
+            imageConflict.Failed?.Failure.Code,
+            "Reusing an idempotency key with different images is a conflict.");
+        Check.Equal(providerBeforeReplay, harness.Handler.Requests, "The image conflict makes no provider call.");
+
+        ChatRun defaultEffort = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "Default effort",
+                    "image-default-effort"),
+                cancellationToken));
+        Check.NotNull(defaultEffort.Completed, "The default-effort turn completes.");
+        using (JsonDocument body = JsonDocument.Parse(harness.Handler.Bodies[harness.Handler.Bodies.Count - 1]))
+        {
+            Check.Equal(
+                "medium",
+                body.RootElement.GetProperty("reasoning_effort").GetString() ?? string.Empty,
+                "An omitted effort uses the Host configured default.");
+        }
+
+        int providerBeforeInvalid = harness.Handler.Requests;
+        int messageCountBeforeInvalid = (await harness.Chat.GetConversationAsync(
+            Fixtures.Owner,
+            conversationId,
+            cancellationToken)).Snapshot?.Messages.Count ?? -1;
+        ChatRun disabledEffort = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "Disabled effort",
+                    "image-invalid-effort",
+                    reasoningEffort: "max"),
+                cancellationToken));
+        Check.Equal(
+            ChatErrorCode.InvalidRequest,
+            disabledEffort.Failed?.Failure.Code,
+            "An effort outside the Host options is rejected.");
+        ChatRun unsupportedEffort = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "Unsupported effort",
+                    "image-unsupported-effort",
+                    reasoningEffort: "extreme"),
+                cancellationToken));
+        Check.Equal(
+            ChatErrorCode.InvalidRequest,
+            unsupportedEffort.Failed?.Failure.Code,
+            "An unsupported effort value is rejected.");
+        ChatRun badDecode = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "Bad image",
+                    "image-bad-decode",
+                    images: [new ModelImage("image/png", "A===")]),
+                cancellationToken));
+        Check.Equal(
+            ChatErrorCode.InvalidRequest,
+            badDecode.Failed?.Failure.Code,
+            "Malformed base64 image padding is rejected.");
+        ChatRun tooMany = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    conversationId,
+                    Guid.NewGuid(),
+                    "Too many images",
+                    "image-too-many",
+                    images: [png, png, png, png, png]),
+                cancellationToken));
+        Check.Equal(
+            ChatErrorCode.InvalidRequest,
+            tooMany.Failed?.Failure.Code,
+            "More than four images is rejected.");
+        Check.Equal(providerBeforeInvalid, harness.Handler.Requests, "Invalid image/effort requests make no provider call.");
+        Check.Equal(
+            messageCountBeforeInvalid,
+            (await harness.Chat.GetConversationAsync(
+                Fixtures.Owner,
+                conversationId,
+                cancellationToken)).Snapshot?.Messages.Count ?? -1,
+            "Invalid image/effort requests persist no message.");
+
+        Guid draftConversation = Guid.NewGuid();
+        await harness.CreateConversationAsync(agentId, draftConversation);
+        var faulty = new DelayedBeginTurnStore(harness.ChatStore)
+        {
+            BypassBeginGate = true,
+            FailCompletion = true,
+        };
+        var draftChat = new ChatService(
+            faulty,
+            harness.AgentStore,
+            harness.Control,
+            harness.Execution,
+            harness.Clock,
+            Fixtures.Authorization,
+            modelOptions: modelOptions);
+        ChatRun draftFailed = await ChatEvents.RunAsync(
+            draftChat.SendAsync(
+                Fixtures.Send(
+                    draftConversation,
+                    Guid.NewGuid(),
+                    "Draft with image",
+                    "image-draft-key",
+                    images: [png]),
+                cancellationToken));
+        Check.Equal(
+            ChatErrorCode.StoreFailure,
+            draftFailed.Failed?.Failure.Code,
+            "The injected completion failure is reported for an image turn.");
+        CompletionRecoveryResult recovery = await harness.ChatStore.RecoverCompletionDraftsAsync(cancellationToken);
+        Check.Equal(1, recovery.Recovered, "Recovery completes the image turn draft.");
+        ConversationReadResult recovered = await harness.Chat.GetConversationAsync(
+            Fixtures.Owner,
+            draftConversation,
+            cancellationToken);
+        Check.Equal(2, recovered.Snapshot?.Messages.Count, "Recovery stores the assistant message for the image turn.");
+        Check.Equal(1, recovered.Snapshot!.Messages[0].Images.Count, "Recovery preserves the user image metadata.");
+        ChatImageReadResult recoveredImage = await harness.Chat.GetMessageImageAsync(
+            Fixtures.Owner,
+            draftConversation,
+            recovered.Snapshot.Messages[0].MessageId,
+            recovered.Snapshot.Messages[0].Images[0].ImageId,
+            cancellationToken);
+        Check.True(
+            recoveredImage.Found
+            && recoveredImage.Image is not null
+            && recoveredImage.Image.Data.SequenceEqual(Convert.FromBase64String(Fixtures.ImagePngBase64)),
+            "Recovery preserves the user image bytes.");
+        int providerAfterRecovery = harness.Handler.Requests;
+        ChatRun recoveredReplay = await ChatEvents.RunAsync(
+            harness.Chat.SendAsync(
+                Fixtures.Send(
+                    draftConversation,
+                    Guid.NewGuid(),
+                    "Draft with image",
+                    "image-draft-key",
+                    images: [png]),
+                cancellationToken));
+        Check.NotNull(recoveredReplay.Completed, "The recovered image turn replays as completed.");
+        Check.Equal(providerAfterRecovery, harness.Handler.Requests, "The recovered image replay makes no provider call.");
+        Console.WriteLine("PASS  image persistence, bounded validation, replay, recovery and per-request effort");
+    }
+
     private static async Task SeedRestartAsync(
         Harness harness,
         CancellationToken cancellationToken)
@@ -1989,9 +2310,10 @@ internal static class SeedChecks
                     Fixtures.ConversationRestart,
                     Guid.NewGuid(),
                     "Hello restart",
-                    Fixtures.RestartCompletedKey),
+                    Fixtures.RestartCompletedKey,
+                    images: [new ModelImage("image/png", Fixtures.ImagePngBase64)]),
                 cancellationToken));
-        Check.NotNull(completed.Completed, "The restart conversation has a completed turn.");
+        Check.NotNull(completed.Completed, "The restart conversation has a completed turn with an image.");
 
         ChatRun interrupted = await ChatEvents.RunAsync(
             harness.Chat.SendAsync(

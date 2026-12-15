@@ -3,13 +3,13 @@
   "exceptions": [
     {
       "id": "EX-0006-ICON-001",
-      "task": "SW-0006, SW-0017",
+      "task": "SW-0006, SW-0017, SW-0061",
       "policy": "Gravity UI Icons only",
-      "component": "beui-prompt-input",
-      "scope": "lucide-react icons rendered inside the official Prompt Input",
-      "reason": "Prompt Input renders its send, stop, plus and chevron icons internally. Replacing them would require modifying official component internals, which the component policy forbids.",
-      "approval": "Explicit user instruction in the SW-0006 task on 2026-12-12 approved the official beUI Prompt Input with its built-in icons for the chat UI. The SW-0017 task explicitly approved reusing that same component and its built-in icons for the real chat composer.",
-      "limits": "SW-0006 fixture and SW-0017 real chat only. App-owned icons remain @gravity-ui/icons. No other lucide-react icons are imported, and the component source is not modified.",
+      "component": "beui-prompt-input, beui-dropdown-menu",
+      "scope": "lucide-react icons rendered inside the official Prompt Input and official Dropdown Menu",
+      "reason": "Prompt Input and Dropdown Menu render their send, stop, plus, chevron and check icons internally. Replacing them would require modifying official component internals, which the component policy forbids.",
+      "approval": "Explicit user instruction in the SW-0006 task on 2026-12-12 approved the official beUI Prompt Input with its built-in icons for the chat UI. The SW-0017 task explicitly approved reusing that same component and its built-in icons for the real chat composer. The SW-0061 task explicitly approved using the already-vendored authorized official Base Button, Prompt Input, Dropdown Menu, Tooltip and Magnetic components for the chat image and reasoning-effort controls; Dropdown Menu's built-in check icon is rendered internally.",
+      "limits": "SW-0006 fixture, SW-0017 real chat and SW-0061 real chat image/effort controls only. App-owned icons remain @gravity-ui/icons. No other lucide-react icons are imported, and the component source is not modified.",
       "reviewAfter": "Before broader icon use or any import outside the official Prompt Input."
     }
   ]

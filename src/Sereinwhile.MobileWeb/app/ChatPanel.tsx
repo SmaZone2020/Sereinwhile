@@ -3,7 +3,7 @@ import { Button } from "@/components/motion/button";
 import { PromptInput } from "@/components/agents/prompt-input";
 import { cn } from "@/lib/utils";
 import type { FixtureState } from "./fixtures";
-import { longDraft, messagesFor } from "./fixtures";
+import { fixtureImageDataUrl, longDraft, messagesFor } from "./fixtures";
 import { locale } from "./i18n";
 
 interface ChatPanelProps {
@@ -51,7 +51,7 @@ export function ChatPanel({ state, variant }: ChatPanelProps) {
             </div>
           ) : (
             <ol className="flex flex-col">
-              {messages.map((message) => (
+              {messages.map((message, index) => (
                 <li
                   key={message.id}
                   className="message-reveal border-b border-border py-3 first:pt-0 last:border-b-0"
@@ -59,6 +59,14 @@ export function ChatPanel({ state, variant }: ChatPanelProps) {
                   <p className="text-xs text-muted-foreground">
                     {message.role === "user" ? locale.you : locale.appName}
                   </p>
+                  {state === "images" && message.role === "user" && index === 0 ? (
+                    <img
+                      src={fixtureImageDataUrl}
+                      alt={locale.fixture}
+                      className="shape-small mt-2 block h-auto max-h-40 w-auto max-w-full border border-border"
+                      data-fixture-image="true"
+                    />
+                  ) : null}
                   <p className="mt-1 text-sm leading-6 text-break">
                     {message.body}
                   </p>

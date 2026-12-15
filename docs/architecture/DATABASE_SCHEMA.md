@@ -1,6 +1,6 @@
 # Database Schema
 
-Status: current on local `main` after SW-0057 (tracked SQL migrations including host audit, owner-authenticated management/audit/health, bounded retention and Option A reconciliation; includes the merged SW-0037 completion-draft table).
+Status: current on local `main` after SW-0061 (tracked SQL migrations including host audit and persisted chat images, owner-authenticated management/audit/health, bounded retention and Option A reconciliation; includes the merged SW-0037 completion-draft table).
 
 Owner: `Sereinwhile.Persistence`, through `AgentControlDbContext`. Source of truth:
 
@@ -17,7 +17,7 @@ This document describes the schema the migrations actually create. If this docum
 - All application tables live in schema `sereinwhile`. EF Core migrations create the schema (`InitialAgentControlPlane` calls `EnsureSchema`).
 - EF migration history is pinned to `public."__EFMigrationsHistory"` by `MigrationsHistoryTable("__EFMigrationsHistory", "public")` in `AgentControlStore` and `AgentControlDbContextFactory`. It is the only object the context expects outside `sereinwhile`.
 - `AgentControlDbContext` is the only relational writer (ADR-0006). No other adapter writes these tables.
-- Thirteen EF-managed tables exist (including `chat_completion_draft` from SW-0037) and are tracked in `public."__EFMigrationsHistory"` as before. SW-0056 adds a tracked ordered SQL migration runner (`Sereinwhile.Schema`) that records SQL-managed schemas in `sereinwhile.schema_migration`: owner auth (SW-0055 `0002-owner-auth.sql`), memory, profile, world, tasks, evolution, Radar, cognition, outbox, inbox and scheduler (SW-0012 `0001-scheduler.sql`); SW-0057 appends version 12 `host-audit` (`0003-host-audit.sql`). The Host startup and Admin migration commands apply EF migrations first and then this ordered catalog. The individual embedded schema `ApplyAsync` methods remain usable by existing fixtures/tests; they are not the Host startup path. No outbox, projection, event, scheduler, owner-auth, host-audit or adapter table is part of the EF model.
+- Thirteen EF-managed tables exist (including `chat_completion_draft` from SW-0037) and are tracked in `public."__EFMigrationsHistory"` as before. SW-0056 adds a tracked ordered SQL migration runner (`Sereinwhile.Schema`) that records SQL-managed schemas in `sereinwhile.schema_migration`: owner auth (SW-0055 `0002-owner-auth.sql`), memory, profile, world, tasks, evolution, Radar, cognition, outbox, inbox and scheduler (SW-0012 `0001-scheduler.sql`); SW-0057 appends version 12 `host-audit` (`0003-host-audit.sql`) and SW-0061 appends version 13 `chat-images` (`0004-chat-images.sql`). The Host startup and Admin migration commands apply EF migrations first and then this ordered catalog. The individual embedded schema `ApplyAsync` methods remain usable by existing fixtures/tests; they are not the Host startup path. No outbox, projection, event, scheduler, owner-auth, host-audit, chat-image or adapter table is part of the EF model.
 - The ownership/tenant key is `owner_user_id` (text) on every table except `budget_usage_receipt`, which is scoped only through its `reservation_id`. There is no separate `tenant` table. Agent scope is the pair `(owner_user_id, agent_id)`; conversation scope is `(owner_user_id, agent_id, conversation_id)`.
 - Enum-like values are stored as text and constrained by `CHECK` constraints. Timestamps are `timestamp with time zone` (`timestamptz`) and are written as UTC.
 - Column type shorthand below: `text`, `uuid`, `bigint`, `integer`, `boolean`, `timestamptz`, `varchar(n)`.
@@ -34,6 +34,7 @@ This document describes the schema the migrations actually create. If this docum
 | Control plane | `agent_instance`, `agent_grant`, `agent_budget_allocation`, `agent_command_receipt`, `agent_audit_event` | composite keys, except audit |
 | Budget ledger | `budget_partition`, `budget_reservation`, `budget_usage_receipt` | partition composite, reservation id, receipt = reservation id |
 | Chat | `conversation`, `chat_message`, `chat_message_source`, `chat_turn` | composite, except turn |
+| Chat images (SW-0061, SQL-managed) | `chat_message_image` | owner/Agent/conversation/message/image id |
 | Completion recovery (SW-0037) | `chat_completion_draft` | turn id |
 | Scheduler | `scheduler_agent`, `scheduler_wake`, `scheduler_checkpoint` | composite; checkpoint and budget use owner/Agent keys |
 | Memory adapter | `memory_fact`, `memory_derived_from` | fact composite; derived composite with FK |
@@ -43,7 +44,7 @@ This document describes the schema the migrations actually create. If this docum
 | Radar adapter | `radar_topic`, `radar_discovery` | owner/Agent/topic (and discovery) |
 | Evolution adapter | `evolution_proposal`, `evolution_experiment` | owner/Agent keys; experiment FK to proposal |
 
-Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source`; `conversation` -> `chat_turn`. The completion draft cascades from `chat_turn`.
+Dependency order: `agent_instance` -> `agent_budget_allocation` -> `budget_partition` -> `budget_reservation` -> `budget_usage_receipt`; `agent_instance` -> `conversation` -> `chat_message` -> `chat_message_source` and `chat_message_image`; `conversation` -> `chat_turn`. The completion draft cascades from `chat_turn`.
 
 Every table except `budget_usage_receipt` carries `owner_user_id`. Where it is part of the primary key it is shown as the first key column. `budget_reservation`, `budget_usage_receipt` and `chat_turn` have single-column primary keys; `budget_reservation` and `chat_turn` still carry `owner_user_id` and are scoped by their composite foreign key, while `budget_usage_receipt` is reachable only through `reservation_id`.
 
@@ -55,12 +56,12 @@ Purpose: ordered tracking record for every SQL-managed Host schema migration. EF
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `version` | integer | no | primary key; catalog order 1-12 |
+| `version` | integer | no | primary key; catalog order 1-13 |
 | `name` | text | no | unique, bounded migration name |
 | `checksum` | text | no | 64-hex SHA-256 of the embedded SQL normalized to LF |
 | `applied_at` | timestamptz | no | UTC time the migration was recorded |
 
-- Catalog order: `1:owner-auth`, `2:memory`, `3:profile`, `4:world`, `5:tasks`, `6:evolution`, `7:radar`, `8:cognition`, `9:outbox`, `10:inbox`, `11:scheduler`, `12:host-audit`.
+- Catalog order: `1:owner-auth`, `2:memory`, `3:profile`, `4:world`, `5:tasks`, `6:evolution`, `7:radar`, `8:cognition`, `9:outbox`, `10:inbox`, `11:scheduler`, `12:host-audit`, `13:chat-images`.
 - The runner serializes concurrent starters with a PostgreSQL session advisory lock. Existing rows are verified by version, name and checksum; unknown/newer rows, name/checksum mismatches, missing lower versions before a recorded later version, duplicate/out-of-order plans and failed scripts all fail closed. A failed script writes no record and its own `BEGIN/COMMIT` rolls back its DDL.
 - An already-populated volume without `schema_migration` (previous Host/Admin startup) is adopted safely: each idempotent embedded script runs once, existing tables/data are left intact (`IF NOT EXISTS` only), then the rows are recorded. Existing EF chat migrations are not rewritten and their history is not modified.
 
@@ -114,6 +115,33 @@ Purpose: durable owner-scoped host audit for management mutations, tool executio
 - Primary key: `audit_id`. Index: `(owner_user_id, occurred_at DESC, audit_id DESC)` for owner-scoped pagination.
 - Management mutations pre-insert a `Pending` row before the control-plane write and update its outcome afterward; an unavailable audit store fails closed with 503 `AuditUnavailable`. Auth/tool/radar audit rows are append-only best effort.
 - `SW-0056` retention does not delete `host_audit_event`; future retention/export policy must keep audit metadata bounded and owner-scoped.
+
+### 2.0c Chat image table (SW-0061)
+
+Created by the idempotent embedded SQL `src/Sereinwhile.Persistence/Sql/0004-chat-images.sql` through `ChatImageSchema.ApplyAsync` and tracked as migration `13:chat-images` in the Host/Admin catalog. It does not alter any EF-managed table, so existing volumes keep all chat data.
+
+#### `sereinwhile.chat_message_image`
+
+Purpose: durable decoded user-message image bytes ordered within one persisted user message, scoped by owner, Agent, conversation and message. Bounded to validated PNG/JPEG/WebP/GIF inputs with a hard decoded byte cap.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` | text | no | owner scope |
+| `agent_id` | uuid | no | Agent scope |
+| `conversation_id` | uuid | no | conversation scope |
+| `message_id` | uuid | no | user message id |
+| `image_id` | uuid | no | opaque persisted image id |
+| `ordinal` | integer | no | 0-3 display/provider order |
+| `media_type` | text | no | `image/png`, `image/jpeg`, `image/webp`, `image/gif` |
+| `byte_length` | integer | no | 1-1,500,000; must equal `octet_length(data)` |
+| `sha256` | text | no | 64-hex SHA-256 used for idempotency payload binding; not exposed by API |
+| `data` | bytea | no | decoded image bytes |
+
+- Primary key: `(owner_user_id, agent_id, conversation_id, message_id, image_id)`.
+- Unique: `(owner_user_id, agent_id, conversation_id, message_id, ordinal)` for stable order.
+- Foreign key: `(owner_user_id, agent_id, conversation_id, message_id)` -> `chat_message` (`ON DELETE CASCADE`).
+- Checks: ordinal 0-3, media type allowlist, byte length/octet length equality and 1-1,500,000 bound, 64-char hash.
+- Conversation reads return only metadata (`imageId`, `mediaType`, `byteLength`) from this table; bytes are fetched through the owner/Agent-scoped image endpoint. Raw base64 is never stored.
 
 ### 2.1 Control plane
 
@@ -356,6 +384,10 @@ Purpose: user and assistant message content, plus display ordering.
 - Checks: `role IN ('User','Assistant')`.
 - Indexes: unique `(owner_user_id, conversation_id, sequence)`. The identity column gives a database-assigned order; the unique index makes it unambiguous per conversation.
 - `content` has no database length limit.
+
+#### `sereinwhile.chat_message_image`
+
+Created by the SQL-managed migration `13:chat-images` (see section 2.0c). It stores decoded user image bytes and metadata keyed by the parent `chat_message` and cascades with it. It is not part of the EF model or EF migration history.
 
 #### `sereinwhile.chat_message_source`
 
@@ -842,7 +874,7 @@ Migrations are additive and append-only in schema terms. Each EF migration has a
 
 ## 5. Transaction and ownership notes
 
-- Begin turn: `ChatStore.BeginTurnAsync` runs in one transaction and takes the per-conversation advisory transaction lock. It checks the idempotency key, rejects a second Pending turn, inserts the user `chat_message`, inserts the Pending `chat_turn`, updates `conversation.updated_at`, and commits. This commit happens before any provider call.
+- Begin turn: `ChatStore.BeginTurnAsync` runs in one transaction and takes the per-conversation advisory transaction lock. It checks the idempotency key (binding text and ordered image payload identity), rejects a second Pending turn, inserts the user `chat_message`, inserts any validated `chat_message_image` rows, inserts the Pending `chat_turn`, updates `conversation.updated_at`, and commits. This commit happens before any provider call.
 - Provider work is outside the database transaction. The model execution path owns its own ledger transactions.
 - Usage receipt: after provider usage is validated, `SaveUsageReceiptAsync` writes `budget_usage_receipt` in its own transaction (it locks the reservation row and requires `execution_started`), then commits.
 - Settlement: `SettleAsync` locks the partition and reservation, applies the counters, and commits in a separate transaction. Receipt and settlement are separate commits; a failure between them is recoverable from the receipt.
@@ -855,7 +887,7 @@ Migrations are additive and append-only in schema terms. Each EF migration has a
 ## 6. Operational notes
 
 - Backup/restore is not a substitute for an outbox. No outbox or consumer is part of the EF model, so restoring a backup can lose commits made after the backup and cannot replay them. Do not describe restore as event delivery. The SW-0038 library provides an outbox producer/consumer over separate test SQL, not over these EF tables.
-- Schema changes are additive. Apply them by starting the Host or by running an Admin command that migrates (including `init`); the Host/Admin path runs `AgentControlStore.MigrateAsync` and then `HostSchemaMigrations.ApplyAsync` (the ordered SQL catalog). Do not hand-edit `public."__EFMigrationsHistory"` or `sereinwhile.schema_migration`. Downgrades are not automated, and the `AddPendingTurnUniqueness` row repair is one-way. The owner-auth tables contain only hashes; back up the database to keep owner access settings.
+- Schema changes are additive. Apply them by starting the Host or by running an Admin command that migrates (including `init`); the Host/Admin path runs `AgentControlStore.MigrateAsync` and then `HostSchemaMigrations.ApplyAsync` (the ordered SQL catalog). Do not hand-edit `public."__EFMigrationsHistory"` or `sereinwhile.schema_migration`. Downgrades are not automated, and the `AddPendingTurnUniqueness` row repair is one-way. The owner-auth tables contain only hashes; `chat_message_image` stores decoded user image bytes. Back up the database to keep owner access settings and image history.
 - SW-0056 adds bounded, explicitly opt-in retention via Admin `retention [--apply]` (dry-run default; `--days` 1-3650 default 30, `SEREINWHILE_RETENTION_DAYS`; `--batch-size` 1-10000 default 500, `SEREINWHILE_RETENTION_BATCH_SIZE`; `--max-batches` 1-1000 default 20). Back up the database before `--apply`. All criteria are owner/tenant-scoped and delete in bounded batches:
   - `outbox`: processed rows for the owner tenant with `processed_at` older than the cutoff; their `projection_effect` and `consumer_receipt` rows are deleted first in the same transaction. Unprocessed outbox rows are never deleted.
   - `cognitive_event`: rows for the owner with `recorded_at` older than the cutoff; `cognitive_state` and `cognitive_commit` are never deleted.
@@ -864,7 +896,7 @@ Migrations are additive and append-only in schema terms. Each EF migration has a
   - Domain and ledger tables are never touched: `agent_*`, `conversation`, `chat_message*`, `chat_turn`, `chat_completion_draft`, `budget_*`, `memory_*`, `profile_*`, `world_*`, `task*`, `evolution_*`, `scheduler_*`, `owner_*`, `host_audit_event`, `schema_migration`, `tenant` and other tables not listed above. Retention logs only row counts and typed criteria through JSON output; it never logs message/payload content.
 - The ledger tables hold identifiers, scope descriptors, counters, prices and usage only. They must not receive prompts, completions, credentials, connection strings or provider responses.
 - `agent_instance.secret_key_name` is a name/reference, not the secret value. The schema has no secret column.
-- User and assistant text lives in `chat_message.content`; source metadata lives in `chat_message_source`; `chat_turn` holds turn state, error, reservation linkage and usage, not message bodies. Backup, retention and access review must cover the chat tables, because they contain user and assistant text.
+- User and assistant text lives in `chat_message.content`; source metadata lives in `chat_message_source`; persisted user image bytes and metadata live in `chat_message_image`; `chat_turn` holds turn state, error, reservation linkage and usage, not message bodies. Backup, retention and access review must cover the chat tables, because they contain user and assistant text plus user-provided image bytes. Retention does not delete these tables.
 - Audit (`agent_audit_event`, `host_audit_event`), control-plane receipt and ledger tables remain append-only by convention and have no cleanup job. SW-0056 retention covers only the five event/projection targets listed above; no partitioning is implemented.
 - Counter updates depend on row locks and the `version` columns. Direct SQL edits can violate the check constraints or skew the ledger; use the application paths.
 

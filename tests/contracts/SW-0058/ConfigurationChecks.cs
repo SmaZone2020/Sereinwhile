@@ -21,6 +21,7 @@ internal static class ConfigurationChecks
             env.SetBase();
             HostConfiguration configuration = HostConfiguration.Load();
             Check.True(configuration.ReasoningEffort is null, "reasoning effort defaults to unset");
+            Check.Equal(0, configuration.EffortOptions.Count, "effort options default empty");
             Check.False(configuration.ImageInputEnabled, "image input defaults to disabled");
             Check.True(configuration.RadarFeeds.Count == 0, "Radar feeds default empty");
             Check.True(configuration.RadarIntervalSeconds is null, "Radar loop defaults disabled");
@@ -35,7 +36,46 @@ internal static class ConfigurationChecks
             env.Set("SEREINWHILE_IMAGE_INPUT", "1");
             HostConfiguration configuration = HostConfiguration.Load();
             Check.Equal("medium", configuration.ReasoningEffort ?? string.Empty, "reasoning effort normalized lowercase");
+            Check.Equal(3, configuration.EffortOptions.Count, "effort options parsed");
+            Check.Equal("low", configuration.EffortOptions[0], "first effort option");
+            Check.Equal("medium", configuration.EffortOptions[1], "second effort option");
+            Check.Equal("high", configuration.EffortOptions[2], "third effort option");
             Check.True(configuration.ImageInputEnabled, "image input enabled by 1");
+            Check.True(
+                configuration.TryValidateReasoningEffort(null, out string? omitted, out string? omittedError)
+                    && omitted is null
+                    && omittedError is null,
+                "omitted effort is accepted");
+            Check.True(
+                configuration.TryValidateReasoningEffort(" HiGh ", out string? normalized, out string? error)
+                    && normalized == "high"
+                    && error is null,
+                "configured effort is normalized and accepted");
+            Check.False(
+                configuration.TryValidateReasoningEffort("max", out string? rejectedMax, out string? disabledError),
+                "supported effort outside host options is rejected");
+            Check.True(rejectedMax is null, "rejected effort has no normalized value");
+            Check.Contains(
+                "not enabled",
+                disabledError ?? string.Empty,
+                "supported effort outside host options is rejected clearly");
+            Check.False(
+                configuration.TryValidateReasoningEffort("extreme", out string? rejectedExtreme, out string? unsupportedError),
+                "unsupported effort is rejected");
+            Check.True(rejectedExtreme is null, "unsupported effort has no normalized value");
+            Check.Contains(
+                "not supported",
+                unsupportedError ?? string.Empty,
+                "unsupported effort is rejected clearly");
+        }
+
+        using (var env = new EnvScope())
+        {
+            env.SetBase();
+            env.Set("SEREINWHILE_REASONING_EFFORT", "high");
+            HostConfiguration configuration = HostConfiguration.Load();
+            Check.Equal(1, configuration.EffortOptions.Count, "single default effort becomes the option list");
+            Check.Equal("high", configuration.EffortOptions[0], "default effort is advertised");
         }
 
         using (var env = new EnvScope())

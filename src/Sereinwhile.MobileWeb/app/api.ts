@@ -6,12 +6,21 @@ export interface SourceReference {
   snippet?: string | null;
 }
 
+export interface MessageImage {
+  imageId: string;
+  mediaType: string;
+  byteLength: number;
+  /** Client-only data URL used to preview an optimistic turn before acceptance. */
+  previewUrl?: string;
+}
+
 export interface ChatMessage {
   messageId: string;
   role: "user" | "assistant";
   content: string;
   createdAt: string;
   sources: SourceReference[];
+  images: MessageImage[];
 }
 
 export interface ChatTurn {
@@ -75,6 +84,20 @@ export interface Usage {
   inputTokens: number;
   outputTokens: number;
   totalTokens: number;
+}
+
+export interface ChatCapabilities {
+  imageInputEnabled: boolean;
+  maxImagesPerMessage: number;
+  maxImageBytes: number;
+  allowedImageMediaTypes: string[];
+  defaultReasoningEffort: string | null;
+  effortOptions: string[];
+}
+
+export interface SendImageInput {
+  mediaType: string;
+  base64Data: string;
 }
 
 export interface ChatFailure {
@@ -158,6 +181,28 @@ export async function listAgents(signal?: AbortSignal): Promise<ChatAgent[]> {
   return body.agents;
 }
 
+export async function getChatCapabilities(
+  signal?: AbortSignal,
+): Promise<ChatCapabilities> {
+  return requestJson<ChatCapabilities>("/api/chat/capabilities", { signal });
+}
+
+export async function fetchMessageImage(
+  conversationId: string,
+  messageId: string,
+  imageId: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const response = await fetch(
+    `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/images/${encodeURIComponent(imageId)}`,
+    { signal, headers: { accept: "image/*" } },
+  );
+  if (!response.ok) {
+    throw await readError(response);
+  }
+  return response.blob();
+}
+
 export async function listConversations(
   agentId: string,
   signal?: AbortSignal,
@@ -211,6 +256,8 @@ export interface SendMessageBody {
   messageId: string;
   text: string;
   idempotencyKey: string;
+  images?: SendImageInput[];
+  reasoningEffort?: string;
 }
 
 export async function streamMessage(

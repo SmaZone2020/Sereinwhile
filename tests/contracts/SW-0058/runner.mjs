@@ -665,12 +665,32 @@ async function phaseMain() {
     ...providerRouteEnv(providerPort),
     SEREINWHILE_IMAGE_INPUT: "1",
     SEREINWHILE_REASONING_EFFORT: "medium",
+    SEREINWHILE_EFFORT_OPTIONS: "low,medium,high",
   }));
   const origin2 = `http://127.0.0.1:${port2}`;
   try {
     await waitForHealth(host2);
     const me = await request(host2.baseUrl, "api/auth/me", { cookie: cookie.cookie });
     assert(me.status === 200 && me.body?.authenticated === true, "owner session persists across Host restart");
+
+    const deniedCapabilities = await request(host2.baseUrl, "api/chat/capabilities");
+    assert(deniedCapabilities.status === 401,
+      `capabilities require owner auth (${deniedCapabilities.status})`);
+    const capabilities = await request(host2.baseUrl, "api/chat/capabilities", { cookie: cookie.cookie });
+    assert(capabilities.status === 200
+      && capabilities.body?.imageInputEnabled === true
+      && capabilities.body?.maxImagesPerMessage === 4
+      && capabilities.body?.maxImageBytes === 1500000
+      && Array.isArray(capabilities.body?.allowedImageMediaTypes)
+      && capabilities.body.allowedImageMediaTypes.join(",") === "image/png,image/jpeg,image/webp,image/gif"
+      && capabilities.body?.defaultReasoningEffort === "medium"
+      && Array.isArray(capabilities.body?.effortOptions)
+      && capabilities.body.effortOptions.join(",") === "low,medium,high",
+    `owner chat capabilities are bounded: ${capabilities.status} ${capabilities.text}`);
+    for (const forbidden of [SECRET_VALUE, SECRET_NAME, CREDENTIAL, "endpoint", "price"]) {
+      assert(!capabilities.text.includes(forbidden),
+        `capabilities expose no secret/endpoint/price field '${forbidden}'`);
+    }
 
     const conversationId = randomUUID();
     const conversation = await request(host2.baseUrl, `api/agents/${agentA}/conversations`, {
@@ -732,7 +752,53 @@ async function phaseMain() {
     assert(history.body.messages[0].content === "Describe image"
       && history.body.messages[1].content === "Synthetic vision answer.",
       "conversation history persists user and assistant text");
+    const storedImages = history.body.messages[0].images;
+    assert(Array.isArray(storedImages) && storedImages.length === 1
+      && typeof storedImages[0].imageId === "string"
+      && storedImages[0].mediaType === "image/png"
+      && storedImages[0].byteLength === 8,
+    `conversation history returns bounded image metadata: ${history.text.slice(0, 400)}`);
+    assert(Array.isArray(history.body.messages[1].images) && history.body.messages[1].images.length === 0,
+      "assistant messages carry no image metadata");
     assert(!history.text.includes(IMAGE_BASE64), "conversation history does not persist image payload");
+
+    const imagePath = `api/conversations/${conversationId}/messages/${history.body.messages[0].messageId}`
+      + `/images/${storedImages[0].imageId}`;
+    const imageResponse = await fetch(`${host2.baseUrl}${imagePath}`, {
+      headers: { cookie: cookie.cookie },
+      redirect: "error",
+      signal: AbortSignal.timeout(30_000),
+    });
+    const imageBytes = Buffer.from(await imageResponse.arrayBuffer());
+    assert(imageResponse.status === 200, `stored image endpoint returned ${imageResponse.status}`);
+    assert(imageResponse.headers.get("content-type") === "image/png",
+      `stored image content type (${imageResponse.headers.get("content-type")})`);
+    assert(imageResponse.headers.get("x-content-type-options") === "nosniff",
+      "stored image endpoint sends nosniff");
+    assert(imageResponse.headers.get("cache-control") === "no-store",
+      `stored image endpoint sends no-store (${imageResponse.headers.get("cache-control")})`);
+    assert(imageBytes.equals(Buffer.from(IMAGE_BASE64, "base64")),
+      "stored image endpoint returns the exact uploaded bytes");
+    const imageUnauthorized = await fetch(`${host2.baseUrl}${imagePath}`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(30_000),
+    });
+    assert(imageUnauthorized.status === 401,
+      `stored image endpoint requires owner auth (${imageUnauthorized.status})`);
+    const imageMissing = await request(
+      host2.baseUrl,
+      `api/conversations/${conversationId}/messages/${history.body.messages[0].messageId}/images/${randomUUID()}`,
+      { cookie: cookie.cookie },
+    );
+    assert(imageMissing.status === 404 && imageMissing.body?.error === "ImageNotFound",
+      `missing image returns typed 404 (${imageMissing.status}: ${imageMissing.text})`);
+    const imageWrongConversation = await request(
+      host2.baseUrl,
+      `api/conversations/${randomUUID()}/messages/${history.body.messages[0].messageId}/images/${storedImages[0].imageId}`,
+      { cookie: cookie.cookie },
+    );
+    assert(imageWrongConversation.status === 404,
+      `cross-conversation image lookup is reported not found (${imageWrongConversation.status})`);
 
     const providerCountBeforeInvalid = capture.count;
     const invalidCases = [
@@ -795,6 +861,62 @@ async function phaseMain() {
     });
     assert(historyAfterInvalid.body?.messages?.length === 2, "invalid image requests persist no message");
     pass("image input validation and reasoning-effort serialization through Host chat");
+
+    const effortConversationId = randomUUID();
+    const effortConversation = await request(host2.baseUrl, `api/agents/${agentA}/conversations`, {
+      method: "POST",
+      cookie: cookie.cookie,
+      origin: origin2,
+      body: { conversationId: effortConversationId, title: "Per-request effort" },
+    });
+    assert(effortConversation.status === 200, "effort conversation created");
+    const captureBeforeEffort = await readCapture(providerCapturePath);
+    const effortSend = await request(host2.baseUrl, `api/conversations/${effortConversationId}/messages`, {
+      method: "POST",
+      cookie: cookie.cookie,
+      origin: origin2,
+      body: {
+        messageId: randomUUID(),
+        text: "Use high effort",
+        idempotencyKey: "sw0058-effort-high",
+        reasoningEffort: "high",
+      },
+    });
+    assert(effortSend.status === 200 && parseSseEvents(effortSend.text).some((event) => event.type === "completed"),
+      `per-request high effort stream completes: ${effortSend.text.slice(0, 300)}`);
+    const captureAfterEffort = await readCapture(providerCapturePath);
+    assert(captureAfterEffort.count === captureBeforeEffort.count + 1
+      && captureAfterEffort.body?.reasoning_effort === "high",
+    `per-request reasoning effort reaches provider: ${JSON.stringify(captureAfterEffort.body?.reasoning_effort)}`);
+    for (const [label, effort] of [
+      ["unsupported", "extreme"],
+      ["disabled", "max"],
+      ["empty", ""],
+    ]) {
+      const rejected = await request(host2.baseUrl, `api/conversations/${effortConversationId}/messages`, {
+        method: "POST",
+        cookie: cookie.cookie,
+        origin: origin2,
+        body: {
+          messageId: randomUUID(),
+          text: "Bad effort",
+          idempotencyKey: `sw0058-effort-${label}`,
+          reasoningEffort: effort,
+        },
+      });
+      assert(rejected.status === 400 && rejected.body?.error === "InvalidRequest"
+        && typeof rejected.body?.message === "string" && rejected.body.message.length > 0,
+      `${label} reasoning effort rejected before SSE (${rejected.status}: ${rejected.text})`);
+    }
+    const captureAfterRejected = await readCapture(providerCapturePath);
+    assert(captureAfterRejected.count === captureAfterEffort.count,
+      "rejected reasoning effort makes no provider call");
+    const effortHistory = await request(host2.baseUrl, `api/conversations/${effortConversationId}`, {
+      cookie: cookie.cookie,
+    });
+    assert(effortHistory.body?.messages?.length === 2,
+      "rejected reasoning effort persists no message");
+    pass("per-request reasoning effort validation and provider forwarding through Host chat");
   } finally {
     await stopHost(host2);
   }
@@ -1960,6 +2082,17 @@ async function checkWorldWatcher(host, cookie, watchDocs, watchOther, agentA) {
 }
 
 async function checkImageDisabled(host, cookie, origin, capturePath) {
+  const capabilities = await request(host.baseUrl, "api/chat/capabilities", { cookie: cookie.cookie });
+  assert(capabilities.status === 200
+    && capabilities.body?.imageInputEnabled === false
+    && capabilities.body?.maxImagesPerMessage === 4
+    && capabilities.body?.maxImageBytes === 1500000
+    && Array.isArray(capabilities.body?.allowedImageMediaTypes)
+    && capabilities.body.allowedImageMediaTypes.length === 4
+    && capabilities.body?.defaultReasoningEffort == null
+    && Array.isArray(capabilities.body?.effortOptions)
+    && capabilities.body.effortOptions.length === 0,
+  `default capabilities are disabled and bounded: ${capabilities.status} ${capabilities.text}`);
   const response = await request(host.baseUrl, `api/conversations/${randomUUID()}/messages`, {
     method: "POST",
     cookie: cookie.cookie,

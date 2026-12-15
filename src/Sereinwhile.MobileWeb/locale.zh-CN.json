@@ -131,6 +131,32 @@
     "retry": "重试",
     "restoredDraft": "草稿未保存，已恢复。",
     "reservationRetained": "由于提供方结果不明确，预算仍处于预留状态。",
+    "images": {
+      "attach": "添加图片",
+      "attachedLabel": "已添加的图片",
+      "previewAlt": "{name} 的预览",
+      "remove": "移除 {name}",
+      "loading": "正在加载图片…",
+      "unavailable": "图片不可用",
+      "attachedAlt": "附加的 {type} 图片",
+      "unsupportedType": "不支持的图片类型：{type}。",
+      "unknownType": "未知",
+      "tooLarge": "每张图片不能超过 {maxMb} MB。",
+      "tooMany": "最多可添加 {max} 张图片。",
+      "readFailed": "无法读取该图片。"
+    },
+    "effort": {
+      "triggerLabel": "推理强度：{effort}",
+      "menuLabel": "推理强度",
+      "values": {
+        "none": "无",
+        "minimal": "最低",
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "max": "最高"
+      }
+    },
     "usageLine": "用量：{input} 输入 + {output} 输出 token · {units} 预算单位",
     "usageShort": "{input} 输入 + {output} 输出 token",
     "actualUnitsLine": "已结算 {units} 预算单位",
@@ -204,7 +230,8 @@
       "Cancelled": "请求已取消。未保存助手回复。",
       "DeadlineExceeded": "提供方已超时。未保存助手回复。",
       "StoreFailure": "本地对话存储不可用。",
-      "Unexpected": "请求失败。未保存助手回复。"
+      "Unexpected": "请求失败。未保存助手回复。",
+      "ImageNotFound": "未找到该图片。"
     }
   },
   "fixtureChat": {

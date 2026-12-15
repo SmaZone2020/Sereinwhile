@@ -66,6 +66,14 @@ public interface IChatStore
         Guid conversationId,
         CancellationToken cancellationToken = default);
 
+    Task<ChatMessageImageData?> ReadMessageImageAsync(
+        string ownerUserId,
+        Guid agentId,
+        Guid conversationId,
+        Guid messageId,
+        Guid imageId,
+        CancellationToken cancellationToken = default);
+
     Task<ChatTurnRecord?> ReadTurnByKeyAsync(
         string ownerUserId,
         Guid conversationId,

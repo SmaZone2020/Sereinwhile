@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Sereinwhile.Chat;
 using Sereinwhile.ModelProvider;
 
 namespace Sereinwhile.Contracts.SW0058;
@@ -58,6 +59,7 @@ internal static class ModelInputChecks
     public static async Task RunAsync()
     {
         ImageValidationChecks();
+        ChatImageValidationChecks();
         ReservationChecks();
         ReasoningValuesChecks();
         await ProviderSerializationAsync().ConfigureAwait(false);
@@ -96,6 +98,47 @@ internal static class ModelInputChecks
         {
             Check.False(ModelImage.TryCreate(mediaType, data, out _), $"invalid image rejected ({mediaType ?? "null"})");
         }
+    }
+
+    private static void ChatImageValidationChecks()
+    {
+        Check.Equal(4, ChatImage.MaximumPerMessage, "persisted image count bound matches ModelImage");
+        Check.Equal(1_500_000, ChatImage.MaximumBytes, "persisted decoded image byte bound");
+        Check.Equal(4, ChatImage.AllowedMediaTypes.Count, "persisted image media types bounded");
+        Guid imageId = Guid.NewGuid();
+        Check.True(
+            ChatImage.TryCreateImage(imageId, "IMAGE/PNG", ImageBase64, out ChatImagePayload? payload, out ChatMessageImageReference? reference)
+                && payload is not null
+                && reference is not null,
+            "valid chat image decodes");
+        Check.Equal(imageId, payload!.ImageId, "payload image id");
+        Check.Equal("image/png", reference!.MediaType, "reference media type normalized");
+        Check.Equal(8, reference.ByteLength, "reference byte length");
+        Check.Equal(payload.Data.Length, reference.ByteLength, "payload length matches reference");
+        Check.True(ChatImage.PayloadMatchesReference(reference, payload), "payload matches reference");
+        Check.True(ChatImage.ImagesMatch([reference], [reference with { ImageId = Guid.NewGuid() }]),
+            "image payload identity ignores per-message image ids");
+        Check.False(ChatImage.ImagesMatch([reference], []), "image count mismatch");
+        Check.False(
+            ChatImage.ImagesMatch(
+                [reference],
+                [reference with { Sha256 = new string('0', 64) }]),
+            "image hash mismatch");
+        Check.False(
+            ChatImage.TryCreateImage(Guid.Empty, "image/png", ImageBase64, out _, out _),
+            "empty image id rejected");
+        Check.False(
+            ChatImage.TryCreateImage(Guid.NewGuid(), "image/png", "A===", out _, out _),
+            "malformed base64 padding rejected");
+        Check.False(
+            ChatImage.TryCreateImage(Guid.NewGuid(), "image/svg+xml", ImageBase64, out _, out _),
+            "unsupported persisted media type rejected");
+        Check.False(
+            ChatImage.TryCreateImage(Guid.NewGuid(), "image/png", new string('A', ModelImage.MaximumBase64Length + 4), out _, out _),
+            "oversized base64 rejected");
+        Check.False(
+            ChatImage.PayloadMatchesReference(reference, payload with { Data = [1, 2, 3] }),
+            "tampered payload rejected");
     }
 
     private static void ReservationChecks()

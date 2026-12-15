@@ -250,7 +250,7 @@ packaging that the wizard consumes.
 
 ### Round 7 — Chat product UI (P0)
 
-- [ ] **SW-0061 — Chat pro UX and image/effort controls.**
+- [x] **SW-0061 — Chat pro UX and image/effort controls.**
   Add UI for image attachment/preview and persisted image history (requires a
   bounded backend persistence/API slice if images must survive reload), model
   reasoning-effort selection from Host capabilities, conversation management,
@@ -258,6 +258,43 @@ packaging that the wizard consumes.
   keyboard/IME states. Acceptance: real rendered desktop/mobile light/dark
   checks, upload validation and budget/usage visibility; no private reasoning
   exposure.
+  Status: Done (2026-12-15; supervisor re-ran quality, SW-0061 runner including
+  new right-button drag guard check, and full browser matrix). Conversation
+  rename/delete remains a follow-up UI item (existing create/list/select and
+  retry flows work); no private reasoning is exposed.
+  Evidence: SQL migration `13:chat-images` (`0004-chat-images.sql`, tracked
+  after 12 without editing old migrations) adds `sereinwhile.chat_message_image`
+  for bounded decoded user images with owner/Agent/conversation/message scope,
+  ordinal/count/size/type checks and message cascade; ChatStore persists images
+  atomically with the user turn, returns bounded metadata (`imageId`, `mediaType`,
+  `byteLength`) in messages, binds idempotency payloads to ordered image content
+  hashes, and preserves images across replay/conflict/draft recovery/restart.
+  Owner-authenticated `GET /api/chat/capabilities` exposes image/effort limits
+  and Host options without secrets; `POST /messages` accepts optional
+  `reasoningEffort` bounded to `ModelReasoningEffort` + Host `AI_EFFORT`/
+  `SEREINWHILE_EFFORT_OPTIONS` with pre-SSE 400 validation and Host default when
+  omitted; owner/Agent-scoped image endpoint returns bytes with stored
+  content-type, `nosniff` and `no-store`. Real desktop/mobile chat adds official
+  Base Button image trigger + hidden native file input, removable previews with
+  client bounds validation, persisted image history rendering with
+  loading/error fallbacks, and official Dropdown Menu/Base Button effort
+  selector populated from capabilities (hidden when disabled/empty), with en/
+  zh-CN copy and a fixture image state. Added a global right-button drag guard
+  (`app/rightDragGuard.ts`) that cancels page-level context menu/selection/
+  native drag/auxclick while suppressing Edge/Chromium right-drag gesture side
+  effects, exposes cleanup/test state, and uses approved CSS tokens only; browser-
+  level/extension mouse gestures are documented as outside the web sandbox.
+  Component docs rechecked and recorded;
+  no vendor edits/custom visible controls/direct lucide import. Verified:
+  `node scripts/quality.mjs`, `node scripts/backend-contracts.mjs`, SW-0017
+  runner, SW-0058 offline/PG runner, new SW-0061 real-Host browser matrix
+  (desktop/mobile light/dark, upload validation, effort selector keyboard/menu,
+  reduced motion, safe area, narrow/keyboard overflow, zh-CN, image error
+  fallback, Host-restart image persistence; 17 screenshots), SW-0006 fixture
+  matrix, SW-0060 foundation/browser checks. Not Run: native WebView/MAUI, real
+  OS file-picker/IME/keyboard, physical safe areas, screen reader/high-contrast/
+  200% zoom, Docker UI smoke, live paid calls, release packaging. See
+  `tests/contracts/SW-0061/README.md`, `USER_ATTENTION.md` and `CHANGELOG.md`.
 
 ### Round 8 — Control center UI (P0)
 
