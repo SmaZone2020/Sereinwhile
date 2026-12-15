@@ -74,6 +74,11 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.AddSingleton(configuration);
 builder.Services.AddSingleton(configuration.Authorization);
 builder.Services.AddSingleton(prompts);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(HostRateLimitOptions.FromConfiguration(configuration));
+builder.Services.AddSingleton<HostRateLimiter>();
+builder.Services.AddSingleton(new HostAuditStore(configuration.ConnectionString));
+builder.Services.AddSingleton<HostAuditRecorder>();
 builder.Services.AddSingleton<IPolicyClock, SystemPolicyClock>();
 builder.Services.AddSingleton<IPolicyIdGenerator, GuidPolicyIdGenerator>();
 builder.Services.AddSingleton(_ => new AgentControlStore(configuration.ConnectionString));
@@ -207,6 +212,8 @@ HostRadarEndpoints.Map(app, configuration);
 HostCognitionEndpoints.Map(app, configuration);
 HostInboxEndpoints.Map(app, configuration);
 HostToolEndpoints.Map(app, configuration);
+HostManagementEndpoints.Map(app, configuration, ownerAuth);
+HostOperationsEndpoints.Map(app, configuration, ownerAuth);
 HostAuthEndpoints.Map(app, configuration, ownerAuth, new AuthFailureLimiter());
 
 string webRoot = Path.IsPathRooted(configuration.WebRoot)
@@ -350,8 +357,15 @@ static void MapChatEndpoints(WebApplication app, HostConfiguration configuration
             Guid conversationId,
             SendMessageRequest request,
             ChatService chat,
-            HostConfiguration options) =>
+            HostConfiguration options,
+            HostRateLimiter rateLimiter) =>
         {
+            if (HostRateLimitHttp.Check(context, rateLimiter, HostRateLimiter.ChatSend) is { } limited)
+            {
+                await limited.ExecuteAsync(context);
+                return;
+            }
+
             List<ModelImage>? images = null;
             if (request.Images is { Count: > 0 })
             {

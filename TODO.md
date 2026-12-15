@@ -141,7 +141,7 @@ packaging that the wizard consumes.
 
 ### Round 4 — Security and operations (P0)
 
-- [ ] **SW-0057 — Auth-consistent management, audit, limits and health.**
+- [x] **SW-0057 — Auth-consistent management, audit, limits and health.**
   Decide and implement the owner-authenticated management path needed by the
   product UI without adding unauthenticated HTTP admin routes; add structured
   audit records for tool/radar/watch/admin actions, per-route rate limits,
@@ -149,6 +149,34 @@ packaging that the wizard consumes.
   coverage. Acceptance: management mutations require the approved auth mode;
   audit never stores secrets/prompts/reasoning; abuse limits and dependency
   failures are typed and tested.
+  Status: Done (2026-12-15; supervisor re-ran quality and SW-0057 runner).
+  Evidence: owner-authenticated `/api/management/agents*`, `/audit`, `/stats`
+  under existing owner auth middleware; no unauthenticated admin route; dev
+  no-auth keeps chat but management reads/mutations fail closed 403
+  `ManagementRequiresOwnerAuth`. Create/config/lifecycle reuse ControlPlane
+  semantics with route-matched model selectors, explicit user-interaction budget
+  and basic grant, default Lvy Ma, autonomy off, idempotent command ids and
+  version guards with typed errors. Migration `12:host-audit`
+  (`sereinwhile.host_audit_event`) records management/first-Agent, tool
+  execution (effective name/grant prefix/class/outcome; no args/results), Radar
+  topic create/opt-in and auth setup/login/logout outcomes without
+  secrets/tokens/prompts/reasoning; management mutations fail closed 503
+  `AuditUnavailable` when audit storage is unavailable; owner-scoped bounded
+  audit pagination/filter. Singleton injectable-clock per-route 60s rate limits
+  with typed 429 + `Retry-After` (defaults chat 60, tool 30, management 60,
+  Radar writes 60; `SEREINWHILE_RATE_LIMIT_*_PER_MINUTE`). `/api/health`
+  unchanged; public `/api/readiness` DB/migration/provider/outbox/loop booleans
+  with 503 degraded/unavailable and secret-free; owner `/api/management/stats`
+  outbox/inbox/cognition/loops. SW-0057 unit + disposable-PostgreSQL runner
+  (migration 12, unauth/dev denial, lifecycle/idempotency/version/model errors,
+  tool/Radar/auth audit, audit pagination/owner scope/secret scan, audit
+  failure fail-closed, readiness ready/degraded, stats, management 429) passed
+  in working tree; `node scripts/quality.mjs`, SW-0056 (12 migrations), SW-0055,
+  SW-0017, SW-0036 and SW-0032 (isolated Docker smoke, own resources only) also
+  passed; supervisor re-ran `node scripts/quality.mjs` (exit 0) and
+  `node tests/contracts/SW-0057/runner.mjs` (all phases passed).
+  UI (SW-0062), full matrix (SW-0058), live paid calls, Docker volumes, `.env`/
+  `certs/` and push/tag/release untouched.
 
 ### Round 5 — Automated confidence (P0)
 

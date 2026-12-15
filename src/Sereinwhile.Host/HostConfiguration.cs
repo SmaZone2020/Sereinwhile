@@ -61,7 +61,11 @@ public sealed class HostConfiguration
         string? mcpConfigFile,
         string? skillsRoot,
         string? skillsCatalogFile,
-        string? worldWatchConfigFile)
+        string? worldWatchConfigFile,
+        int chatRateLimitPerMinute,
+        int toolRateLimitPerMinute,
+        int managementRateLimitPerMinute,
+        int radarRateLimitPerMinute)
     {
         OwnerUserId = ownerUserId;
         ConnectionString = connectionString;
@@ -97,6 +101,10 @@ public sealed class HostConfiguration
         SkillsRoot = skillsRoot;
         SkillsCatalogFile = skillsCatalogFile;
         WorldWatchConfigFile = worldWatchConfigFile;
+        ChatRateLimitPerMinute = chatRateLimitPerMinute;
+        ToolRateLimitPerMinute = toolRateLimitPerMinute;
+        ManagementRateLimitPerMinute = managementRateLimitPerMinute;
+        RadarRateLimitPerMinute = radarRateLimitPerMinute;
     }
 
     public string OwnerUserId { get; }
@@ -226,6 +234,14 @@ public sealed class HostConfiguration
     /// read-only World Model file-event sources. Null disables file watching.
     /// </summary>
     public string? WorldWatchConfigFile { get; }
+
+    public int ChatRateLimitPerMinute { get; }
+
+    public int ToolRateLimitPerMinute { get; }
+
+    public int ManagementRateLimitPerMinute { get; }
+
+    public int RadarRateLimitPerMinute { get; }
 
     public ChatAuthorizationOptions Authorization =>
         new(Capability, Operation, Purpose, ScopeId, BudgetCategory.UserInteraction, PolicyVersion);
@@ -490,6 +506,11 @@ public sealed class HostConfiguration
                 "The demo bootstrap requires a complete trusted provider route and price.");
         }
 
+        int chatRateLimit = ReadInt("SEREINWHILE_RATE_LIMIT_CHAT_PER_MINUTE", 60, 1, 100_000);
+        int toolRateLimit = ReadInt("SEREINWHILE_RATE_LIMIT_TOOL_PER_MINUTE", 30, 1, 100_000);
+        int managementRateLimit = ReadInt("SEREINWHILE_RATE_LIMIT_MANAGEMENT_PER_MINUTE", 60, 1, 100_000);
+        int radarRateLimit = ReadInt("SEREINWHILE_RATE_LIMIT_RADAR_PER_MINUTE", 60, 1, 100_000);
+
         return new HostConfiguration(
             owner,
             connectionString,
@@ -524,7 +545,11 @@ public sealed class HostConfiguration
             OptionalPath("SEREINWHILE_MCP_CONFIG_FILE"),
             skillsRoot,
             skillsCatalogFile,
-            OptionalPath("SEREINWHILE_WORLD_WATCH_CONFIG_FILE"));
+            OptionalPath("SEREINWHILE_WORLD_WATCH_CONFIG_FILE"),
+            chatRateLimit,
+            toolRateLimit,
+            managementRateLimit,
+            radarRateLimit);
     }
 
     private static ModelProviderRoute? LoadRoute()

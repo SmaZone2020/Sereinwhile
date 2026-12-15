@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on local `main` after SW-0055/SW-0056 (owner onboarding/auth/session contract plus tracked migrations and host-side retention/reconcile operator commands; internal only).
+Status: current on local `main` after SW-0057 (owner onboarding/auth/session, tracked migrations, owner-authenticated management API, durable audit, rate limits, readiness/stats and host-side retention/reconcile operator commands; internal only).
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`, `HostAuthContracts.cs`)
 and `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is
@@ -9,12 +9,19 @@ the code; this document describes the wire contract the Web client actually uses
 ## 1. Scope and trust boundary
 
 - The Host is a single-owner service. The product default requires owner setup
-  and an owner session/token: `/api/health`, `/api/setup/status`, `POST
-  /api/auth/login` and `POST /api/setup/complete` stay public; every other API
-  route requires the owner session cookie or the optional decision-B access
-  token. Requests without credentials get 401, cross-origin mutations get 403,
-  login failures are rate-limited (429), and an unauthenticated setup mutation
-  fails closed.
+  and an owner session/token: `/api/health`, `GET /api/readiness`,
+  `/api/setup/status`, `POST /api/auth/login` and `POST /api/setup/complete`
+  stay public; every other API route requires the owner session cookie or the
+  optional decision-B access token. Requests without credentials get 401,
+  cross-origin mutations get 403, failed auth is rate-limited (429 with
+  `Retry-After`), and an unauthenticated setup mutation fails closed.
+- There is no unauthenticated admin route. Owner-authenticated management API
+  routes live under `/api/management/*` and are covered by the same owner auth
+  middleware. In explicit `SEREINWHILE_DEV_NO_AUTH=1` mode chat remains open,
+  but management reads/mutations fail closed with 403
+  `ManagementRequiresOwnerAuth` unless a valid owner session cookie is present.
+  Sensitive route classes have bounded in-process per-minute limits with typed
+  429 `TooManyRequests` and `Retry-After` (defaults/config in section 2.9).
 - On startup in owner auth mode with no owner credential, the Host prints one
   one-time setup code once to its console. The code is single-use, expires after
   15 minutes, locks after 5 failed attempts, and is not persisted or logged
@@ -60,6 +67,7 @@ camelCase; null optional fields are omitted.
 | Method | Path | Request | Success response | Purpose |
 | --- | --- | --- | --- | --- |
 | GET | `/api/health` | none | `{ "status": "ok" }` | Public liveness only; does not check the database or provider. |
+| GET | `/api/readiness` | none | `ReadinessDto` (200 or 503) | Public dependency-aware readiness: DB/migration/provider/outbox/loop booleans, no secrets. |
 | GET | `/api/setup/status` | none | `SetupStatusDto` | Public read-only setup state, existing workspace flags and secret-free provider readiness/guidance. |
 | POST | `/api/setup/complete` | `CompleteSetupRequest` | `AuthSessionDto` + session cookie | Public same-origin exchange of the one-time setup code for owner credential/session; closes after setup. |
 | POST | `/api/setup/agent` | `CreateFirstAgentRequest` | `FirstAgentDto` | Owner-authenticated first-Agent creation; only when zero Agents exist and provider is ready; default Lvy Ma/budget/grant; all autonomy off. |
@@ -78,6 +86,15 @@ camelCase; null optional fields are omitted.
 | POST | `/api/agents/{agentId}/memory/{memoryId}/delete` | none | 204 | Permanently delete the fact and propagate to derived facts. |
 | POST | `/api/agents/{agentId}/memory/{memoryId}/supersede` | none | 204 | Mark the fact superseded without deleting its history. |
 | POST | `/api/conversations/{conversationId}/messages` | `SendMessageRequest` | `text/event-stream` | Persist the user turn and stream the assistant result. |
+| GET | `/api/management/agents` | none | `ManagementAgentListDto` | Owner-authenticated Agent snapshots/grants/budget allocations. |
+| GET | `/api/management/agents/{agentId}` | none | `ManagementAgentDto` | Owner-authenticated Agent snapshot plus optional ledger budget state. |
+| POST | `/api/management/agents` | `CreateManagementAgentRequest` | `ManagementAgentDto` | Idempotent Agent creation on the host trusted route; default Lvy Ma; explicit budget/grant; autonomy off. |
+| PUT | `/api/management/agents/{agentId}/model` | `ConfigureManagementAgentModelRequest` | `ManagementAgentDto` | Configure model within the trusted route with version guard. |
+| POST | `/api/management/agents/{agentId}/pause` | `ChangeManagementAgentStatusRequest` | `ManagementAgentDto` | Version-guarded pause. |
+| POST | `/api/management/agents/{agentId}/resume` | `ChangeManagementAgentStatusRequest` | `ManagementAgentDto` | Version-guarded resume. |
+| POST | `/api/management/agents/{agentId}/revoke` | `ChangeManagementAgentStatusRequest` | `ManagementAgentDto` | Version-guarded terminal revoke (revokes grants). |
+| GET | `/api/management/audit` | query `category`, `cursor`, `limit` | `ManagementAuditListDto` | Owner-scoped bounded host audit trail; limit 1-200 (default 50). |
+| GET | `/api/management/stats` | none | `OperationsStatsDto` | Owner-authenticated secret-free outbox/inbox/cognition/loop stats. |
 
 `agentId` and `conversationId` are GUID path segments. An unknown or cross-owner
 id is reported as not found; existence is not disclosed.
@@ -313,6 +330,75 @@ like the chat API. `InvalidRequest` is 400, `NotFound` is 404, `StoreFailure` is
 as chat: owner session/token by default, or explicit dev no-auth mode. It has no
 multi-owner authorization.
 
+### 2.9 Management, audit, readiness and operational stats (SW-0057)
+
+`GET /api/readiness` is public and returns `{ "status": "ready" | "degraded" |
+"unavailable", "checks": { "database", "migrations", "providerRouteConfigured",
+"providerRouteValid", "providerSecretAvailable", "providerReady", "outbox",
+"loops": { "dreamingEnabled", "cognitiveEnabled", "radarEnabled",
+"worldWatchEnabled" } } }`. It returns 200 only for `ready`; `degraded` (core DB
+and migrations ok, but provider route/secret/readiness or outbox unavailable) and
+`unavailable` (database or migration catalog check failed) return 503 with the
+same body. It never exposes endpoint, secret key name, secret value, prices or
+database connection details, and makes no paid provider call.
+
+Management routes accept only the host-resolved owner. Unknown request fields
+such as `ownerUserId`, `endpoint`, `price` or credentials are rejected with 400.
+`ManagementAgentDto` contains `agentId`, `name`, `status`, `version`,
+`policyVersion`, `provider`, `model`, `createdAt`, `updatedAt`, `grants`
+(`grantId`, `capability`, `operation`, `purpose`, `scope`, `approvalMode`,
+`expiresAt`, `revoked`), `budgets` (allocation `category`/`limitUnits`), optional
+ledger `budget` and mutation `wasIdempotent`; it never contains `secretKeyName`,
+endpoint or credential values.
+
+`POST /api/management/agents` accepts `{ "agentId"?: "guid", "commandId":
+"bounded-id", "name"?: "Lvy Ma", "budgetLimitUnits": 10000, "provider"?: "...",
+"model"?: "...", "secretKeyName"?: "..." }`. `commandId` and
+`budgetLimitUnits` are required; when `agentId` is omitted a deterministic id is
+derived from owner + `commandId` so replay is idempotent. The optional model
+triple must be omitted (host trusted route defaults) or exactly match the host
+route; a mismatch returns 400 `ModelRouteMismatch`, and a missing host route
+returns 409 `ProviderNotReady`. Creation adds one explicit basic
+`model.completion` grant on the host route without widening grants; all autonomy
+loops remain default off; the Agent is resumed to `Available` (version 2).
+Replays return the same snapshot with `wasIdempotent: true`; same command id
+with a different payload returns 409 `IdempotencyConflict`.
+
+`PUT /api/management/agents/{agentId}/model` accepts `commandId`,
+`expectedVersion` and the optional route-matched model triple.
+`POST .../pause|resume|revoke` accepts `{ "commandId", "expectedVersion" }`.
+Version mismatch returns 409 `VersionConflict`; paused/revoked/configure
+transitions reuse the ControlPlane rules (`AgentRevoked` is terminal); unknown
+Agent returns 404 `AgentNotFound`. Replayed identical commands are idempotent.
+
+`GET /api/management/audit` returns `{ "events": [...], "nextCursor"?: "..." }`
+ordered newest first; query `category` is `management`, `tool`, `radar` or
+`auth`; `limit` is 1-200 (default 50); `cursor` is the opaque `nextCursor`.
+Events contain only `auditId`, optional `agentId`, `occurredAt`, `category`,
+`action`, optional `targetKind`/`targetId`/`resourcePrefix`/`toolClass`,
+`outcome` and optional `errorCode`. Audit never stores credentials, tokens,
+cookies, provider secrets/endpoints/key names, prompts, reasoning, tool arguments
+or tool results. Management mutations pre-write an audit row; if audit storage is
+unavailable the mutation fails closed with 503 `AuditUnavailable` before the
+control-plane write (a final outcome-update failure also returns typed
+`AuditUnavailable` while leaving the pending row). Auth/tool/radar audit is
+best-effort and never breaks the primary safe path.
+
+`GET /api/management/stats` returns `{ "outbox": { "pending", "processed",
+"receipts", "effects" }, "inbox": { "total", "queued", "deferred", "delivered",
+"read", "suppressed" }, "cognition": { "agents", "events", "commits" },
+"loops": { "dreaming"|"cognitive"|"radar"|"worldWatch": { "enabled",
+"intervalSeconds"?: number } } }`, owner-scoped and secret-free.
+
+Rate limits are in-process fixed 60-second windows per route class and client
+address; defaults per minute are chat send 60
+(`SEREINWHILE_RATE_LIMIT_CHAT_PER_MINUTE`), tool execution 30
+(`SEREINWHILE_RATE_LIMIT_TOOL_PER_MINUTE`), management mutations 60
+(`SEREINWHILE_RATE_LIMIT_MANAGEMENT_PER_MINUTE`) and Radar topic writes 60
+(`SEREINWHILE_RATE_LIMIT_RADAR_PER_MINUTE`), each validated 1-100000. Existing
+auth failure limiters also return numeric `Retry-After`. Limits are cleared on
+Host restart and do not affect single-turn default tests.
+
 ## 3. Sending a message
 
 `POST /api/conversations/{conversationId}/messages` with
@@ -442,6 +528,14 @@ failures are `failed` events.
 | `ConversationNotFound` | 404 | Unknown or cross-owner conversation. |
 | `AgentPaused` | 409 | Agent is paused; no provider work. |
 | `AgentRevoked` | 409 | Agent is revoked; no provider work. |
+| `VersionConflict` | 409 | Management command `expectedVersion` does not match. |
+| `IdempotencyConflict` | 409 | Management command id reused with a different payload. |
+| `ModelRouteMismatch` | 400 | Management model selection does not match the host trusted route. |
+| `ProviderNotReady` | 409 | Host trusted provider route is missing for management create/configure. |
+| `ManagementRequiresOwnerAuth` | 403 | Management route requested without owner auth (including dev no-auth mode). |
+| `TooManyRequests` | 429 | Route class rate limit exceeded; includes `Retry-After` seconds. |
+| `AuditUnavailable` | 503 | Management mutation could not record/complete required audit storage. |
+| `StoreFailure` | 503 | A required store (Agent/auth/audit/stats) is unavailable. |
 | `ConversationRevoked` | 409 | Conversation belongs to a revoked Agent. |
 | `IdempotencyConflict` | 409 | Same key, different text. |
 | `TurnInProgress` | 409 | Another turn is pending, or this key is not completed. |
@@ -494,9 +588,11 @@ curl --no-buffer -X POST \
 The Compose demo uses a clearly non-secret synthetic provider key and a
 deterministic local provider. Do not put real credentials in a request.
 
-## 7. Host-side operator CLI (no HTTP route)
+## 7. Host-side operator CLI (no unauthenticated HTTP route)
 
-SW-0056 adds no HTTP admin route. The existing `Sereinwhile.Admin` CLI owns
+SW-0057 adds the owner-authenticated management HTTP API described in section
+2.9; there is still no unauthenticated HTTP admin route and secret creation
+remains host env/Admin CLI only. The existing `Sereinwhile.Admin` CLI owns
 operator commands: migration (`init` and other operational commands apply the
 tracked ordered schema catalog) and:
 - `reconcile [--apply] [--stale-minutes <1-10080>]` — owner-scoped Option A
@@ -522,9 +618,9 @@ tracked ordered schema catalog) and:
 - Multi-owner identity, OIDC/roles, per-route roles and a browser setup/login or
   admin surface. Single-owner setup/session auth is implemented; the browser
   wizard/login/control-center UI is SW-0062.
-- HTTP admin/Agent management beyond the setup first-Agent endpoint. Agent
-  lifecycle is the host-side `Sereinwhile.Admin` CLI; there is no general HTTP
-  admin management surface.
+- Browser control-center/wizard UI (SW-0062). The owner-authenticated management
+  HTTP API and first-Agent setup endpoint are implemented; secret/provider config
+  creation remains host env or Admin CLI only.
 - Conversation rename/delete, message pagination, search, attachments, tool
   calls, background jobs, scheduler or outbox delivery.
 - Stream resume/replay from a cursor; the client reloads the conversation.

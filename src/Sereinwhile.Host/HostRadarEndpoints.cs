@@ -128,12 +128,20 @@ internal static class HostRadarEndpoints
         app.MapPost(
             "/api/agents/{agentId:guid}/radar/topics",
             async (
+                HttpContext context,
                 Guid agentId,
                 CreateRadarTopicRequest request,
                 AgentControlService control,
                 PostgresRadarTopicStore topics,
+                HostAuditRecorder audit,
+                HostRateLimiter rateLimiter,
                 CancellationToken cancellationToken) =>
             {
+                if (HostRateLimitHttp.Check(context, rateLimiter, HostRateLimiter.RadarTopicWrite) is { } limited)
+                {
+                    return limited;
+                }
+
                 if (await RejectAgentAsync(control, configuration, agentId, cancellationToken) is { } agentError)
                 {
                     return agentError;
@@ -144,6 +152,14 @@ internal static class HostRadarEndpoints
                     || request.AllowedSourceClasses is null
                     || request.AllowedSourceClasses.Any(value => value is null))
                 {
+                    await RecordTopicAsync(
+                        audit,
+                        agentId,
+                        "radar.topic.create",
+                        request?.TopicId?.ToString("D"),
+                        "Failed",
+                        "InvalidRequest",
+                        cancellationToken).ConfigureAwait(false);
                     return Results.BadRequest(new ApiError("InvalidRequest", "The Radar topic is invalid."));
                 }
 
@@ -164,6 +180,14 @@ internal static class HostRadarEndpoints
                 try
                 {
                     RadarTopicResult result = await topics.CreateAsync(topic, now, cancellationToken);
+                    await RecordTopicAsync(
+                        audit,
+                        agentId,
+                        "radar.topic.create",
+                        topic.TopicId.ToString("D"),
+                        result.Error == RadarTopicError.None ? "Succeeded" : "Failed",
+                        result.Error == RadarTopicError.None ? null : result.Error.ToString(),
+                        cancellationToken).ConfigureAwait(false);
                     return result.Error switch
                     {
                         RadarTopicError.None when result.Topic is not null =>
@@ -175,6 +199,14 @@ internal static class HostRadarEndpoints
                 }
                 catch (NpgsqlException)
                 {
+                    await RecordTopicAsync(
+                        audit,
+                        agentId,
+                        "radar.topic.create",
+                        topic.TopicId.ToString("D"),
+                        "Failed",
+                        "StoreFailure",
+                        cancellationToken).ConfigureAwait(false);
                     return StoreUnavailable();
                 }
             });
@@ -182,13 +214,21 @@ internal static class HostRadarEndpoints
         app.MapPost(
             "/api/agents/{agentId:guid}/radar/topics/{topicId:guid}/opted-in",
             async (
+                HttpContext context,
                 Guid agentId,
                 Guid topicId,
                 SetRadarOptInRequest request,
                 AgentControlService control,
                 PostgresRadarTopicStore topics,
+                HostAuditRecorder audit,
+                HostRateLimiter rateLimiter,
                 CancellationToken cancellationToken) =>
             {
+                if (HostRateLimitHttp.Check(context, rateLimiter, HostRateLimiter.RadarTopicWrite) is { } limited)
+                {
+                    return limited;
+                }
+
                 if (await RejectAgentAsync(control, configuration, agentId, cancellationToken) is { } agentError)
                 {
                     return agentError;
@@ -196,6 +236,14 @@ internal static class HostRadarEndpoints
 
                 if (request is null)
                 {
+                    await RecordTopicAsync(
+                        audit,
+                        agentId,
+                        "radar.topic.opt_in",
+                        topicId.ToString("D"),
+                        "Failed",
+                        "InvalidRequest",
+                        cancellationToken).ConfigureAwait(false);
                     return Results.BadRequest(new ApiError("InvalidRequest", "The Radar request is invalid."));
                 }
 
@@ -208,6 +256,14 @@ internal static class HostRadarEndpoints
                         request.OptedIn,
                         DateTimeOffset.UtcNow,
                         cancellationToken);
+                    await RecordTopicAsync(
+                        audit,
+                        agentId,
+                        "radar.topic.opt_in",
+                        topicId.ToString("D"),
+                        result.Error == RadarTopicError.None ? "Succeeded" : "Failed",
+                        result.Error == RadarTopicError.None ? null : result.Error.ToString(),
+                        cancellationToken).ConfigureAwait(false);
                     return result.Error switch
                     {
                         RadarTopicError.None when result.Topic is not null =>
@@ -219,6 +275,14 @@ internal static class HostRadarEndpoints
                 }
                 catch (NpgsqlException)
                 {
+                    await RecordTopicAsync(
+                        audit,
+                        agentId,
+                        "radar.topic.opt_in",
+                        topicId.ToString("D"),
+                        "Failed",
+                        "StoreFailure",
+                        cancellationToken).ConfigureAwait(false);
                     return StoreUnavailable();
                 }
             });
@@ -255,4 +319,24 @@ internal static class HostRadarEndpoints
         Results.Json(
             new ApiError("StoreFailure", "The Radar store is unavailable."),
             statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    private static Task RecordTopicAsync(
+        HostAuditRecorder audit,
+        Guid agentId,
+        string action,
+        string? topicId,
+        string outcome,
+        string? errorCode,
+        CancellationToken cancellationToken) =>
+        audit.TryRecordAsync(
+            agentId,
+            category: "radar",
+            action,
+            targetKind: "radar_topic",
+            targetId: topicId,
+            resourcePrefix: null,
+            toolClass: null,
+            outcome,
+            errorCode,
+            cancellationToken);
 }

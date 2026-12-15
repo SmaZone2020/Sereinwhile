@@ -47,6 +47,8 @@ internal static class HostAuthMiddleware
         }
 
         if (string.Equals(path, "/api/health", StringComparison.Ordinal)
+            || (string.Equals(path, "/api/readiness", StringComparison.Ordinal)
+                && HttpMethods.IsGet(context.Request.Method))
             || (string.Equals(path, "/api/setup/status", StringComparison.Ordinal)
                 && HttpMethods.IsGet(context.Request.Method))
             || (string.Equals(path, "/api/auth/login", StringComparison.Ordinal)
@@ -93,9 +95,14 @@ internal static class HostAuthMiddleware
             }
         }
 
-        if (!limiter.TryAcquire(context.Connection.RemoteIpAddress?.ToString()))
+        string? address = context.Connection.RemoteIpAddress?.ToString();
+        if (!limiter.TryAcquire(address))
         {
             context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            context.Response.Headers.RetryAfter = Math.Max(
+                1,
+                (int)Math.Ceiling(limiter.RetryAfter(address).TotalSeconds)).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture);
             await context.Response.WriteAsJsonAsync(
                 new ApiError("TooManyRequests", "Too many failed authentication attempts.")).ConfigureAwait(false);
             return;

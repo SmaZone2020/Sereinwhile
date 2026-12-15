@@ -34,6 +34,7 @@ public static class HostSchemaMigrations
         Resource(9, "outbox", typeof(OutboxSchema), "Sereinwhile.Outbox.Sql.0001-outbox.sql"),
         Resource(10, "inbox", typeof(InboxSchema), "Sereinwhile.Communication.Postgres.Sql.0001-inbox.sql"),
         Resource(11, "scheduler", typeof(SchedulerSchema), "Sereinwhile.Scheduler.Sql.0001-scheduler.sql"),
+        Resource(12, "host-audit", typeof(HostAuditSchema), "Sereinwhile.Persistence.Sql.0003-host-audit.sql"),
     ];
 
     public static async Task<SchemaMigrationResult> ApplyAsync(

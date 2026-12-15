@@ -49,4 +49,11 @@ public static class HostOnboardingDefaults
 {
     public const long DefaultFirstAgentBudgetUnits = 10_000;
     public const int FirstAgentGrantLifetimeDays = 365;
+
+    /// <summary>
+    /// Stable grant expiry for idempotent management Agent creation. A wall-clock
+    /// expiry would change the command fingerprint between retries.
+    /// </summary>
+    public static readonly DateTimeOffset ManagementGrantExpiry =
+        new(2030, 12, 31, 23, 59, 59, TimeSpan.Zero);
 }

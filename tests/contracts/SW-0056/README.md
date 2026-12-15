@@ -19,7 +19,9 @@ call or Docker volume change is included.
   LF SQL SHA-256 checksum; unknown/newer rows, checksum/name mismatch, missing
   lower versions before a recorded later version, invalid plans and script
   failures fail closed without writing a migration record. Individual schema
-  `ApplyAsync` methods remain usable by existing fixtures/tests.
+  `ApplyAsync` methods remain usable by existing fixtures/tests. SW-0057 later
+  appends migration `12:host-audit`; the SW-0056 runner expects the 12-row
+  catalog.
 - **Retention (dry-run default):** `Admin retention [--apply]` deletes only
   owner/tenant-scoped rows in bounded transactional batches:
   - processed `outbox` rows for the owner tenant older than the cutoff, with

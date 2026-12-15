@@ -236,6 +236,7 @@ internal static class HostToolEndpoints
         app.MapPost(
             "/api/agents/{agentId:guid}/tasks/{taskId:guid}/tools/execute",
             async (
+                HttpContext context,
                 Guid agentId,
                 Guid taskId,
                 ExecuteToolRequest request,
@@ -243,130 +244,175 @@ internal static class HostToolEndpoints
                 PostgresToolGrantStore grants,
                 DurableTaskService tasks,
                 HostMcpRegistry registry,
+                HostAuditRecorder audit,
+                HostRateLimiter rateLimiter,
                 CancellationToken cancellationToken) =>
             {
-                (AgentSnapshot? agent, IResult? agentError) = await HostAgentGuard.RequireAsync(
-                    control,
-                    configuration.OwnerUserId,
-                    agentId,
-                    cancellationToken);
-                if (agentError is not null || agent is null)
+                if (HostRateLimitHttp.Check(context, rateLimiter, HostRateLimiter.ToolExecution) is { } limited)
                 {
-                    return agentError!;
+                    return limited;
                 }
 
-                if (agent.Status != AgentStatus.Available)
-                {
-                    return Results.Json(
-                        new ApiError("AgentUnavailable", "The Agent is not available for tool execution."),
-                        statusCode: StatusCodes.Status403Forbidden);
-                }
-
-                if (request is null
-                    || string.IsNullOrWhiteSpace(request.ToolName)
-                    || string.IsNullOrWhiteSpace(request.Resource)
-                    || !TryParseToolClass(request.Class, out ToolClass toolClass))
-                {
-                    return Invalid("The tool execution request is invalid.");
-                }
-
-                if (!registry.TryResolve(request.ToolName, out string rawToolName, out McpServerOptions serverOptions))
-                {
-                    return Invalid("The tool is not configured on this Host.");
-                }
-
-                JsonElement arguments = request.Arguments is { } supplied
-                    && supplied.ValueKind != JsonValueKind.Undefined
-                    ? supplied
-                    : EmptyArguments();
-                if (arguments.ValueKind != JsonValueKind.Object
-                    || JsonSerializer.SerializeToUtf8Bytes(arguments).Length > serverOptions.MaxArgumentsBytes)
-                {
-                    return Invalid("The tool arguments are invalid.");
-                }
-
-                DateTimeOffset now = DateTimeOffset.UtcNow;
+                string outcome = "Failed";
+                string? errorCode = "InvalidRequest";
+                string? resourcePrefix = null;
+                string? toolClassText = null;
+                string? toolName = request?.ToolName;
                 try
                 {
-                    TaskResult ownership = await tasks.GetAsync(
-                        taskId,
+                    (AgentSnapshot? agent, IResult? agentError) = await HostAgentGuard.RequireAsync(
+                        control,
                         configuration.OwnerUserId,
                         agentId,
-                        now,
                         cancellationToken);
-                    if (ownership.Error != TaskError.None)
+                    if (agentError is not null || agent is null)
                     {
-                        return TaskErrorResult(ownership.Error);
+                        errorCode = "AgentUnavailable";
+                        return agentError!;
                     }
 
-                    ToolGrantStoreResult grant = await grants.FindActiveAsync(
-                        configuration.OwnerUserId,
-                        agentId,
-                        request.ToolName,
-                        request.Resource,
-                        toolClass,
-                        now,
-                        cancellationToken);
-                    if (grant.Error == ToolGrantStoreError.InvalidRequest)
+                    if (agent.Status != AgentStatus.Available)
                     {
-                        return Invalid("The tool scope is invalid.");
-                    }
-
-                    if (grant.Error != ToolGrantStoreError.None || grant.Grant is null)
-                    {
+                        errorCode = "AgentUnavailable";
                         return Results.Json(
-                            new ApiError("GrantDenied", "No active tool grant covers this call."),
+                            new ApiError("AgentUnavailable", "The Agent is not available for tool execution."),
                             statusCode: StatusCodes.Status403Forbidden);
                     }
 
-                    ToolDecision decision = await tasks.AuthorizeToolAsync(
-                        taskId,
-                        new ToolScope(request.ToolName, request.Resource, toolClass),
-                        grant.Grant,
-                        request.ApprovalId,
-                        now,
-                        cancellationToken);
-                    if (decision.Error != TaskError.None)
+                    if (request is null
+                        || string.IsNullOrWhiteSpace(request.ToolName)
+                        || string.IsNullOrWhiteSpace(request.Resource)
+                        || !TryParseToolClass(request.Class, out ToolClass toolClass))
                     {
-                        return TaskErrorResult(decision.Error);
+                        return Invalid("The tool execution request is invalid.");
                     }
 
-                    McpResult<McpClient> connected = await McpClient.ConnectAsync(serverOptions, cancellationToken)
-                        .ConfigureAwait(false);
-                    if (connected.Error != McpError.None || connected.Value is null)
+                    toolClassText = toolClass.ToString();
+                    if (!registry.TryResolve(request.ToolName, out string rawToolName, out McpServerOptions serverOptions))
                     {
-                        return McpErrorResult(connected.Error);
+                        errorCode = "ToolNotConfigured";
+                        return Invalid("The tool is not configured on this Host.");
                     }
 
-                    await using (McpClient client = connected.Value)
+                    JsonElement arguments = request.Arguments is { } supplied
+                        && supplied.ValueKind != JsonValueKind.Undefined
+                        ? supplied
+                        : EmptyArguments();
+                    if (arguments.ValueKind != JsonValueKind.Object
+                        || JsonSerializer.SerializeToUtf8Bytes(arguments).Length > serverOptions.MaxArgumentsBytes)
                     {
-                        McpResult<IReadOnlyList<McpTool>> listed = await client
-                            .ListToolsAsync(cancellationToken)
-                            .ConfigureAwait(false);
-                        if (listed.Error != McpError.None)
+                        errorCode = "InvalidArguments";
+                        return Invalid("The tool arguments are invalid.");
+                    }
+
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
+                    try
+                    {
+                        TaskResult ownership = await tasks.GetAsync(
+                            taskId,
+                            configuration.OwnerUserId,
+                            agentId,
+                            now,
+                            cancellationToken);
+                        if (ownership.Error != TaskError.None)
                         {
-                            return McpErrorResult(listed.Error);
+                            errorCode = ownership.Error.ToString();
+                            return TaskErrorResult(ownership.Error);
                         }
 
-                        McpResult<McpCallOutcome> call = await client
-                            .CallToolAsync(rawToolName, arguments, cancellationToken)
-                            .ConfigureAwait(false);
-                        if (call.Error != McpError.None || call.Value is null)
-                        {
-                            return McpErrorResult(call.Error);
-                        }
-
-                        return Results.Ok(new ToolExecutionDto(
+                        ToolGrantStoreResult grant = await grants.FindActiveAsync(
+                            configuration.OwnerUserId,
+                            agentId,
                             request.ToolName,
-                            call.Value.IsError,
-                            call.Value.Content
-                                .Select(item => new ToolContentDto(item.Type, item.Text))
-                                .ToArray()));
+                            request.Resource,
+                            toolClass,
+                            now,
+                            cancellationToken);
+                        if (grant.Error == ToolGrantStoreError.InvalidRequest)
+                        {
+                            errorCode = "InvalidRequest";
+                            return Invalid("The tool scope is invalid.");
+                        }
+
+                        if (grant.Error != ToolGrantStoreError.None || grant.Grant is null)
+                        {
+                            errorCode = "GrantDenied";
+                            return Results.Json(
+                                new ApiError("GrantDenied", "No active tool grant covers this call."),
+                                statusCode: StatusCodes.Status403Forbidden);
+                        }
+
+                        resourcePrefix = grant.Grant.ResourcePrefix;
+                        ToolDecision decision = await tasks.AuthorizeToolAsync(
+                            taskId,
+                            new ToolScope(request.ToolName, request.Resource, toolClass),
+                            grant.Grant,
+                            request.ApprovalId,
+                            now,
+                            cancellationToken);
+                        if (decision.Error != TaskError.None)
+                        {
+                            errorCode = decision.Error.ToString();
+                            return TaskErrorResult(decision.Error);
+                        }
+
+                        McpResult<McpClient> connected = await McpClient.ConnectAsync(serverOptions, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (connected.Error != McpError.None || connected.Value is null)
+                        {
+                            errorCode = connected.Error.ToString();
+                            return McpErrorResult(connected.Error);
+                        }
+
+                        await using (McpClient client = connected.Value)
+                        {
+                            McpResult<IReadOnlyList<McpTool>> listed = await client
+                                .ListToolsAsync(cancellationToken)
+                                .ConfigureAwait(false);
+                            if (listed.Error != McpError.None)
+                            {
+                                errorCode = listed.Error.ToString();
+                                return McpErrorResult(listed.Error);
+                            }
+
+                            McpResult<McpCallOutcome> call = await client
+                                .CallToolAsync(rawToolName, arguments, cancellationToken)
+                                .ConfigureAwait(false);
+                            if (call.Error != McpError.None || call.Value is null)
+                            {
+                                errorCode = call.Error.ToString();
+                                return McpErrorResult(call.Error);
+                            }
+
+                            outcome = call.Value.IsError ? "ToolError" : "Succeeded";
+                            errorCode = call.Value.IsError ? "ToolReportedError" : null;
+                            return Results.Ok(new ToolExecutionDto(
+                                request.ToolName,
+                                call.Value.IsError,
+                                call.Value.Content
+                                    .Select(item => new ToolContentDto(item.Type, item.Text))
+                                    .ToArray()));
+                        }
+                    }
+                    catch (NpgsqlException)
+                    {
+                        errorCode = "StoreFailure";
+                        return StoreUnavailable();
                     }
                 }
-                catch (NpgsqlException)
+                finally
                 {
-                    return StoreUnavailable();
+                    await audit.TryRecordAsync(
+                        agentId,
+                        category: "tool",
+                        action: "tool.execute",
+                        targetKind: "tool",
+                        targetId: BoundAuditText(toolName),
+                        resourcePrefix: BoundAuditText(resourcePrefix, 512),
+                        toolClassText,
+                        outcome,
+                        errorCode,
+                        CancellationToken.None).ConfigureAwait(false);
                 }
             });
     }
@@ -449,4 +495,11 @@ internal static class HostToolEndpoints
         Results.Json(
             new ApiError("StoreFailure", "The tool grant store is unavailable."),
             statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    private static string? BoundAuditText(string? value, int maximumLength = 128) =>
+        value is null
+            ? null
+            : value.Length is > 0 && value.Length <= maximumLength && !value.Any(char.IsControl)
+                ? value
+                : "invalid";
 }

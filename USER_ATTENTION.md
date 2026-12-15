@@ -1,7 +1,74 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0056 committed on local main)
-Updated by: supervised Round 3 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0057 committed on local main)
+Updated by: supervised Round 4 implementation, verified by supervisor
+
+## SW-0057 auth-consistent management, audit, limits and health (2026-12-15)
+
+Committed locally on `main`; supervisor re-ran quality and the SW-0057 runner.
+
+- **Owner-authenticated management API:** `/api/management/agents` (list/create),
+  `/api/management/agents/{id}` (detail with snapshot/grants/budget allocations
+  and optional ledger budget), `PUT .../model` and `POST .../pause|resume|revoke`
+  are under the existing owner auth middleware (session cookie or decision-B
+  token). No unauthenticated admin route exists. In explicit
+  `SEREINWHILE_DEV_NO_AUTH=1` mode chat stays open but management reads and
+  mutations fail closed with 403 `ManagementRequiresOwnerAuth` unless a valid
+  owner session is present. Create requires `commandId` and explicit
+  `budgetLimitUnits`, defaults Lvy Ma, adds one basic model grant from the host
+  route with autonomy off, accepts only model selectors matching the trusted
+  route (or omitted to use it) and rejects owner/endpoint/unknown fields. Model
+  configure/pause/resume/revoke reuse ControlPlane semantics with
+  `expectedVersion`, idempotent command replay and typed errors
+  (`VersionConflict`, `IdempotencyConflict`, `AgentRevoked`,
+  `AgentNotFound`, `ModelRouteMismatch`).
+- **Durable audit:** migration `12:host-audit` adds
+  `sereinwhile.host_audit_event` (owner-scoped, bounded category/action/target/
+  resource prefix/tool class/outcome/error, UTC timestamp). Records management
+  mutations, first-Agent setup, tool executions (effective tool name, grant
+  resource prefix, class, outcome/error; no arguments/results), Radar topic
+  create/opt-in, and auth setup/login/logout success/failure. Never stores
+  credentials, tokens, cookies, provider secrets/endpoints/key names, prompts,
+  reasoning or tool args/results. Management mutations pre-write an audit row so
+  missing/unavailable audit storage fails closed before mutation with 503
+  `AuditUnavailable`; auth/tool/radar audit failures are best-effort warnings.
+  Owner-authenticated `GET /api/management/audit` supports limit 1-200, opaque
+  cursor pagination and category filter.
+- **Rate limits:** singleton fixed 60-second window limiter with injectable
+  `TimeProvider`; typed 429 `TooManyRequests` + numeric `Retry-After`. Defaults
+  per minute: chat send 60, tool execution 30, management mutations 60, Radar
+  topic writes 60; env configurable via `SEREINWHILE_RATE_LIMIT_*_PER_MINUTE`
+  (1-100000) and forwarded in Compose. Auth failure limiters also send
+  `Retry-After`. Windows are process-local and reset on restart.
+- **Health/stats:** `/api/health` stays `{status:"ok"}`. Public
+  `GET /api/readiness` returns 200 `ready` or 503 `degraded`/`unavailable` with
+  DB/migration/provider route+secret/outbox/default-off loop booleans and no
+  secrets/connection details. Owner-authenticated `GET /api/management/stats`
+  reports owner-scoped outbox pending/processed/receipts/effects, inbox status
+  counts, cognition agents/events/commits and loop config.
+- **Verification in working tree (2026-12-15):** all passed — `node
+  scripts/quality.mjs` (`[quality] all checks passed`),
+  `node tests/contracts/SW-0057/runner.mjs` (unit + disposable-PostgreSQL Host
+  phases: migration 12, unauth/dev management denial, create/idempotency/model
+  route/lifecycle/version errors, tool execution success+denied audit, Radar
+  topic audit, auth audit, audit pagination/owner scope/secret scan,
+  audit-unavailable fail-closed, readiness ready/degraded, stats, management
+  429+Retry-After, rate-limited mutation not applied),
+  `node tests/contracts/SW-0056/runner.mjs` (12-migration catalog),
+  `node tests/contracts/SW-0055/runner.mjs`,
+  `node tests/contracts/SW-0017/runner.mjs`,
+  `node tests/contracts/SW-0036/runner.mjs`, and
+  `node tests/contracts/SW-0032/runner.mjs` (bind/Compose plus isolated Docker
+  runtime smoke; its own project resources removed; existing dev stack/volume
+  untouched). Supervisor still to review diff, re-run gates and commit
+  atomically. No UI (SW-0062), full test matrix (SW-0058), release packaging,
+  live paid calls, `.env`/`certs/` edits, push/tag/release.
+- **Supervisor attention:** review deterministic fixed management grant expiry
+  (`2030-12-31T23:59:59Z`) used so create command fingerprints stay idempotent;
+  management `budget` field mirrors the existing ledger and may be null until a
+  budget partition exists (allocations are always shown in `budgets`); migration
+  `12:host-audit` is appended after 11 and SW-0056 runner expectations were
+  updated to 12 rows.
 
 ## SW-0056 ordered migrations, retention and Option A reconciliation (2026-12-15)
 

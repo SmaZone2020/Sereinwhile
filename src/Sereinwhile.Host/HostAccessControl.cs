@@ -88,8 +88,12 @@ public sealed class AuthFailureLimiter
     private readonly ConcurrentDictionary<string, WindowState> _state = new(StringComparer.Ordinal);
     private readonly int _maxFailures;
     private readonly TimeSpan _window;
+    private readonly TimeProvider _timeProvider;
 
-    public AuthFailureLimiter(int maxFailures = DefaultMaxFailuresPerWindow, TimeSpan? window = null)
+    public AuthFailureLimiter(
+        int maxFailures = DefaultMaxFailuresPerWindow,
+        TimeSpan? window = null,
+        TimeProvider? timeProvider = null)
     {
         int actualMax = maxFailures > 0 ? maxFailures : throw new ArgumentOutOfRangeException(nameof(maxFailures));
         TimeSpan actualWindow = window ?? DefaultWindow;
@@ -100,12 +104,13 @@ public sealed class AuthFailureLimiter
 
         _maxFailures = actualMax;
         _window = actualWindow;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public bool IsBlocked(string? address)
     {
         string key = Normalize(address);
-        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset now = _timeProvider.GetUtcNow();
         if (!_state.TryGetValue(key, out WindowState? existing))
         {
             return false;
@@ -114,10 +119,26 @@ public sealed class AuthFailureLimiter
         return existing.Start + _window > now && existing.Count >= _maxFailures;
     }
 
+    public TimeSpan RetryAfter(string? address)
+    {
+        string key = Normalize(address);
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        if (_state.TryGetValue(key, out WindowState? existing))
+        {
+            TimeSpan remaining = existing.Start + _window - now;
+            if (remaining > TimeSpan.Zero)
+            {
+                return remaining;
+            }
+        }
+
+        return _window;
+    }
+
     public bool TryAcquire(string? address)
     {
         string key = Normalize(address);
-        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset now = _timeProvider.GetUtcNow();
         WindowState state = _state.AddOrUpdate(
             key,
             _ => new WindowState(1, now),
