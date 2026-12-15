@@ -19,6 +19,9 @@ public sealed class MotivationEngine
 
     public MotivationParameters Parameters => _parameters;
 
+    public void ValidateSnapshot(MotivationSnapshot snapshot) =>
+        MotivationRules.ValidateSnapshot(snapshot);
+
     public MotivationSnapshot CreateInitialSnapshot(
         string ownerUserId,
         Guid agentId,

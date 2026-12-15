@@ -46,3 +46,9 @@ Pause：停止新自主活动，运行任务按取消策略处理；Mute：关�
 ## 数据权利
 
 用户可查看、修正、导出、关闭自动学习及删除；临时会话隔离；配置包默认不含私人信息。安全事件、审批、删除动作记录必要审计元数据并设置留存期限。首次使用明确说明远程模型可能收到哪些授权数据。
+
+## SW-0070 实现注记
+
+- 逐 Agent 自主开关默认全部关闭，由 owner 认证的 `GET/PUT /api/agents/{agentId}/autonomy` 管理（dev no-auth 测试模式与现有管理路由一样失败关闭 403 `ManagementRequiresOwnerAuth`）；PUT 使用乐观版本并写入 `host_audit_event`（`management/autonomy.update`），审计不可用时失败关闭。暂停/撤销的 Agent 可保存设置，但循环仅在 `Available` 状态运行，暂停或撤销始终优先。
+- 启用 `modelCognition` 前必须已有就绪的 Host provider 路由/凭证、匹配模型的活动授权，以及正数硬性 `UserInteraction` 预算分配，否则返回有类型的 409 错误且不写入。循环执行时再次通过既有执行边界强制检查授权、预算、Agent 状态与账本；任何 PolicyDenied/BudgetDenied/AgentPaused/AgentRevoked 均在调用模型前失败关闭。
+- 模型驱动认知周期不执行工具或外部动作；严格 JSON 提案限制可行动作、范围、证据、成本、风险与语义分数，格式错误/超长/越权动作降级为 Rest。日志与审计仅包含有界标识、类型化结果/错误码、计数与 provider 用量，不包含 prompt、响应正文、私有推理或密钥。

@@ -17,6 +17,7 @@ public sealed class DreamingHostedService : BackgroundService
     private readonly ISchedulerStore _scheduler;
     private readonly IMemoryStore _memory;
     private readonly AgentControlService _control;
+    private readonly PostgresAutonomyStore _autonomy;
     private readonly HostConfiguration _configuration;
     private readonly ILogger<DreamingHostedService> _logger;
     private readonly DreamingWorker _worker = new();
@@ -25,12 +26,14 @@ public sealed class DreamingHostedService : BackgroundService
         ISchedulerStore scheduler,
         IMemoryStore memory,
         AgentControlService control,
+        PostgresAutonomyStore autonomy,
         HostConfiguration configuration,
         ILogger<DreamingHostedService> logger)
     {
         _scheduler = scheduler;
         _memory = memory;
         _control = control;
+        _autonomy = autonomy;
         _configuration = configuration;
         _logger = logger;
     }
@@ -80,6 +83,14 @@ public sealed class DreamingHostedService : BackgroundService
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (agent.Status != AgentStatus.Available)
+            {
+                continue;
+            }
+
+            AgentAutonomyState autonomy = await _autonomy
+                .GetAsync(_configuration.OwnerUserId, agent.AgentId, cancellationToken)
+                .ConfigureAwait(false);
+            if (!autonomy.Settings.Dreaming)
             {
                 continue;
             }

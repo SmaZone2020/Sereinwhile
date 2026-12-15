@@ -59,17 +59,17 @@
   },
   "semantic": {
     "light": {
-      "background": "#F6F7F2",
+      "background": "#F1F3EB",
       "foreground": "#151D19",
-      "card": "#FCFCF8",
+      "card": "#FFFFFF",
       "muted": "#ECEFE6",
       "mutedForeground": "#4F5E53",
-      "border": "rgba(21, 29, 25, 0.10)",
-      "borderStrong": "#7D8F83",
-      "controlBorder": "#7D8F83",
-      "primary": "#78966B",
+      "border": "rgba(21, 29, 25, 0.16)",
+      "borderStrong": "#6B7D71",
+      "controlBorder": "#65776B",
+      "primary": "#6F8C61",
       "primaryForeground": "#101712",
-      "secondary": "#FCFCF8",
+      "secondary": "#FFFFFF",
       "secondaryForeground": "#151D19",
       "accent": "#C9A76C",
       "accentForeground": "#151D19",
@@ -77,21 +77,24 @@
       "success": "#3E774C",
       "warning": "#876114",
       "ring": "#6B5120",
-      "sidebar": "#F0F3EA",
-      "composer": "#FCFCF8"
+      "sidebar": "#E7EDDF",
+      "composer": "#FFFFFF",
+      "input": "#65776B",
+      "switchOff": "#5F7064",
+      "switchOn": "#4E744B"
     },
     "dark": {
       "background": "#151D19",
       "foreground": "#F6F7F2",
-      "card": "#1D2822",
+      "card": "#1F2B24",
       "muted": "#212E27",
       "mutedForeground": "#A9B7AC",
-      "border": "rgba(246, 247, 242, 0.10)",
-      "borderStrong": "#66766B",
-      "controlBorder": "#66766B",
+      "border": "rgba(246, 247, 242, 0.18)",
+      "borderStrong": "#7C8C80",
+      "controlBorder": "#78897C",
       "primary": "#B6C9A5",
       "primaryForeground": "#151D19",
-      "secondary": "#1D2822",
+      "secondary": "#1F2B24",
       "secondaryForeground": "#F6F7F2",
       "accent": "#C9A76C",
       "accentForeground": "#151D19",
@@ -99,8 +102,11 @@
       "success": "#8BC89A",
       "warning": "#E5C17D",
       "ring": "#E2C88F",
-      "sidebar": "#121915",
-      "composer": "#1D2822"
+      "sidebar": "#0F1612",
+      "composer": "#1F2B24",
+      "input": "#78897C",
+      "switchOff": "#8B9C90",
+      "switchOn": "#B6C9A5"
     }
   },
   "contrastChecks": [
@@ -110,7 +116,7 @@
       "foreground": "foreground",
       "background": "background",
       "min": 4.5,
-      "ratio": 15.97,
+      "ratio": 15.36,
       "result": "pass"
     },
     {
@@ -128,7 +134,7 @@
       "foreground": "primaryForeground",
       "background": "primary",
       "min": 4.5,
-      "ratio": 5.53,
+      "ratio": 4.86,
       "result": "pass"
     },
     {
@@ -146,7 +152,7 @@
       "foreground": "destructive",
       "background": "background",
       "min": 4.5,
-      "ratio": 5.68,
+      "ratio": 5.46,
       "result": "pass"
     },
     {
@@ -155,7 +161,7 @@
       "foreground": "success",
       "background": "background",
       "min": 3,
-      "ratio": 4.94,
+      "ratio": 4.75,
       "result": "pass"
     },
     {
@@ -164,7 +170,7 @@
       "foreground": "warning",
       "background": "background",
       "min": 3,
-      "ratio": 5.2,
+      "ratio": 5,
       "result": "pass"
     },
     {
@@ -173,7 +179,7 @@
       "foreground": "ring",
       "background": "background",
       "min": 3,
-      "ratio": 6.91,
+      "ratio": 6.65,
       "result": "pass"
     },
     {
@@ -182,7 +188,7 @@
       "foreground": "controlBorder",
       "background": "composer",
       "min": 3,
-      "ratio": 3.33,
+      "ratio": 4.77,
       "result": "pass"
     },
     {
@@ -191,7 +197,7 @@
       "foreground": "primary",
       "background": "background",
       "min": 3,
-      "ratio": 3.06,
+      "ratio": 3.35,
       "result": "pass"
     },
     {
@@ -272,7 +278,7 @@
       "foreground": "controlBorder",
       "background": "composer",
       "min": 3,
-      "ratio": 3.17,
+      "ratio": 3.97,
       "result": "pass"
     },
     {
@@ -282,6 +288,42 @@
       "background": "background",
       "min": 3,
       "ratio": 9.73,
+      "result": "pass"
+    },
+    {
+      "id": "light-switch-off",
+      "theme": "light",
+      "foreground": "switchOff",
+      "background": "card",
+      "min": 3,
+      "ratio": 5.27,
+      "result": "pass"
+    },
+    {
+      "id": "light-switch-on",
+      "theme": "light",
+      "foreground": "switchOn",
+      "background": "card",
+      "min": 3,
+      "ratio": 5.35,
+      "result": "pass"
+    },
+    {
+      "id": "dark-switch-off",
+      "theme": "dark",
+      "foreground": "switchOff",
+      "background": "card",
+      "min": 3,
+      "ratio": 5.08,
+      "result": "pass"
+    },
+    {
+      "id": "dark-switch-on",
+      "theme": "dark",
+      "foreground": "switchOn",
+      "background": "card",
+      "min": 3,
+      "ratio": 8.32,
       "result": "pass"
     }
   ],
@@ -293,5 +335,9 @@
     "focus": "2px ring token with 2px offset on keyboard focus and composer focus-within; color is never the only status signal.",
     "reducedMotion": "prefers-reduced-motion disables reveal, status pulse and CSS transitions; vendored Motion components use useReducedMotion.",
     "performance": "No backdrop-filter, no continuous shell animation, no hidden controls and no hardcoded colors in business components where tokens exist."
+  },
+  "elevation": {
+    "cardLight": "0 1px 2px rgba(21, 29, 25, 0.06), 0 18px 40px -30px rgba(21, 29, 25, 0.28)",
+    "cardDark": "0 1px 0 rgba(246, 247, 242, 0.04) inset, 0 22px 50px -34px rgba(0, 0, 0, 0.66)"
   }
 }

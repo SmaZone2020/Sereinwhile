@@ -6,9 +6,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/motion/card";
+import { Switch } from "@/components/motion/switch";
 import {
+  getAgentAutonomy,
   getCognition,
   getManagementStats,
+  updateAgentAutonomy,
+  type AgentAutonomy,
+  type AutonomySettings,
   type ChatAgent,
   type CognitiveStatus,
   type LoopConfigItem,
@@ -25,6 +30,7 @@ const LOOP_ERROR_TABLE: Record<string, string> = {
   ...ERROR_TABLE,
   StoreFailure: locale.cognition.loopsError,
 };
+const AUTONOMY_ERROR_TABLE: Record<string, string> = ERROR_TABLE;
 
 interface CognitionViewProps {
   layout: ChatLayout;
@@ -34,6 +40,16 @@ interface CognitionViewProps {
   logoutBusy: boolean;
   logoutError: string | null;
 }
+
+type AutonomyKey = keyof AutonomySettings;
+
+const AUTONOMY_KEYS: ReadonlyArray<AutonomyKey> = [
+  "dreaming",
+  "cognitive",
+  "modelCognition",
+  "radar",
+  "worldWatch",
+];
 
 function actionLabel(action: string): string {
   const table = locale.cognition.actions as Record<string, string>;
@@ -50,6 +66,18 @@ function loopValue(item: LoopConfigItem): string {
         String(item.intervalSeconds),
       )})`
     : locale.cognition.loopOn;
+}
+
+function autonomyLabel(key: AutonomyKey): string {
+  return locale.cognition.autonomy.labels[key];
+}
+
+function autonomyDescription(key: AutonomyKey): string {
+  return locale.cognition.autonomy.descriptions[key];
+}
+
+function sameSettings(left: AutonomySettings, right: AutonomySettings): boolean {
+  return AUTONOMY_KEYS.every((key) => left[key] === right[key]);
 }
 
 export function CognitionView({
@@ -99,9 +127,23 @@ function CognitionPanel({
     message: string;
     offline: boolean;
   } | null>(null);
+  const [autonomyState, setAutonomyState] = useState<"loading" | "ready" | "error">("loading");
+  const [autonomy, setAutonomy] = useState<AgentAutonomy | null>(null);
+  const [draft, setDraft] = useState<AutonomySettings | null>(null);
+  const [autonomyError, setAutonomyError] = useState<{
+    message: string;
+    offline: boolean;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<{
+    message: string;
+    code: string;
+  } | null>(null);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
 
   const statusEpoch = useRef(0);
   const loopsEpoch = useRef(0);
+  const autonomyEpoch = useRef(0);
 
   const loadStatus = useCallback(
     async (signal?: AbortSignal): Promise<void> => {
@@ -163,27 +205,100 @@ function CognitionPanel({
     [],
   );
 
+  const loadAutonomy = useCallback(
+    async (signal?: AbortSignal): Promise<void> => {
+      const epoch = ++autonomyEpoch.current;
+      setAutonomyState("loading");
+      setAutonomyError(null);
+      setSaveError(null);
+      try {
+        const loaded = await getAgentAutonomy(agentId, signal);
+        if (epoch !== autonomyEpoch.current || signal?.aborted) {
+          return;
+        }
+        setAutonomy(loaded);
+        setDraft(loaded.settings);
+        setAutonomyState("ready");
+      } catch (error) {
+        if (
+          isAbortError(error) ||
+          signal?.aborted ||
+          epoch !== autonomyEpoch.current
+        ) {
+          return;
+        }
+        setAutonomyState("error");
+        setAutonomyError({
+          message: errorMessageFor(error, AUTONOMY_ERROR_TABLE, locale.cognition.autonomy.loadError),
+          offline: errorCode(error) === "Network",
+        });
+      }
+    },
+    [agentId],
+  );
+
   useEffect(() => {
     const controller = new AbortController();
     void loadStatus(controller.signal);
     void loadLoops(controller.signal);
+    void loadAutonomy(controller.signal);
     return () => {
       statusEpoch.current += 1;
       loopsEpoch.current += 1;
+      autonomyEpoch.current += 1;
       controller.abort();
     };
-  }, [loadStatus, loadLoops]);
+  }, [loadStatus, loadLoops, loadAutonomy]);
+
+  const refreshing =
+    statusState === "loading" || loopsState === "loading" || autonomyState === "loading";
 
   const refreshAll = () => {
-    if (statusState === "loading" || loopsState === "loading") {
+    if (refreshing) {
       return;
     }
+    setSaveNotice(null);
     void loadStatus();
     void loadLoops();
+    void loadAutonomy();
   };
 
-  const refreshing = statusState === "loading" || loopsState === "loading";
+  const toggle = (key: AutonomyKey, checked: boolean) => {
+    setDraft((current) => (current === null ? current : { ...current, [key]: checked }));
+    setSaveError(null);
+    setSaveNotice(null);
+  };
+
+  const saveAutonomy = async () => {
+    if (autonomy === null || draft === null || saving) {
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    setSaveNotice(null);
+    try {
+      const updated = await updateAgentAutonomy(agentId, {
+        expectedVersion: autonomy.version,
+        settings: draft,
+      });
+      setAutonomy(updated);
+      setDraft(updated.settings);
+      setSaveNotice(locale.cognition.autonomy.saved);
+    } catch (error) {
+      if (isAbortError(error)) {
+        return;
+      }
+      setSaveError({
+        code: errorCode(error),
+        message: errorMessageFor(error, AUTONOMY_ERROR_TABLE, locale.cognition.autonomy.saveErrorFallback),
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const committed = status?.committed ?? null;
+  const dirty = autonomy !== null && draft !== null && !sameSettings(autonomy.settings, draft);
   const loopRows = stats
     ? [
         {
@@ -208,6 +323,224 @@ function CognitionPanel({
         },
       ]
     : [];
+
+  const prerequisites = autonomy?.modelCognitionPrerequisites ?? null;
+  const prerequisiteRows = prerequisites
+    ? [
+        {
+          key: "provider",
+          label: locale.cognition.autonomy.prerequisites.providerRoute,
+          ready: prerequisites.providerRouteReady,
+        },
+        {
+          key: "grant",
+          label: locale.cognition.autonomy.prerequisites.modelGrant,
+          ready: prerequisites.modelGrantActive,
+        },
+        {
+          key: "budget",
+          label: locale.cognition.autonomy.prerequisites.budgetAllocation,
+          ready: prerequisites.budgetAllocated,
+        },
+      ]
+    : [];
+
+  const autonomyCard = (
+    <Card
+      size={layout === "mobile" ? "compact" : "default"}
+      className="shape-card border-border bg-card"
+      data-cognition="autonomy"
+    >
+      <CardHeader>
+        <CardTitle as="h2" className="font-heading text-lg">
+          {locale.cognition.autonomy.title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {autonomyState === "loading" ? (
+          <p
+            role="status"
+            className="text-sm text-muted-foreground"
+            data-autonomy="loading"
+          >
+            {locale.cognition.autonomy.loading}
+          </p>
+        ) : null}
+        {autonomyState === "error" ? (
+          <div
+            role="alert"
+            className="flex flex-col items-start gap-3 border-l-2 border-destructive pl-3"
+            data-autonomy="error"
+            data-error-kind={autonomyError?.offline ? "network" : "http"}
+          >
+            <p className="text-sm text-destructive">
+              {autonomyError?.message ?? locale.cognition.autonomy.loadError}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="shape-control control-outline h-11"
+              onClick={() => {
+                void loadAutonomy();
+              }}
+              data-autonomy-action="retry-load"
+            >
+              {locale.boot.retry}
+            </Button>
+          </div>
+        ) : null}
+        {autonomyState === "ready" && autonomy !== null && draft !== null ? (
+          <>
+            <p
+              className="text-break text-sm text-muted-foreground"
+              data-autonomy="default-off-note"
+            >
+              {locale.cognition.autonomy.defaultOffNote}
+            </p>
+            {autonomy.status !== "Available" ? (
+              <p
+                role="status"
+                className={
+                  autonomy.status === "Revoked"
+                    ? "text-break border-l-2 border-destructive pl-3 text-sm text-destructive"
+                    : "text-break border-l-2 border-warning pl-3 text-sm text-warning"
+                }
+                data-autonomy="agent-status"
+                data-agent-status={autonomy.status}
+              >
+                {autonomy.status === "Revoked"
+                  ? locale.cognition.autonomy.statusRevoked
+                  : locale.cognition.autonomy.statusPaused}
+              </p>
+            ) : null}
+
+            <div className="flex flex-col gap-3" data-autonomy="controls">
+              {AUTONOMY_KEYS.map((key) => (
+                <div
+                  key={key}
+                  className="flex min-w-0 flex-col gap-1.5 border-b border-border/70 pb-3 last:border-b-0 last:pb-0"
+                  data-autonomy-control={key}
+                  data-autonomy-checked={String(draft[key])}
+                >
+                  <Switch
+                    checked={draft[key]}
+                    disabled={saving}
+                    onCheckedChange={(checked) => toggle(key, checked)}
+                    label={autonomyLabel(key)}
+                  />
+                  <p className="text-break text-sm text-muted-foreground">
+                    {autonomyDescription(key)}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <section
+              className="flex flex-col gap-2 border-t border-border pt-4"
+              data-autonomy="prerequisites"
+              data-ready={String(prerequisites?.ready ?? false)}
+            >
+              <h3 className="font-heading text-base">
+                {locale.cognition.autonomy.prerequisites.title}
+              </h3>
+              <ul className="flex flex-col gap-1.5">
+                {prerequisiteRows.map((row) => (
+                  <li
+                    key={row.key}
+                    className="flex items-center justify-between gap-3 text-sm"
+                    data-prerequisite={row.key}
+                    data-ready={String(row.ready)}
+                  >
+                    <span className="min-w-0 text-break">{row.label}</span>
+                    <span
+                      className={
+                        row.ready
+                          ? "shrink-0 text-xs text-success"
+                          : "shrink-0 text-xs text-destructive"
+                      }
+                    >
+                      {row.ready
+                        ? locale.cognition.autonomy.prerequisites.ready
+                        : locale.cognition.autonomy.prerequisites.missing}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {prerequisites?.providerRouteReady === false ? (
+                <p
+                  className="text-break text-xs text-warning"
+                  data-autonomy="provider-pending"
+                >
+                  {locale.cognition.autonomy.prerequisites.providerPending}
+                </p>
+              ) : null}
+              {prerequisites?.ready === false ? (
+                <p className="text-break text-xs text-muted-foreground">
+                  {locale.cognition.autonomy.prerequisites.guidance}
+                </p>
+              ) : null}
+            </section>
+
+            <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                disabled={!dirty || saving}
+                onClick={() => {
+                  void saveAutonomy();
+                }}
+                className="shape-control h-11"
+                data-autonomy-action="save"
+              >
+                {saving ? locale.cognition.autonomy.saving : locale.cognition.autonomy.save}
+              </Button>
+              <span
+                className="text-break text-xs text-muted-foreground"
+                data-autonomy="version"
+              >
+                {locale.cognition.autonomy.version.replace(
+                  "{version}",
+                  String(autonomy.version),
+                )}
+                {autonomy.updatedAt != null && autonomy.updatedAt.length > 0
+                  ? ` · ${formatDateTime(autonomy.updatedAt)}`
+                  : ""}
+              </span>
+              {dirty && !saving ? (
+                <span
+                  className="text-break text-xs text-warning"
+                  data-autonomy="dirty"
+                >
+                  {locale.cognition.autonomy.unsaved}
+                </span>
+              ) : null}
+            </div>
+            {saveNotice !== null ? (
+              <p
+                role="status"
+                className="text-break text-sm text-success"
+                data-autonomy="notice"
+              >
+                {saveNotice}
+              </p>
+            ) : null}
+            {saveError !== null ? (
+              <p
+                role="alert"
+                className="text-break text-sm text-destructive"
+                data-autonomy="save-error"
+                data-error-code={saveError.code}
+              >
+                {saveError.message}
+              </p>
+            ) : null}
+          </>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
 
   const statusCard = (
     <Card
@@ -442,7 +775,7 @@ function CognitionPanel({
           type="button"
           variant="secondary"
           size="md"
-          disabled={refreshing}
+          disabled={refreshing || saving}
           onClick={refreshAll}
           className="shape-control control-outline h-11"
           data-cognition="refresh"
@@ -450,6 +783,7 @@ function CognitionPanel({
           {refreshing ? locale.cognition.refreshing : locale.cognition.refresh}
         </Button>
       </div>
+      {autonomyCard}
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         {statusCard}
         {loopsCard}

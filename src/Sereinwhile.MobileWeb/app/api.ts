@@ -958,6 +958,55 @@ export async function getCognition(
   );
 }
 
+export interface AutonomySettings {
+  dreaming: boolean;
+  cognitive: boolean;
+  modelCognition: boolean;
+  radar: boolean;
+  worldWatch: boolean;
+}
+
+export interface ModelCognitionPrerequisites {
+  providerRouteReady: boolean;
+  modelGrantActive: boolean;
+  budgetAllocated: boolean;
+  ready: boolean;
+}
+
+export interface AgentAutonomy {
+  agentId: string;
+  status: string;
+  version: number;
+  settings: AutonomySettings;
+  updatedAt?: string | null;
+  modelCognitionPrerequisites: ModelCognitionPrerequisites;
+}
+
+export async function getAgentAutonomy(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<AgentAutonomy> {
+  return requestJson<AgentAutonomy>(
+    `/api/agents/${encodeURIComponent(agentId)}/autonomy`,
+    { signal },
+  );
+}
+
+export async function updateAgentAutonomy(
+  agentId: string,
+  input: { expectedVersion: number; settings: AutonomySettings },
+  signal?: AbortSignal,
+): Promise<AgentAutonomy> {
+  return requestJson<AgentAutonomy>(
+    `/api/agents/${encodeURIComponent(agentId)}/autonomy`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+}
+
 export interface TaskStep {
   stepId: string;
   description: string;

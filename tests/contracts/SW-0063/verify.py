@@ -221,8 +221,9 @@ def wait_cognition_settled(page) -> None:
     expect(page.locator('[data-cognition="refresh"]')).to_be_enabled(timeout=15000)
     page.wait_for_function(
         """() => {
-          const loading =
-            document.querySelector('[data-cognition="loading"], [data-cognition="loops-loading"]');
+          const loading = document.querySelector(
+            '[data-cognition="loading"], [data-cognition="loops-loading"], [data-autonomy="loading"]'
+          );
           return loading === null;
         }""",
         timeout=15000,
@@ -1181,7 +1182,7 @@ def phase_main(browser, failures: list[str]) -> None:
             expect(page.locator('[data-profile="persona-current"]')).to_be_visible()
             expect(page.locator('[data-profile-fact][data-fact-key="timezone"]')).to_be_visible()
 
-            # Cognition status and read-only loop configuration (default off).
+            # Cognition status, per-Agent autonomy switches (all default off) and Host opt-in info.
             navigate(page, "cognition")
             wait_cognition_settled(page)
             assert page.locator("h1").inner_text() == "Cognition"
@@ -1194,24 +1195,42 @@ def phase_main(browser, failures: list[str]) -> None:
             expect(page.locator('[data-cognition="pending-reflections"]')).to_have_text("0")
             expect(page.locator('[data-cognition="updated-at"]')).not_to_be_empty()
             expect(page.locator('[data-cognition="committed-empty"]')).to_be_visible()
+            expect(page.locator('[data-cognition="autonomy"]')).to_contain_text(
+                "Per-Agent autonomy"
+            )
+            expect(page.locator('[data-autonomy="default-off-note"]')).to_contain_text(
+                "off by default"
+            )
+            expect(page.locator('[data-autonomy="default-off-note"]')).to_contain_text(
+                "Host opt-in"
+            )
+            for control_key in (
+                "dreaming",
+                "cognitive",
+                "modelCognition",
+                "radar",
+                "worldWatch",
+            ):
+                control = page.locator(f'[data-autonomy-control="{control_key}"]')
+                expect(control).to_have_attribute("data-autonomy-checked", "false")
+                switch = control.locator('[role="switch"]')
+                expect(switch).to_have_attribute("aria-checked", "false")
+                expect(switch).to_be_enabled()
+            for prereq in ("provider", "grant", "budget"):
+                expect(page.locator(f'[data-prerequisite="{prereq}"]')).to_have_attribute(
+                    "data-ready", "true"
+                )
+            expect(page.locator('[data-autonomy="prerequisites"]')).to_have_attribute(
+                "data-ready", "true"
+            )
+            expect(page.locator('[data-autonomy-action="save"]')).to_be_disabled()
             loops = page.locator('[data-cognition="loops-list"]')
             for loop_key in ("dreaming", "cognitive", "radar", "worldWatch"):
                 row = loops.locator(f'[data-loop="{loop_key}"]')
                 expect(row).to_have_attribute("data-loop-enabled", "false")
                 expect(row).to_contain_text("Off")
-            expect(page.locator('[data-cognition="loops-note"]')).to_contain_text(
-                "off by default"
-            )
-            expect(page.locator('[data-cognition="loops-note"]')).to_contain_text("Host")
-            assert (
-                page.locator(
-                    '[data-cognition="loops"] button, [data-cognition="loops"] input, '
-                    '[data-cognition="loops"] [role="switch"], [data-cognition="loops"] [role="checkbox"]'
-                ).count()
-                == 0
-            ), "loop configuration rendered interactive toggles"
+            expect(page.locator('[data-cognition="loops-note"]')).to_contain_text("Host opt-in")
             screenshot(page, "desktop-1440x900-light-cognition.png")
-            expect(page.locator('[data-cognition="view"]')).to_contain_text("Read-only")
 
             # Request boundary, no raw secrets, no autonomy mutations.
             assert_body_integrity(requests, boundary_start, "main-primary")
@@ -1320,10 +1339,12 @@ def phase_main(browser, failures: list[str]) -> None:
             wait_cognition_settled(page)
             expect(page.locator("h1")).to_have_text("认知")
             expect(page.locator('[data-cognition="status"]')).to_contain_text("认知状态")
-            expect(page.locator('[data-cognition="loops"]')).to_contain_text("后台循环")
-            expect(page.locator('[data-cognition="loops-note"]')).to_contain_text(
+            expect(page.locator('[data-cognition="autonomy"]')).to_contain_text("代理自主设置")
+            expect(page.locator('[data-autonomy="default-off-note"]')).to_contain_text(
                 "默认关闭"
             )
+            expect(page.locator('[data-cognition="loops"]')).to_contain_text("后台循环")
+            expect(page.locator('[data-cognition="loops-note"]')).to_contain_text("主机")
             screenshot(page, "desktop-1440x900-light-cognition-zh-CN.png")
             assert_clean(errors, foreign, "zh-CN-desktop")
         finally:
@@ -1659,6 +1680,31 @@ def phase_loops(browser, failures: list[str]) -> None:
         agents = get_roster(page)
         assert len(agents) == 1
         agent_id = agents[0]["agentId"]
+        # The Host env opt-in alone is insufficient: opt this Agent into the
+        # deterministic Cognitive loop explicitly through the owner API.
+        opted_in = page.evaluate(
+            """async (agentId) => {
+              const r = await fetch(`/api/agents/${agentId}/autonomy`, {
+                method: "PUT",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  expectedVersion: 0,
+                  settings: {
+                    dreaming: false,
+                    cognitive: true,
+                    modelCognition: false,
+                    radar: false,
+                    worldWatch: false,
+                  },
+                }),
+              });
+              return { status: r.status, body: await r.json() };
+            }""",
+            agent_id,
+        )
+        assert opted_in["status"] == 200 and opted_in["body"]["version"] == 1, (
+            f"per-Agent cognitive opt-in failed: {opted_in}"
+        )
         boundary_start = len(requests)
 
         deadline = time.time() + 20
@@ -1705,14 +1751,16 @@ def phase_loops(browser, failures: list[str]) -> None:
             row = page.locator(f'[data-loop="{loop_key}"]')
             expect(row).to_have_attribute("data-loop-enabled", "false")
             expect(row).to_contain_text("Off")
-        assert (
-            page.locator(
-                '[data-cognition="loops"] button, [data-cognition="loops"] input, '
-                '[data-cognition="loops"] [role="switch"], [data-cognition="loops"] [role="checkbox"]'
-            ).count()
-            == 0
-        ), "loop configuration rendered interactive toggles"
-        expect(page.locator('[data-cognition="loops-note"]')).to_contain_text("off by default")
+        expect(
+            page.locator('[data-autonomy-control="cognitive"] [role="switch"]')
+        ).to_have_attribute("aria-checked", "true")
+        for control_key in ("dreaming", "modelCognition", "radar", "worldWatch"):
+            expect(
+                page.locator(f'[data-autonomy-control="{control_key}"] [role="switch"]')
+            ).to_have_attribute("aria-checked", "false")
+        expect(page.locator('[data-autonomy="controls"] [role="switch"]')).to_have_count(5)
+        expect(page.locator('[data-autonomy="default-off-note"]')).to_contain_text("off by default")
+        expect(page.locator('[data-cognition="loops-note"]')).to_contain_text("Host opt-in")
         assert_body_integrity(requests, boundary_start, label)
         assert_no_forbidden(page.locator("body").inner_text(), label)
         screenshot(page, "desktop-1440x900-light-cognition-loop-on.png")

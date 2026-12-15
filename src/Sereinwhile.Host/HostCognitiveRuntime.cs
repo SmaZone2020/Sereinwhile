@@ -116,6 +116,8 @@ public sealed class CognitiveHostedService : BackgroundService
     private readonly CognitiveKernel _kernel;
     private readonly IMemoryStore _memory;
     private readonly AgentControlService _control;
+    private readonly PostgresAutonomyStore _autonomy;
+    private readonly HostModelCognitionRunner _modelCognition;
     private readonly HostConfiguration _configuration;
     private readonly ILogger<CognitiveHostedService> _logger;
     private readonly DreamingEngine _dreaming = new();
@@ -124,12 +126,16 @@ public sealed class CognitiveHostedService : BackgroundService
         CognitiveKernel kernel,
         IMemoryStore memory,
         AgentControlService control,
+        PostgresAutonomyStore autonomy,
+        HostModelCognitionRunner modelCognition,
         HostConfiguration configuration,
         ILogger<CognitiveHostedService> logger)
     {
         _kernel = kernel;
         _memory = memory;
         _control = control;
+        _autonomy = autonomy;
+        _modelCognition = modelCognition;
         _configuration = configuration;
         _logger = logger;
     }
@@ -185,7 +191,23 @@ public sealed class CognitiveHostedService : BackgroundService
                 continue;
             }
 
+            AgentAutonomyState autonomy = await _autonomy
+                .GetAsync(_configuration.OwnerUserId, agent.AgentId, cancellationToken)
+                .ConfigureAwait(false);
+            if (!autonomy.Settings.Cognitive && !autonomy.Settings.ModelCognition)
+            {
+                continue;
+            }
+
             DateTimeOffset now = DateTimeOffset.UtcNow;
+            if (autonomy.Settings.ModelCognition)
+            {
+                await _modelCognition
+                    .RunOnceAsync(agent, now, cancellationToken)
+                    .ConfigureAwait(false);
+                continue;
+            }
+
             var cognitiveEvent = new CognitiveEvent(
                 $"reflection-{now.ToUnixTimeSeconds()}-{agent.AgentId:N}",
                 _configuration.OwnerUserId,
@@ -260,6 +282,7 @@ internal static class HostCognitionEndpoints
                 Guid agentId,
                 AgentControlService control,
                 ICognitiveStore store,
+                PostgresMotivationStore motivationStore,
                 CancellationToken cancellationToken) =>
             {
                 (AgentSnapshot? agent, IResult? error) = await HostAgentGuard.RequireAsync(
@@ -282,10 +305,13 @@ internal static class HostCognitionEndpoints
                         configuration.OwnerUserId,
                         agentId,
                         cancellationToken);
+                    MotivationStateRecord? motivation = await motivationStore
+                        .GetAsync(configuration.OwnerUserId, agentId, cancellationToken)
+                        .ConfigureAwait(false);
                     return Results.Ok(new CognitiveStatusDto(
                         state.Version,
                         state.Focus,
-                        state.PendingReflections,
+                        motivation?.PendingReflections ?? state.PendingReflections,
                         state.UpdatedAt,
                         commit is null
                             ? null

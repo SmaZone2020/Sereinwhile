@@ -645,7 +645,45 @@
     "loopOn": "On",
     "loopOff": "Off",
     "loopInterval": "{seconds}s interval",
-    "loopReadOnlyNote": "Read-only Host configuration. Background and model-driven autonomy is off by default and can only be enabled on the Host.",
+    "loopReadOnlyNote": "Host opt-in configuration. A loop runs only when the Host environment enables it and this Agent's per-Agent switch is on.",
+    "autonomy": {
+      "title": "Per-Agent autonomy",
+      "loading": "Loading autonomy settings…",
+      "loadError": "Autonomy settings did not load.",
+      "saveErrorFallback": "Autonomy settings were not saved.",
+      "defaultOffNote": "All autonomy is off by default. Each loop requires Host opt-in configuration, an Available Agent and its per-Agent switch. Pausing or revoking an Agent always stops loops.",
+      "statusPaused": "This Agent is paused. You can save autonomy settings, but no loop runs until it is Available.",
+      "statusRevoked": "This Agent is revoked. You can still save settings, but loops never run for a revoked Agent.",
+      "version": "Version {version}",
+      "labels": {
+        "dreaming": "Dreaming",
+        "cognitive": "Cognitive (deterministic)",
+        "modelCognition": "Model cognition",
+        "radar": "Radar",
+        "worldWatch": "World watch"
+      },
+      "descriptions": {
+        "dreaming": "Allow the Host-enabled Dreaming consolidation loop for this Agent.",
+        "cognitive": "Allow the deterministic rule-based reflection loop. Model cognition takes precedence when both are on.",
+        "modelCognition": "Allow the opt-in model-driven reflection cycle through this Agent's grant and hard user-interaction budget. No tool execution or external action.",
+        "radar": "Allow Host-configured Radar feed checks for this Agent's opted-in topics.",
+        "worldWatch": "Allow Host-configured read-only World watch file events for this Agent."
+      },
+      "prerequisites": {
+        "title": "Model cognition prerequisites",
+        "providerRoute": "Host provider route ready",
+        "modelGrant": "Active matching model grant",
+        "budgetAllocation": "Hard user-interaction budget allocation",
+        "ready": "Ready",
+        "missing": "Missing",
+        "guidance": "Model cognition stays rejected until the Host provider route, an active matching model grant and a hard user-interaction budget allocation are all present.",
+        "providerPending": "Provider pending: the Host provider route or credential is not ready for this Agent. Configure it in the Host environment and restart the Host."
+      },
+      "save": "Save autonomy",
+      "saving": "Saving…",
+      "saved": "Autonomy settings saved.",
+      "unsaved": "Unsaved changes."
+    },
     "actions": {
       "Observe": "Observe",
       "Explore": "Explore",
@@ -664,6 +702,11 @@
       "StoreFailure": "The cognitive store is unavailable.",
       "Unauthorized": "Sign in to continue.",
       "ManagementRequiresOwnerAuth": "Owner sign-in is required.",
+      "VersionConflict": "These autonomy settings changed since they were loaded. Refresh and try again.",
+      "ProviderNotReady": "The Host provider route is not ready for this Agent. Configure it in the Host environment and restart the Host.",
+      "ModelGrantMissing": "Model cognition requires an active matching model grant.",
+      "BudgetAllocationMissing": "Model cognition requires a positive hard user-interaction budget allocation.",
+      "AuditUnavailable": "The audit store is unavailable; the autonomy change was not applied.",
       "TooManyRequests": "Too many requests. Try again in {seconds} seconds.",
       "Network": "The Host is unreachable. Check that it is running and try again.",
       "Unknown": "The cognition request failed."
@@ -757,6 +800,8 @@
       "agent.pause": "Agent paused",
       "agent.resume": "Agent resumed",
       "agent.revoke": "Agent revoked",
+      "autonomy.update": "Autonomy updated",
+      "cognition.model_cycle": "Model cognition cycle",
       "auth.setup": "Owner setup",
       "auth.login": "Sign in",
       "auth.logout": "Sign out"

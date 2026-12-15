@@ -62,10 +62,13 @@ New checks added by SW-0058:
     fail closed without provider calls.
   - **Bounded loops and restart:** Host with 1-second Dreaming and Cognitive
     intervals persists cognitive events/commit, a deterministic derived memory
-    summary linked to two facts, and scheduler checkpoints within explicit
-    timeout bounds; Host stops within the bounded kill timeout; restart with loops
-    default-off keeps the persisted cognition state/memory/scheduler rows and
-    produces no new writes.
+    summary linked to two facts, and scheduler checkpoints after explicit
+    per-Agent autonomy opt-in (SW-0070: Host env + per-Agent flag + Available);
+    Host stops within the bounded kill timeout; restart with loops default-off
+    keeps the persisted cognition state/memory/scheduler rows and produces no new
+    writes. World watcher opt-in is now explicit via `PUT .../autonomy` before
+    observing file claims; offline contract checks also cover strict model
+    cognition proposal parsing (SW-0070).
 
 All runner waits have explicit deadlines (outbox project ≤25s, watcher/wait
 ≤15s, loops ≤20s, host stop 5s, runner watchdog 300s). The loop fixture runs for

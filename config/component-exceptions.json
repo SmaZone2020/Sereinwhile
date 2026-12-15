@@ -1,5 +1,5 @@
 {
-  "status": "one-scoped-approval",
+  "status": "two-scoped-approvals",
   "exceptions": [
     {
       "id": "EX-0006-ICON-001",
@@ -11,6 +11,17 @@
       "approval": "Explicit user instruction in the SW-0006 task on 2026-12-12 approved the official beUI Prompt Input with its built-in icons for the chat UI. The SW-0017 task explicitly approved reusing that same component and its built-in icons for the real chat composer. The SW-0061 task explicitly approved using the already-vendored authorized official Base Button, Prompt Input, Dropdown Menu, Tooltip and Magnetic components for the chat image and reasoning-effort controls; Dropdown Menu's built-in check icon is rendered internally.",
       "limits": "SW-0006 fixture, SW-0017 real chat and SW-0061 real chat image/effort controls only. App-owned icons remain @gravity-ui/icons. No other lucide-react icons are imported, and the component source is not modified.",
       "reviewAfter": "Before broader icon use or any import outside the official Prompt Input."
+    },
+    {
+      "id": "EX-0070-CONTRAST-001",
+      "task": "SW-0070",
+      "policy": "Official beUI component internal visuals are not edited or overridden without explicit user approval",
+      "component": "beui-switch",
+      "scope": "Global token CSS on rendered [role=switch] track background-color and inset boundary only",
+      "reason": "The official Switch unchecked track uses bg-muted-foreground/60, which is below 3:1 non-text contrast on the light card; the user reported that the component and background were not distinct enough (2026-12-15).",
+      "approval": "Explicit user request on 2026-12-15 to make the component/background contrast clearly visible.",
+      "limits": "Only background-color and inset box-shadow token values on the rendered switch track; no vendored source edit, no shape/size/layout change, no override of other components.",
+      "reviewAfter": "Re-review if the official Switch adds track/color props or beUI theme adds switch tokens."
     }
   ]
 }

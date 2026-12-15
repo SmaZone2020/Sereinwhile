@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on local `main` after SW-0065 (Radar, World model and Evolution/Lab owner views over the existing owner-scoped Radar/World/Evolution routes plus bounded World project and Evolution proposal/experiment list endpoints; extends SW-0064 Tasks/Tools/Inbox and SW-0062/SW-0063 owner auth/management/views; internal only).
+Status: current on local `main` after SW-0070 (durable per-Agent autonomy settings API and owner Cognition UI controls, opt-in-gated Dreaming/Cognitive/Radar/World watch loops and opt-in model-driven cognitive cycle with durable motivation/pending state; extends SW-0065 Radar/World/Evolution views and SW-0064/SW-0062/SW-0063 owner auth/management/views; internal only).
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`, `HostAuthContracts.cs`)
 and `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is
@@ -16,10 +16,12 @@ the code; this document describes the wire contract the Web client actually uses
   cross-origin mutations get 403, failed auth is rate-limited (429 with
   `Retry-After`), and an unauthenticated setup mutation fails closed.
 - There is no unauthenticated admin route. Owner-authenticated management API
-  routes live under `/api/management/*` and are covered by the same owner auth
-  middleware. In explicit `SEREINWHILE_DEV_NO_AUTH=1` mode chat remains open,
-  but management reads/mutations fail closed with 403
-  `ManagementRequiresOwnerAuth` unless a valid owner session cookie is present.
+  routes live under `/api/management/*`, and the per-Agent autonomy routes
+  `/api/agents/{agentId}/autonomy` use the same owner-auth boundary and
+  dev-no-auth fail-closed check (403 `ManagementRequiresOwnerAuth`). In explicit
+  `SEREINWHILE_DEV_NO_AUTH=1` mode chat remains open, but management and
+  autonomy reads/mutations fail closed with 403 `ManagementRequiresOwnerAuth`
+  unless a valid owner session cookie is present.
   Sensitive route classes have bounded in-process per-minute limits with typed
   429 `TooManyRequests` and `Retry-After` (defaults/config in section 2.9).
 - On startup in owner auth mode with no owner credential, the Host prints one
@@ -92,7 +94,9 @@ camelCase; null optional fields are omitted.
 | GET | `/api/agents/{agentId}/profile/facts` | none | `{ "facts": ProfileFactDto[] }` | Owner/Agent-scoped profile facts (up to 64, ordered by key). |
 | GET | `/api/agents/{agentId}/profile/facts/{key}` | none | `{ "fact": ProfileFactDto \| null }` | Read one owner/Agent-scoped profile fact. |
 | PUT | `/api/agents/{agentId}/profile/facts/{key}` | `SetProfileFactRequest` | `ProfileFactDto` | Upsert an owner/Agent-scoped profile fact with version increment. |
-| GET | `/api/agents/{agentId}/cognition` | none | `CognitiveStatusDto` | Owner/Agent-scoped durable cognition blackboard and committed action status. |
+| GET | `/api/agents/{agentId}/cognition` | none | `CognitiveStatusDto` | Owner/Agent-scoped durable cognition blackboard and committed action status (`pendingReflections` reflects durable motivation state when present). |
+| GET | `/api/agents/{agentId}/autonomy` | none | `AutonomyStateDto` | Owner-authenticated per-Agent autonomy flags (all false default), optimistic version, timestamps and ModelCognition prerequisite booleans. |
+| PUT | `/api/agents/{agentId}/autonomy` | `UpdateAutonomyRequest` | `AutonomyStateDto` | Owner-authenticated optimistic update of the five per-Agent autonomy flags; audit `management/autonomy.update`; ModelCognition enable requires provider route ready, active matching model grant and positive hard UserInteraction budget. |
 | GET | `/api/agents/{agentId}/tasks` | none | `TaskListDto` | Owner/Agent-scoped bounded task list (up to 50 newest) with plan, checkpoints, exact-scope approvals, version and server `expired`. |
 | POST | `/api/agents/{agentId}/tasks` | `CreateTaskRequest` (taskId optional) | `TaskResponseDto` | Create a durable bounded task plan (1–16 steps, future deadline, maxCheckpoints bounds). |
 | GET | `/api/agents/{agentId}/tasks/{taskId}` | none | `TaskDetailResponseDto` | Owner/Agent-scoped task detail including plan steps, checkpoints, approval cards/state, version and `expired`. |
@@ -383,10 +387,12 @@ failures return 503 `StoreFailure`.
 - `GET /api/agents/{agentId}/cognition` returns `{ "version", "focus"?,
   "pendingReflections", "updatedAt", "committed"?: { "proposalId", "action",
   "scope", "expectedOutcome", "version", "committedAt" } }` from the durable
-  cognitive blackboard and latest committed action; it is read-only and exposes
-  no private reasoning. Loop on/off configuration is read-only through
-  `GET /api/management/stats` (`loops.dreaming|cognitive|radar|worldWatch`).
-  There is no autonomy toggle endpoint in this slice.
+  cognitive blackboard and latest committed action; `pendingReflections` reads
+  the durable `cognitive_motivation` pending state when a model cycle has
+  persisted one. It is read-only and exposes no private reasoning. Host loop
+  opt-in configuration remains read-only through `GET /api/management/stats`
+  (`loops.dreaming|cognitive|radar|worldWatch`); per-Agent opt-ins use the
+  owner-auth autonomy routes in section 2.14.
 
 ### 2.9 Management, audit, readiness and operational stats (SW-0057)
 
@@ -608,6 +614,80 @@ owner/provider/credential/endpoint body fields. No schema migration is added.
   confirmation, and always states that nothing is auto-applied or installed;
   typed state conflicts are displayed with refresh recovery.
 
+### 2.14 Per-Agent autonomy settings and model cognitive cycle (SW-0070)
+
+`GET /api/agents/{agentId}/autonomy` and `PUT
+/api/agents/{agentId}/autonomy` are owner-authenticated (same session/token
+middleware; dev no-auth fails closed 403 `ManagementRequiresOwnerAuth` like
+management routes; PUT uses the management mutation rate limit). Unknown or
+cross-owner Agents return 404 `AgentNotFound`.
+
+`AutonomyStateDto` is:
+
+```json
+{
+  "agentId": "uuid",
+  "status": "Available",
+  "version": 0,
+  "settings": {
+    "dreaming": false,
+    "cognitive": false,
+    "modelCognition": false,
+    "radar": false,
+    "worldWatch": false
+  },
+  "updatedAt": null,
+  "modelCognitionPrerequisites": {
+    "providerRouteReady": true,
+    "modelGrantActive": true,
+    "budgetAllocated": true,
+    "ready": true
+  }
+}
+```
+
+An absent row means version `0` and all five flags `false` with no `updatedAt`.
+`PUT` accepts the strict DTO `{ "expectedVersion": 0, "settings": { "dreaming":
+boolean, "cognitive": boolean, "modelCognition": boolean, "radar": boolean,
+"worldWatch": boolean } }` (all fields required; unknown fields rejected 400).
+Stale versions return 409 `VersionConflict`; each mutation starts/updates a
+required `host_audit_event` row with category `management`, action
+`autonomy.update`, target Agent id and outcome `Succeeded` or `Failed` with the
+typed error code; audit storage failure fails closed 503 `AuditUnavailable`.
+Paused and revoked Agents may store settings, but loops never run unless the
+Agent is `Available`.
+
+Enabling `modelCognition: true` requires: (1) the Host provider route/credential
+ready and matching this Agent's configured model (`ProviderNotReady`), (2) an
+active non-revoked, non-expired matching pre-approved `model.completion` grant
+with the Host operation/purpose/scope/policy version (`ModelGrantMissing`), and
+(3) a positive hard `UserInteraction` budget allocation
+(`BudgetAllocationMissing`). These prerequisite failures return 409 with the
+typed code and do not mutate settings. `settings.modelCognition` executes
+through the existing `ModelExecutionService` hard-budget/grant/ledger boundary
+with Host capability/operation/purpose/scope and `BudgetCategory.UserInteraction`,
+a bounded strict-JSON proposal request (256 max output tokens, bounded deadline,
+stable per-cycle idempotency key), motivation-gated single kernel commit with
+Rest always eligible, durable `cognitive_motivation` drives/version/updatedAt and
+pending reflection state, and safe audit `management/cognition.model_cycle`
+(typed outcome/error only). Malformed/oversized/unsupported-action output fails
+closed to Rest (no fake satisfaction); no tool execution or external action is
+performed in this round. Host logs/audit never contain prompts, responses or
+private reasoning, only typed errors/counts/provider usage.
+
+All existing loops (`Dreaming`, deterministic `Cognitive`, `Radar`,
+`WorldWatch`) now require BOTH the existing Host env opt-in (`*_INTERVAL_SECONDS`
+/ watch config) AND the per-Agent flag `true` AND Agent status `Available`;
+turning the switch off or pausing/revoking always wins. ModelCognition takes
+precedence over deterministic Cognitive when both flags are true.
+
+**Upgrade note:** existing Hosts that enable loop env vars no longer run those
+loops automatically for existing Agents; after upgrade, owners must explicitly
+enable the relevant per-Agent switch through this API/Cognition UI (rows default
+to all false). No ControlPlane budget schema change is added; migrations `14:
+autonomy-settings` and `15: cognitive-motivation` are additive ordered SQL
+migrations.
+
 ### Chat capabilities and message images
 
 `GET /api/chat/capabilities` is owner-authenticated (session/token, or open only
@@ -792,8 +872,10 @@ failures are `failed` events.
 | `VersionConflict` | 409 | Management command `expectedVersion` does not match. |
 | `IdempotencyConflict` | 409 | Management command id reused with a different payload. |
 | `ModelRouteMismatch` | 400 | Management model selection does not match the host trusted route. |
-| `ProviderNotReady` | 409 | Host trusted provider route is missing for management create/configure. |
-| `ManagementRequiresOwnerAuth` | 403 | Management route requested without owner auth (including dev no-auth mode). |
+| `ProviderNotReady` | 409 | Host trusted provider route is missing/unready for management create/configure or ModelCognition enable. |
+| `ModelGrantMissing` | 409 | ModelCognition enable has no active matching model grant. |
+| `BudgetAllocationMissing` | 409 | ModelCognition enable has no positive hard UserInteraction budget allocation. |
+| `ManagementRequiresOwnerAuth` | 403 | Management or autonomy route requested without owner auth (including dev no-auth mode). |
 | `TooManyRequests` | 429 | Route class rate limit exceeded; includes `Retry-After` seconds. |
 | `AuditUnavailable` | 503 | Management mutation could not record/complete required audit storage. |
 | `StoreFailure` | 503 | A required store (Agent/auth/audit/stats) is unavailable. |
@@ -882,10 +964,11 @@ tracked ordered schema catalog) and:
 - Conversation rename/delete, message pagination, search, attachments, automatic
   model-driven tool calling, background jobs or scheduler/outbox operator UI.
 - Stream resume/replay from a cursor; the client reloads the conversation.
-- Plugin/Skill Studio UI (SW-0071), proactive notification channel UI and
-  per-Agent autonomy opt-in controls (SW-0070/SW-0072). Radar/World/Evolution/Lab
-  owner UI is implemented in SW-0065; the browser never runs a Radar loop or
-  applies/installs an evolution proposal.
+- Plugin/Skill Studio UI (SW-0071), proactive notification channel UI
+  (SW-0072), and opt-in model tool-calling loop / automatic memory extraction
+  (SW-0075). SW-0070 adds per-Agent autonomy settings, opt-in loops and the
+  bounded model-driven cognitive cycle without tool calls; the browser never runs
+  a loop or applies/installs an evolution proposal.
 - A public versioning scheme. Treat this as an internal MVP contract; additive
   fields are preferred, but no compatibility guarantee is claimed.
 

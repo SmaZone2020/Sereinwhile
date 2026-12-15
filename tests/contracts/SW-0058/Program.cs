@@ -12,6 +12,8 @@ internal static class Program
             .ConfigureAwait(false);
         await RunAsync("Host configuration and MCP registry validation", ConfigurationChecks.RunAsync)
             .ConfigureAwait(false);
+        await RunAsync("model cognition strict proposal parsing", ModelCognitionChecks.RunAsync)
+            .ConfigureAwait(false);
 
         Console.WriteLine(
             _failures == 0

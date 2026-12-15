@@ -22,6 +22,8 @@
     <EmbeddedResource Include="Sql\0002-owner-auth.sql" />
     <EmbeddedResource Include="Sql\0003-host-audit.sql" />
     <EmbeddedResource Include="Sql\0004-chat-images.sql" />
+    <EmbeddedResource Include="Sql\0005-autonomy-settings.sql" />
+    <EmbeddedResource Include="Sql\0006-cognitive-motivation.sql" />
   </ItemGroup>
 
   <ItemGroup>

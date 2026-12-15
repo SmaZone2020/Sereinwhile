@@ -3,9 +3,10 @@
 This slice adds owner-authenticated Memory, Profile/persona/facts and
 Cognition/loop-status views on top of the SW-0060/0061/0062 beUI +
 superellipse Digital Humanism foundation and the existing owner-scoped Host
-memory, profile, cognition and management stats routes. All background loops
-remain default-off and Host-controlled; no autonomy mutation endpoint or toggle
-is added (per-Agent opt-in controls are SW-0070).
+memory, profile, cognition and management stats routes. SW-0070 later added
+per-Agent autonomy switches and the autonomy API to the Cognition view (see
+`tests/contracts/SW-0070/README.md`); this runner's Cognition assertions and
+screenshots were updated for those controls and explicit per-Agent loop opt-in.
 
 ## Scope
 
@@ -143,8 +144,9 @@ setup code/credential/secret.
   through real API, refresh, tone edit preserving personaId/requestedPermissions/
   long instruction; profile fact validation/create/edit long value and API list
   cross-Agent isolation; Cognition version/focus/pending/updated empty committed
-  state and read-only all-off loops with no controls; request boundary/secret/
-  read-only scan; storage secret scan.
+  state and default-off per-Agent autonomy Switches with prerequisites ready,
+  Save disabled until dirty, Host loop info; request boundary/secret scan;
+  storage secret scan.
 - **main secondary contexts:** desktop dark Memory/Profile/Cognition; desktop
   zh-CN browser detection Memory/Profile/Cognition; mobile 390 light nav 6
   targets/44px/safe-area/active state/confirmation focus + Account logout
@@ -153,9 +155,12 @@ setup code/credential/secret.
   StoreFailure + offline states for Memory, Profile and Cognition (including
   loop configuration unavailable without hiding status).
 - **loops:** Host started with `SEREINWHILE_COGNITIVE_INTERVAL_SECONDS=1` on a
-  second disposable database; real cognitive loop commits an action, Cognition
-  view displays committed action fields and Cognitive loop row On (1s interval)
-  while Dreaming/Radar/World watch stay Off and loop table remains read-only.
+  second disposable database; the Agent is explicitly opted into deterministic
+  Cognitive via the owner autonomy API (default-off requirement), real cognitive
+  loop commits an action, Cognition view displays committed action fields and
+  Cognitive loop row On (1s interval) plus the cognitive Switch checked while
+  Dreaming/Model cognition/Radar/World watch switches stay off; Host loop info
+  remains read-only.
 
 Screenshots (27, tracked under `screenshots/`): desktop 1440×900 light Memory/
 confirm/Profile/Cognition, dark Memory/Profile/Cognition, zh-CN Memory/Profile/
@@ -170,7 +175,8 @@ Native MAUI/WebView, real OS keyboard/IME, physical safe-area/rotation, screen
 reader/high-contrast/200% zoom, Docker UI smoke, live/paid provider calls,
 release packaging, 2FA/multi-user, Tasks/Tools/Inbox UI (SW-0064),
 Radar/World/Evolution UI (SW-0065), plugin UI and per-Agent autonomy controls
-(SW-0070) were not part of this round. Recall shows active facts only because
+(SW-0070 was implemented in a later round; this runner's Cognition assertions
+and screen baselines were updated for it). Recall shows active facts only because
 the existing Host recall endpoint filters non-active/excluded/expired facts;
 displayed status/conflict values come from the real response shape.
 

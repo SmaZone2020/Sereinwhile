@@ -82,7 +82,7 @@ project. It does not run a global volume prune.
 | `SEREINWHILE_DB_PASSWORD` | `sereinwhile-local-dev-only` | Clearly non-secret local development password. Do not reuse it. |
 | `SEREINWHILE_DEMO_PROVIDER_KEY` | `local-demo-not-a-secret` | Clearly non-secret demo bearer key shared by the Host and synthetic provider. |
 | `SEREINWHILE_DEMO_GRANT_EXPIRY` | `2030-12-31T23:59:59Z` | Fixed synthetic demo grant expiry. It keeps repeated starts on the original grant. Changing it after a demo volume exists changes the idempotent create payload; reset the local volume or expect a fail-closed idempotency conflict. |
-| `SEREINWHILE_DREAMING_INTERVAL_SECONDS` | empty | Opt-in Host Dreaming loop period (1-3600 seconds). Empty disables the loop; the smoke runner uses 2 seconds. |
+| `SEREINWHILE_DREAMING_INTERVAL_SECONDS` | empty | Opt-in Host Dreaming loop period (1-3600 seconds). Empty disables the loop; the smoke runner uses 2 seconds and explicitly opts the Analyst Agent into Dreaming via `agent_autonomy_setting` (SW-0070: Host env + per-Agent flag + Available are all required). |
 | `SEREINWHILE_ALLOW_REMOTE` | `0` | `1` enables the remote single-owner profile and requires the token and TLS certificate below. It also permits a specific LAN bind address. |
 | `SEREINWHILE_ACCESS_TOKEN` | empty | 32-256 non-whitespace characters. When set, API routes accept `Authorization: Bearer <token>` or the browser's native Basic prompt (`owner:<token>`) alongside owner session cookies. |
 | `SEREINWHILE_TLS_CERT_PATH` | empty | TLS certificate path, usually `/certs/sereinwhile.pfx` inside Compose. Enables HTTPS. |

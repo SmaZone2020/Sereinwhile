@@ -35,17 +35,17 @@
   --focus-ring-offset: 2px;
 
   /* Digital Humanism approved-v1: light */
-  --background: #F6F7F2;
+  --background: #F1F3EB;
   --foreground: #151D19;
-  --card: #FCFCF8;
+  --card: #FFFFFF;
   --muted: #ECEFE6;
   --muted-foreground: #4F5E53;
-  --border: rgba(21, 29, 25, 0.10);
-  --border-strong: #7D8F83;
-  --control-border: #7D8F83;
-  --primary: #78966B;
+  --border: rgba(21, 29, 25, 0.16);
+  --border-strong: #6B7D71;
+  --control-border: #65776B;
+  --primary: #6F8C61;
   --primary-foreground: #101712;
-  --secondary: #FCFCF8;
+  --secondary: #FFFFFF;
   --secondary-foreground: #151D19;
   --accent: #C9A76C;
   --accent-fg: #151D19;
@@ -56,13 +56,18 @@
   --warning: #876114;
   --ring: #6B5120;
   --neon: #78966B;
-  --input: #7D8F83;
-  --sidebar: #F0F3EA;
-  --composer: #FCFCF8;
-  --glass-bg: rgba(246, 247, 242, 0.86);
-  --glass-border: rgba(21, 29, 25, 0.10);
-  --glass-strong-bg: rgba(252, 252, 248, 0.92);
-  --glass-thin-bg: rgba(246, 247, 242, 0.78);
+  --input: #65776B;
+  --sidebar: #E7EDDF;
+  --composer: #FFFFFF;
+  --switch-off: #5F7064;
+  --switch-on: #4E744B;
+  --switch-border: rgba(21, 29, 25, 0.32);
+  --elevation-card: 0 1px 2px rgba(21, 29, 25, 0.06),
+    0 18px 40px -30px rgba(21, 29, 25, 0.28);
+  --glass-bg: rgba(241, 243, 235, 0.86);
+  --glass-border: rgba(21, 29, 25, 0.16);
+  --glass-strong-bg: rgba(255, 255, 255, 0.92);
+  --glass-thin-bg: rgba(241, 243, 235, 0.78);
   --ambient-moss: rgba(120, 150, 107, 0.10);
   --ambient-gold: rgba(201, 167, 108, 0.07);
   --elevation-composer: 0 1px 2px rgba(21, 29, 25, 0.04),
@@ -75,15 +80,15 @@
   /* Digital Humanism approved-v1: dark */
   --background: #151D19;
   --foreground: #F6F7F2;
-  --card: #1D2822;
+  --card: #1F2B24;
   --muted: #212E27;
   --muted-foreground: #A9B7AC;
-  --border: rgba(246, 247, 242, 0.10);
-  --border-strong: #66766B;
-  --control-border: #66766B;
+  --border: rgba(246, 247, 242, 0.18);
+  --border-strong: #7C8C80;
+  --control-border: #78897C;
   --primary: #B6C9A5;
   --primary-foreground: #151D19;
-  --secondary: #1D2822;
+  --secondary: #1F2B24;
   --secondary-foreground: #F6F7F2;
   --accent: #C9A76C;
   --accent-fg: #151D19;
@@ -94,12 +99,17 @@
   --warning: #E5C17D;
   --ring: #E2C88F;
   --neon: #B6C9A5;
-  --input: #66766B;
-  --sidebar: #121915;
-  --composer: #1D2822;
+  --input: #78897C;
+  --sidebar: #0F1612;
+  --composer: #1F2B24;
+  --switch-off: #8B9C90;
+  --switch-on: #B6C9A5;
+  --switch-border: rgba(246, 247, 242, 0.28);
+  --elevation-card: 0 1px 0 rgba(246, 247, 242, 0.04) inset,
+    0 22px 50px -34px rgba(0, 0, 0, 0.66);
   --glass-bg: rgba(21, 29, 25, 0.86);
-  --glass-border: rgba(246, 247, 242, 0.10);
-  --glass-strong-bg: rgba(29, 40, 34, 0.92);
+  --glass-border: rgba(246, 247, 242, 0.18);
+  --glass-strong-bg: rgba(31, 43, 36, 0.92);
   --glass-thin-bg: rgba(21, 29, 25, 0.78);
   --ambient-moss: rgba(182, 201, 165, 0.08);
   --ambient-gold: rgba(201, 167, 108, 0.06);
@@ -120,6 +130,24 @@
   .shape-sheet {
     corner-shape: squircle;
   }
+}
+
+.app-shell .shape-card.bg-card,
+.app-shell .shape-surface.bg-card {
+  box-shadow: var(--elevation-card);
+}
+
+/* User-approved scoped contrast exception EX-0070-CONTRAST-001: give the
+   official beUI Switch track a token-based off/on contrast and inner boundary
+   without editing vendored source. */
+.app-shell [role="switch"][data-state="unchecked"] {
+  background-color: var(--switch-off);
+  box-shadow: inset 0 0 0 1px var(--switch-border);
+}
+
+.app-shell [role="switch"][data-state="checked"] {
+  background-color: var(--switch-on);
+  box-shadow: inset 0 0 0 1px var(--switch-border);
 }
 
 /* Approved superellipse shape utilities: the radius is always the fallback. */

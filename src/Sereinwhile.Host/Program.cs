@@ -79,6 +79,8 @@ builder.Services.AddSingleton(HostRateLimitOptions.FromConfiguration(configurati
 builder.Services.AddSingleton<HostRateLimiter>();
 builder.Services.AddSingleton(new HostAuditStore(configuration.ConnectionString));
 builder.Services.AddSingleton<HostAuditRecorder>();
+builder.Services.AddSingleton(_ => new PostgresAutonomyStore(configuration.ConnectionString));
+builder.Services.AddSingleton(_ => new PostgresMotivationStore(configuration.ConnectionString));
 builder.Services.AddSingleton<IPolicyClock, SystemPolicyClock>();
 builder.Services.AddSingleton<IPolicyIdGenerator, GuidPolicyIdGenerator>();
 builder.Services.AddSingleton(_ => new AgentControlStore(configuration.ConnectionString));
@@ -134,6 +136,7 @@ builder.Services.AddSingleton(services => new CognitiveKernel(
     services.GetRequiredService<IConsciousnessWorker>(),
     new RuleBasedDreamingWorker(),
     new GrantedExecutionWorker()));
+builder.Services.AddSingleton<HostModelCognitionRunner>();
 if (configuration.CognitiveIntervalSeconds is not null)
 {
     builder.Services.AddHostedService<CognitiveHostedService>();
@@ -210,6 +213,7 @@ HostTaskEndpoints.Map(app, configuration);
 HostEvolutionEndpoints.Map(app, configuration);
 HostRadarEndpoints.Map(app, configuration);
 HostCognitionEndpoints.Map(app, configuration);
+HostAutonomyEndpoints.Map(app, configuration, ownerAuth);
 HostInboxEndpoints.Map(app, configuration);
 HostToolEndpoints.Map(app, configuration);
 HostManagementEndpoints.Map(app, configuration, ownerAuth);

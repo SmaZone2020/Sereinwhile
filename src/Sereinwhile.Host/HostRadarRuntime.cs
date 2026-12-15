@@ -18,6 +18,7 @@ public sealed class RadarHostedService : BackgroundService
     private readonly PostgresRadarTopicStore _topics;
     private readonly PostgresDiscoveryStore _discoveries;
     private readonly AgentControlService _control;
+    private readonly PostgresAutonomyStore _autonomy;
     private readonly HostConfiguration _configuration;
     private readonly HostEventPublisher _publisher;
     private readonly ILogger<RadarHostedService> _logger;
@@ -29,6 +30,7 @@ public sealed class RadarHostedService : BackgroundService
         PostgresRadarTopicStore topics,
         PostgresDiscoveryStore discoveries,
         AgentControlService control,
+        PostgresAutonomyStore autonomy,
         HostConfiguration configuration,
         HostEventPublisher publisher,
         ILogger<RadarHostedService> logger)
@@ -36,6 +38,7 @@ public sealed class RadarHostedService : BackgroundService
         _topics = topics;
         _discoveries = discoveries;
         _control = control;
+        _autonomy = autonomy;
         _configuration = configuration;
         _publisher = publisher;
         _logger = logger;
@@ -128,6 +131,14 @@ public sealed class RadarHostedService : BackgroundService
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!statuses.TryGetValue(topic.AgentId, out AgentStatus status) || status != AgentStatus.Available)
+            {
+                continue;
+            }
+
+            AgentAutonomyState autonomy = await _autonomy
+                .GetAsync(_configuration.OwnerUserId, topic.AgentId, cancellationToken)
+                .ConfigureAwait(false);
+            if (!autonomy.Settings.Radar)
             {
                 continue;
             }

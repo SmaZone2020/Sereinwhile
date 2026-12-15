@@ -37,6 +37,7 @@ public sealed class HostWorldWatcher : BackgroundService
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly PostgresWorldStore _world;
     private readonly AgentControlService _control;
+    private readonly PostgresAutonomyStore _autonomy;
     private readonly HostConfiguration _configuration;
     private readonly ILogger<HostWorldWatcher> _logger;
     private readonly List<WatchRuntime> _watches = [];
@@ -51,11 +52,13 @@ public sealed class HostWorldWatcher : BackgroundService
     public HostWorldWatcher(
         PostgresWorldStore world,
         AgentControlService control,
+        PostgresAutonomyStore autonomy,
         HostConfiguration configuration,
         ILogger<HostWorldWatcher> logger)
     {
         _world = world;
         _control = control;
+        _autonomy = autonomy;
         _configuration = configuration;
         _logger = logger;
         if (configuration.WorldWatchConfigFile is null)
@@ -151,6 +154,14 @@ public sealed class HostWorldWatcher : BackgroundService
             .GetAgentAsync(_configuration.OwnerUserId, watch.Config.AgentId, cancellationToken)
             .ConfigureAwait(false);
         if (!agent.Found || agent.Agent?.Status != AgentStatus.Available)
+        {
+            return;
+        }
+
+        AgentAutonomyState autonomy = await _autonomy
+            .GetAsync(_configuration.OwnerUserId, watch.Config.AgentId, cancellationToken)
+            .ConfigureAwait(false);
+        if (!autonomy.Settings.WorldWatch)
         {
             return;
         }

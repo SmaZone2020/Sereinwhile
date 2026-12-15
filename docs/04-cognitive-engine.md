@@ -61,3 +61,7 @@ Goal 类型：User / Derived / Exploration / Maintenance；状态 Draft → Appr
 模型输出非法 → 一次有限纠正 → Rest/失败记录；预算不足 → 暂停/延期；权限撤销 → 停止并丢弃待执行候选；模型不可用 → 降级或等待；重复事件 → 幂等确认；版本冲突 → 有限重新评价。每次决策保存候选及评分、配置/模型版本和简短依据，不保存隐藏推理轨迹。
 
 理论参考 [R05, R06, R07, R13](../research/README.md)。算法公式为本项目假设，尚无实证。
+
+## 实现注记（SW-0070）
+
+Host 在既有规则型反思循环之外新增逐 Agent 显式选择加入的模型驱动认知周期（`modelCognition`）：使用现有 `ModelExecutionService` 的授权/硬预算/账本边界与 `BudgetCategory.UserInteraction`，请求有界（最大输出 256 tokens、有界超时、每周期稳定幂等键），只接受严格 JSON 提案 Schema；解析失败、超长或包含外部动作时降级为 Rest。提案经 Host 选项过滤、MotivationSelector 评分后由 CognitiveKernel 最多提交一个动作；Rest 始终存在且不产生外部副作用。`MotivationSnapshot` 的驱动力、版本、更新时间与待处理反思状态持久化于 `cognitive_motivation`，仅在内核提交非 Rest 动作后应用已验证满足，不在失败或 Rest 时伪造满足。所有后台循环（Dreaming/Cognitive/ModelCognition/Radar/WorldWatch）均要求 Host 环境选择加入、逐 Agent 开关开启且 Agent 为 Available；暂停/撤销优先。本轮不包含工具调用循环或自动记忆提取（SW-0075）。

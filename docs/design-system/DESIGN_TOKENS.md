@@ -1,3 +1,16 @@
+## Contrast refinement (2026-12-15, SW-0070 user feedback)
+
+The user reported the Cognition Switch and surrounding background were not
+distinct enough. Token refinements: light background `#F1F3EB`, white cards,
+stronger border alpha/control border and card elevation token; dark card
+`#1F2B24` with stronger border/elevation; solid switch tokens (`switchOff`
+`#5F7064` light / `#8B9C90` dark, `switchOn` `#4E744B` light / `#B6C9A5` dark)
+with 24 documented contrast checks (all >= 3:1 non-text, >= 4.5:1 text).
+Scoped user-approved exception `EX-0070-CONTRAST-001` applies the switch tokens
+through global CSS on rendered `role=switch` without editing vendored beUI
+source. The light primary semantic token is `#6F8C61` (brand palette moss
+remains `#78966B`) to keep the primary boundary >= 3:1 on the light background.
+
 # Design tokens and superellipse
 
 状态：**approved-v1（2026-12-15）**。品牌基线 Digital Humanism：安静、自然、理性、克制；Lvy Ma 头像与产品 Logo 分离。机器可读值见 [config/design-tokens.json](../../config/design-tokens.json)；全局实现见 [src/Sereinwhile.MobileWeb/style.css](../../src/Sereinwhile.MobileWeb/style.css)，只覆盖 beUI 语义 token，不修改 vendored beUI 源文件。

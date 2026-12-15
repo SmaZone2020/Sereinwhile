@@ -710,7 +710,20 @@ async function checkMemoryAfterRestart(baseUrl, analyst, memoryId) {
   pass("the memory fact survived the Host container restart");
 }
 
-async function checkHostDreaming(baseUrl, analyst) {
+async function checkHostDreaming(project, env, baseUrl, analyst) {
+  const enabled = await psqlScalar(
+    project,
+    env,
+    `INSERT INTO sereinwhile.agent_autonomy_setting
+       (owner_user_id, agent_id, dreaming, cognitive, model_cognition, radar, world_watch,
+        version, created_at, updated_at)
+     VALUES ('${env.SEREINWHILE_OWNER_USER_ID}', '${analyst.agentId}',
+       true, false, false, false, false, 1, now(), now())
+     ON CONFLICT (owner_user_id, agent_id) DO UPDATE SET
+       dreaming = true, version = agent_autonomy_setting.version + 1, updated_at = now()
+     RETURNING version`,
+  );
+  assert(enabled === "1", `explicit per-Agent Dreaming opt-in returned version ${enabled}`);
   const deadline = Date.now() + 25_000;
   while (Date.now() < deadline) {
     const result = await getJson(
@@ -1241,7 +1254,7 @@ async function main() {
 
     const agents = await checkWebAndRoster(baseUrl, demoKey);
     const restartMemoryId = await checkMemory(baseUrl, agents.analyst);
-    await checkHostDreaming(baseUrl, agents.analyst);
+    await checkHostDreaming(project, env, baseUrl, agents.analyst);
     const conversation = await checkChatAndBudget(baseUrl, agents.analyst);
     await checkStartupDraftRecovery(baseUrl, agents.analyst, project, env);
     await checkRestartResume(baseUrl, conversation, project, env);

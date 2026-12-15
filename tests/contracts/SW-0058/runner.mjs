@@ -651,7 +651,7 @@ async function phaseMain() {
       badUnsupportedEvent,
       badPayloadEvent,
     );
-    await checkWorldWatcher(host1, cookie, watchDocs, watchOther, agentA);
+    await checkWorldWatcher(host1, cookie, origin, watchDocs, watchOther, agentA);
     await checkImageDisabled(host1, cookie, origin, providerCapturePath);
     pass(`profile, world, tasks/approvals, evolution, tools (${toolState}), Radar, outbox/inbox and watcher contracts`);
   } finally {
@@ -2145,7 +2145,33 @@ async function checkOutboxInboxProjection(
   pass("outbox-to-inbox projection, malformed skip, read lifecycle and Agent scope");
 }
 
-async function checkWorldWatcher(host, cookie, watchDocs, watchOther, agentA) {
+async function checkWorldWatcher(host, cookie, origin, watchDocs, watchOther, agentA) {
+  const autonomy = await request(host.baseUrl, `api/agents/${agentA}/autonomy`, {
+    cookie: cookie.cookie,
+  });
+  assert(autonomy.status === 200
+    && autonomy.body?.version === 0
+    && autonomy.body?.settings?.worldWatch === false,
+  `world watcher autonomy defaults off: ${autonomy.status} ${autonomy.text}`);
+  const optedIn = await request(host.baseUrl, `api/agents/${agentA}/autonomy`, {
+    method: "PUT",
+    cookie: cookie.cookie,
+    origin,
+    body: {
+      expectedVersion: 0,
+      settings: {
+        dreaming: false,
+        cognitive: false,
+        modelCognition: false,
+        radar: false,
+        worldWatch: true,
+      },
+    },
+  });
+  assert(optedIn.status === 200 && optedIn.body?.version === 1
+    && optedIn.body?.settings?.worldWatch === true
+    && optedIn.body?.settings?.dreaming === false,
+  `world watcher autonomy opt-in returned ${optedIn.status}: ${optedIn.text}`);
   const recall = async (subject) => {
     const params = new URLSearchParams({
       projectId: "watch-proj",
@@ -2269,6 +2295,25 @@ async function phaseLoops() {
       managementAgentBody(loopsAgent, "sw0058-loops-create", "Loop Agent", 100_000),
     );
     assert(created.agentId === loopsAgent, "loop Agent created");
+    const optIn = await request(host.baseUrl, `api/agents/${loopsAgent}/autonomy`, {
+      method: "PUT",
+      cookie: cookie.cookie,
+      origin,
+      body: {
+        expectedVersion: 0,
+        settings: {
+          dreaming: true,
+          cognitive: true,
+          modelCognition: false,
+          radar: false,
+          worldWatch: false,
+        },
+      },
+    });
+    assert(optIn.status === 200 && optIn.body?.version === 1
+      && optIn.body?.settings?.dreaming === true
+      && optIn.body?.settings?.cognitive === true,
+    `loop Agent autonomy opt-in returned ${optIn.status}: ${optIn.text}`);
 
     const now = Date.now();
     const facts = [

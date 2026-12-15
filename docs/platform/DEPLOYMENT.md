@@ -2,6 +2,10 @@
 
 本地 Docker 组合的启动、环境变量、持久化、安全边界和清理命令见 [SW-0032 local Docker composition](../../tests/contracts/SW-0032/README.md)。该组合默认仅把 Host 端口发布到 `127.0.0.1`，数据库和合成 provider 不发布宿主端口。自 SW-0055 起干净安装默认要求所有者初始化与会话/令牌认证（首次启动控制台打印一次性初始化码），显式开发覆盖文件 `compose.dev.yaml` 保留无认证演示栈；远程访问要求 TLS 与 32+ 字符访问令牌。该组合仍为单所有者，不构成多用户公网部署方案。
 
+## Per-Agent autonomy upgrade note (SW-0070)
+
+- Host 环境变量（`SEREINWHILE_DREAMING_INTERVAL_SECONDS`、`SEREINWHILE_COGNITIVE_INTERVAL_SECONDS`、`SEREINWHILE_RADAR_INTERVAL_SECONDS`、`SEREINWHILE_WORLD_WATCH_CONFIG_FILE`）仍是循环的总开关，但自 SW-0070 起还要求每个 Agent 的独立开关开启（默认全部关闭）且 Agent 为 `Available`。升级后既有环境变量不会自动为旧 Agent 启用循环；owner 需要通过 `GET/PUT /api/agents/{agentId}/autonomy` 或 Cognition UI 显式选择加入。`modelCognition` 还会在启用前要求 provider 路由就绪、匹配的活动授权与正数硬性 `UserInteraction` 预算。详见 [API_CONTRACT.md](../architecture/API_CONTRACT.md) 与 [DATABASE_SCHEMA.md](../architecture/DATABASE_SCHEMA.md)。
+
 ## Schema migrations, backup and retention (SW-0056)
 
 - Host 启动和 Admin 迁移命令（包括 `init`）会先执行已有 EF Core 迁移，再按版本顺序执行并记录 SQL 托管 schema（`sereinwhile.schema_migration`，版本 1-12：owner auth、memory、profile、world、tasks、evolution、radar、cognition、outbox、inbox、scheduler、SW-0057 host audit）。已有数据库会以幂等脚本安全接管且保留数据；校验和/名称/顺序不匹配会拒绝启动或执行（fail closed）。不要手工修改 `schema_migration` 或 `__EFMigrationsHistory`。

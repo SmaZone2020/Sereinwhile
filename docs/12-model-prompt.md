@@ -22,6 +22,10 @@ Prompt 文件包含 id、version、layer、expected inputs/outputs、测试用�
 
 重点提示词文件见 [prompts/README.md](../prompts/README.md)。当前提供初始正文及契约，不宣称生产级稳定。Phase 0 应使用模拟状态对每份模板进行正常、边界、冲突、恶意内容和预算耗尽测试。
 
+## SW-0070 模型认知边界
+
+可选的逐 Agent `modelCognition` 反射周期通过现有 Host 模型执行边界调用当前配置的可信路由，使用固定英文系统约束与有界状态数据负载，要求输出严格 JSON 提案（仅允许 Observe/Explore/Learn/Continue/Reflect/Propose/Wait/Rest，禁止工具调用、对外沟通或权限/预算修改），最大输出 256 tokens、有界超时与每周期稳定幂等键。解析失败、超长、未知字段或不支持的动作用于降级 Rest，不进入自由文本执行路径；Host 校验、动机评分和认知内核提交后最多落一个动作。该周期不执行工具、不发消息、不自动提取记忆（SW-0075），且日志/审计只记录类型化结果、错误码、计数和 provider 用量，不记录 prompt/响应或隐藏推理。
+
 ## 默认人格 Profile
 
 Sereinwhile 默认提供 [Lvy Ma](../profiles/lvy-ma/README.md)；人格正文位于 [lvy-ma.md](../prompts/profiles/lvy-ma/prompt.en.md)。Constitution 与人格独立版本化；面向用户的生成加载完整风格模块，后台只传递最小身份信息。不得把人格风格当成任务授权或结构化输出协议。

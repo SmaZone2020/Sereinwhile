@@ -645,7 +645,45 @@
     "loopOn": "开启",
     "loopOff": "关闭",
     "loopInterval": "{seconds} 秒间隔",
-    "loopReadOnlyNote": "只读的主机配置。后台与模型驱动自主默认关闭，只能在主机上启用。",
+    "loopReadOnlyNote": "主机选择加入配置。只有主机环境启用该循环且该代理的独立开关开启时，循环才会运行。",
+    "autonomy": {
+      "title": "代理自主设置",
+      "loading": "正在加载自主设置…",
+      "loadError": "自主设置未加载。",
+      "saveErrorFallback": "自主设置未保存。",
+      "defaultOffNote": "所有自主行为默认关闭。每个循环都需要主机配置启用、代理处于可用状态且该代理的独立开关开启。暂停或撤销代理始终会停止循环。",
+      "statusPaused": "该代理已暂停。可以保存自主设置，但在恢复可用前不会运行任何循环。",
+      "statusRevoked": "该代理已撤销。仍可保存设置，但已撤销的代理永远不会运行循环。",
+      "version": "版本 {version}",
+      "labels": {
+        "dreaming": "Dreaming",
+        "cognitive": "认知（确定性）",
+        "modelCognition": "模型认知",
+        "radar": "Radar",
+        "worldWatch": "世界观察"
+      },
+      "descriptions": {
+        "dreaming": "允许该代理参与主机启用的 Dreaming 记忆整理循环。",
+        "cognitive": "允许确定性规则反思循环。两者同时开启时以模型认知为准。",
+        "modelCognition": "允许通过该代理的授权与硬性用户交互预算运行模型驱动反思循环。不会执行工具或外部动作。",
+        "radar": "允许主机配置的 Radar 订阅源检查处理该代理已选择加入的主题。",
+        "worldWatch": "允许该代理接收主机配置的只读世界观察文件事件。"
+      },
+      "prerequisites": {
+        "title": "模型认知前提",
+        "providerRoute": "主机提供方路由就绪",
+        "modelGrant": "有效匹配的模型授权",
+        "budgetAllocation": "硬性用户交互预算分配",
+        "ready": "就绪",
+        "missing": "缺失",
+        "guidance": "在主机提供方路由、有效匹配的模型授权和硬性用户交互预算分配全部具备前，模型认知会被拒绝。",
+        "providerPending": "提供方待配置：该代理对应的主机提供方路由或凭证尚未就绪。请在主机环境中配置并重启主机。"
+      },
+      "save": "保存自主设置",
+      "saving": "正在保存…",
+      "saved": "自主设置已保存。",
+      "unsaved": "有未保存的更改。"
+    },
     "actions": {
       "Observe": "观察",
       "Explore": "探索",
@@ -664,6 +702,11 @@
       "StoreFailure": "认知存储不可用。",
       "Unauthorized": "请登录后继续。",
       "ManagementRequiresOwnerAuth": "需要所有者登录。",
+      "VersionConflict": "自主设置在加载后已发生变化。请刷新后重试。",
+      "ProviderNotReady": "该代理对应的主机提供方路由尚未就绪。请在主机环境中配置并重启主机。",
+      "ModelGrantMissing": "模型认知需要有效匹配的模型授权。",
+      "BudgetAllocationMissing": "模型认知需要正数的硬性用户交互预算分配。",
+      "AuditUnavailable": "审计存储不可用，自主设置更改未应用。",
       "TooManyRequests": "请求过多，请在 {seconds} 秒后重试。",
       "Network": "无法连接到主机。请确认主机正在运行后重试。",
       "Unknown": "认知请求失败。"
@@ -757,6 +800,8 @@
       "agent.pause": "已暂停代理",
       "agent.resume": "已恢复代理",
       "agent.revoke": "已撤销代理",
+      "autonomy.update": "已更新自主设置",
+      "cognition.model_cycle": "模型认知周期",
       "auth.setup": "所有者初始化",
       "auth.login": "登录",
       "auth.logout": "退出登录"

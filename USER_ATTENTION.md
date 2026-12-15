@@ -1,7 +1,90 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0065 committed on local main; supervisor verified)
-Updated by: supervised Round 11 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0070 committed on local main; supervisor verified)
+Updated by: supervised Round 12 implementation + supervisor contrast fix
+
+## SW-0070 per-Agent autonomy settings and opt-in model-driven cognition (2026-12-15)
+
+Committed locally on `main`; no push/tag/release, Git identity change,
+`.env`/`certs/` edit, Docker volume destruction, or live/paid/external call.
+Supervisor re-ran `node scripts/quality.mjs` and
+`node tests/contracts/SW-0070/runner.mjs` (all phases passed). After user
+feedback that the Switch/component and background were not distinct enough,
+the supervisor strengthened surface/border/elevation tokens, added solid
+switch off/on tokens (24 contrast checks) and the user-approved scoped
+exception `EX-0070-CONTRAST-001` on rendered `role=switch` tracks without
+editing vendored source; SW-0070 screenshots refreshed.
+
+- **Migrations (ordered, additive; old migrations untouched):** version 14
+  `autonomy-settings` adds `agent_autonomy_setting` (owner/Agent key, five
+  boolean flags default false, optimistic version, created_at/updated_at, FK
+  cascade); version 15 `cognitive-motivation` adds `cognitive_motivation`
+  (owner/Agent key, version, updated_at, drives jsonb array, pending_reflections
+  0-64). Host/Admin migration catalog and SW-0056/SW-0057 expectations now record
+  15 migrations.
+- **Autonomy API/auth/audit:** owner-authenticated
+  `GET/PUT /api/agents/{agentId}/autonomy` using the same middleware and
+  dev-no-auth fail-closed 403 `ManagementRequiresOwnerAuth` as management routes;
+  strict `{ expectedVersion, settings }` body, version conflicts 409, required
+  `host_audit_event` `management/autonomy.update` (503 `AuditUnavailable`
+  fail-closed), owner/Agent scoping, and prerequisite booleans in GET. Enabling
+  `modelCognition` requires provider route/credential ready for the Agent model,
+  active matching pre-approved model grant, and positive hard UserInteraction
+  budget; typed 409 `ProviderNotReady`/`ModelGrantMissing`/
+  `BudgetAllocationMissing` otherwise. Paused/revoked Agents may store settings;
+  loops never run unless Available.
+- **Loop gating / upgrade impact:** `DreamingHostedService`,
+  `CognitiveHostedService`, `RadarHostedService`, `HostWorldWatcher` now require
+  BOTH Host env opt-in AND matching per-Agent flag AND Available. **Upgrade
+  note:** existing env-enabled loops stop for existing Agents until owners opt
+  in per Agent through the API/Cognition UI (all flags default false). Model
+  cognition takes precedence over deterministic Cognitive when both are on.
+- **Opt-in model cognition:** `HostModelCognitionRunner` uses
+  `ModelExecutionService.ExecuteAsync` with Host capability/operation/purpose/
+  scope and `BudgetCategory.UserInteraction`; bounded strict JSON request (256
+  max output tokens, bounded deadline, stable per-cycle idempotency key), strict
+  parser rejecting malformed/oversized/unknown-field/unsupported-action output
+  to Rest, Host Rest always eligible, motivation selector and single kernel
+  commit, durable load/advance/save motivation + pending reflections, verified
+  satisfaction only after committed non-Rest action, safe logs/audit
+  (`management/cognition.model_cycle`) with only typed outcomes/counts/provider
+  usage. No tool execution or external action. Malformed/output content and
+  secrets are not logged or audited.
+- **Cognition UI:** official already-vendored beUI Switch (`@beui/switch`,
+  checked/onCheckedChange/disabled/label only; docs re-read and registry
+  `beui-switch` entry added; 51 pins/vendor unchanged; no vendor internal edits)
+  for Dreaming/Cognitive/ModelCognition/Radar/WorldWatch with explicit
+  default-off/Host-opt-in/pause-priority copy, ModelCognition provider/grant/
+  budget readiness + provider-pending guidance, optimistic version Save with
+  loading/conflict/typed error states, paused/revoked notices while settings stay
+  storable, en/zh-CN parity, superellipse Cards/Buttons, focus/reduced-motion/
+  safe-area/mobile/desktop checks. Recorded component gap: Switch internal
+  track/thumb stay the official pill shape (no track/shape slot; no internals
+  changed). 16 fresh screenshots under `tests/contracts/SW-0070/screenshots/`.
+- **Tests/evidence (working tree):** `node tests/contracts/SW-0070/runner.mjs`
+  passed all backend + browser phases (autonomy API defaults/auth/dev-noauth/
+  owner scope/version conflict/prerequisites/audit; loop env+opt-in+Available/
+  pause/restart; model valid/malformed/opt-out/ledger 40 settled units/motivation
+  satisfaction/pending across restart; paused/revoked/grant-missing/budget-denied
+  fail-closed with zero provider calls; secret/private-reasoning scans; UI
+  desktop/mobile light/dark/reduced-motion/zh-CN/conflict/prerequisite/paused/
+  revoked/provider-pending/loading/saving/error/screenshots). Also passed:
+  `node tests/contracts/SW-0058/runner.mjs` (strict parser offline checks +
+  explicit loop/watcher opt-in), `node tests/contracts/SW-0063/runner.mjs`
+  (updated Cognition assertions, intentionally refreshed screenshots),
+  `node tests/contracts/SW-0056/runner.mjs`, `node tests/contracts/SW-0057/
+  runner.mjs`, `node tests/contracts/SW-0062/runner.mjs`, and
+  `node scripts/quality.mjs` (`[quality] all checks passed`). SW-0032 runner
+  updated for explicit Dreaming opt-in via psql but Docker runtime not re-run.
+- **Not Run:** native MAUI/WebView, real OS keyboard/IME, physical safe-area/
+  rotation, screen reader/high-contrast/200% zoom, Docker UI smoke/SW-0032,
+  live/paid calls, release packaging, SW-0075 model tool-calling/automatic memory
+  extraction, SW-0071/0072+ scopes. Existing SW-0061/SW-0017 browser runners were
+  not re-run in this round (Cognition changes do not touch chat paths).
+- **Supervisor attention:** review new migrations/API/model-cycle runner/UI
+  Switch usage and registry gap note, intentional SW-0063 screenshot refresh,
+  SW-0056/SW-0057 migration count updates, SW-0032 SQL opt-in change and docs;
+  re-run gates before committing atomically with `Refs: SW-0070`.
 
 ## SW-0065 Radar, World model and Evolution/Lab owner UI (2026-12-15)
 

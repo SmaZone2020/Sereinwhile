@@ -1,0 +1,16 @@
+namespace Sereinwhile.Persistence;
+
+/// <summary>
+/// Embedded SQL resource markers for the SW-0070 autonomy settings and durable
+/// cognitive motivation migrations. The ordered Host migration catalog owns
+/// applying these forward-only scripts.
+/// </summary>
+public static class HostAutonomySchema
+{
+    public const string ResourceName = "Sereinwhile.Persistence.Sql.0005-autonomy-settings.sql";
+}
+
+public static class CognitiveMotivationSchema
+{
+    public const string ResourceName = "Sereinwhile.Persistence.Sql.0006-cognitive-motivation.sql";
+}

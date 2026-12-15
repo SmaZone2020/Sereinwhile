@@ -465,7 +465,7 @@ packaging that the wizard consumes.
 
 ### Round 12 — Real autonomy core (P0/P1)
 
-- [ ] **SW-0070 — Per-Agent autonomy settings and model-driven cognition cycle.**
+- [x] **SW-0070 — Per-Agent autonomy settings and model-driven cognition cycle.**
   Add durable per-Agent autonomy settings (default all false) with an owner-
   authenticated API and Cognition UI controls; require explicit opt-in for all
   existing and new loops in addition to Host opt-in env and Agent Available
@@ -475,6 +475,41 @@ packaging that the wizard consumes.
   snapshots and pending reflections, restart persistence and audit. Acceptance:
   default off, deterministic/synthetic-model tests, paused/revoked/budget-denied
   fail closed, no private reasoning or prompt/response secrets in logs.
+  Status: Done (2026-12-15; supervisor re-ran quality and SW-0070 runner, then
+  applied user-requested component/background contrast fix EX-0070-CONTRAST-001).
+  Evidence: migrations `14:autonomy-settings` and `15:cognitive-motivation`
+  (`0005-autonomy-settings.sql`, `0006-cognitive-motivation.sql`) add durable
+  per-Agent flags (all false, version/timestamps) and durable motivation
+  drives/version/updatedAt/pending_reflections; owner-authenticated
+  `GET/PUT /api/agents/{agentId}/autonomy` with dev-no-auth 403 fail-closed,
+  optimistic `expectedVersion`, required `management/autonomy.update` audit and
+  ModelCognition provider/grant/budget prerequisites (`ProviderNotReady`,
+  `ModelGrantMissing`, `BudgetAllocationMissing`); all existing loops require
+  Host env + per-Agent flag + Available; `HostModelCognitionRunner` uses the
+  existing `ModelExecutionService` grant/budget/ledger boundary with bounded
+  strict-JSON proposals (256 tokens, bounded deadline, stable per-cycle key,
+  malformed/unsupported actions -> Rest), motivation evaluation, single kernel
+  commit, verified satisfaction only after commit, durable pending state and
+  safe logs/audit; CognitionView adds five official vendored Switch controls
+  (no vendor/pin changes; 51 pins unchanged), default-off/prerequisite/
+  paused/revoked/conflict/loading/provider-pending states, en/zh-CN parity and
+  desktop/mobile light/dark/reduced-motion screenshots; new
+  `tests/contracts/SW-0070` disposable-PostgreSQL/synthetic-provider real-Host +
+  browser runner passed all phases (16 screenshots); SW-0058 (incl. strict
+  parser checks and explicit loop/watcher opt-in), SW-0063 (updated assertions
+  and refreshed screenshots), SW-0056/SW-0057 (15 migration rows), SW-0062
+  passed; `node scripts/quality.mjs` passed; upgrade note documented (existing
+  env-enabled loops stop until per-Agent opt-in). Not Run: native shells/real
+  OS IME-keyboard/physical safe areas/screen reader/high-contrast/200% zoom,
+  Docker/SW-0032 (updated runner opt-in not executed here), live/paid calls,
+  SW-0075 tool-calling/memory extraction, SW-0071/72+. Details in
+  `tests/contracts/SW-0070/README.md`. Supervisor follow-up for the user's
+  contrast feedback: stronger light card/background separation, stronger
+  border/card elevation tokens, solid `switchOff`/`switchOn` tokens with
+  >=3:1 non-text contrast (24 contrast checks), scoped user-approved exception
+  `EX-0070-CONTRAST-001` applying only track colors/inset boundary on rendered
+  `role=switch` without vendor edits; SW-0070 screenshots refreshed and quality
+  re-passed.
 - [ ] **SW-0075 — Model tool-calling loop and reviewed memory extraction.**
   Add an opt-in model tool-call loop with structured preflight authorization
   (active grant/approval, task ownership, scope, no automatic external action

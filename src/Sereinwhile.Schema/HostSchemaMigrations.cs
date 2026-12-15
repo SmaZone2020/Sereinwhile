@@ -36,6 +36,8 @@ public static class HostSchemaMigrations
         Resource(11, "scheduler", typeof(SchedulerSchema), "Sereinwhile.Scheduler.Sql.0001-scheduler.sql"),
         Resource(12, "host-audit", typeof(HostAuditSchema), "Sereinwhile.Persistence.Sql.0003-host-audit.sql"),
         Resource(13, "chat-images", typeof(ChatImageSchema), "Sereinwhile.Persistence.Sql.0004-chat-images.sql"),
+        Resource(14, "autonomy-settings", typeof(HostAutonomySchema), HostAutonomySchema.ResourceName),
+        Resource(15, "cognitive-motivation", typeof(CognitiveMotivationSchema), CognitiveMotivationSchema.ResourceName),
     ];
 
     public static async Task<SchemaMigrationResult> ApplyAsync(
