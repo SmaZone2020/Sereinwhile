@@ -695,7 +695,7 @@ packaging that the wizard consumes.
 
 ### Round 16 — Open-source release readiness (P0 final)
 
-- [ ] **SW-0074 — Public release candidate.**
+- [x] **SW-0074 — Public release candidate.**
   Synchronize README/quickstart (bilingual), API_CONTRACT, DATABASE_SCHEMA,
   USER_ATTENTION, CHANGELOG, SECURITY/CONTRIBUTING/issue templates, licensing/
   notice alignment (owner has confirmed vivo Sans and Lvy Ma avatar availability;
@@ -703,10 +703,12 @@ packaging that the wizard consumes.
   soaks; produce versioned container image/release notes. Acceptance: clean
   checkout builds and passes documented gates; release tag/push/publish happens
   only after explicit user authorization for those actions.
-  Status: Review (2026-12-15; local `0.1.0-rc.1` release-candidate changes left
-  uncommitted for supervisor review/verification/commit; no Git tag, push,
-  image publish or public release performed — all pending explicit owner
-  authorization).
+  Status: Done for local release-candidate preparation (2026-12-15; committed
+  locally as `9d3f421`, supervisor re-ran quality/release-check and verified a
+  clean detached worktree build/gates after npm ci). Docker daemon was
+  unavailable so local image build/image ID and SW-0032 Docker runtime smoke
+  remain Not Run; no Git tag, push, image publish or public release performed —
+  all pending explicit owner authorization.
   Evidence: `VERSION` = `0.1.0-rc.1`; Dockerfile `ARG VERSION` default
   `0.1.0-rc.1` plus OCI title/description/version/Apache-2.0 labels; compose
   Host image default `sereinwhile-host:0.1.0-rc.1` with `VERSION` build arg and
@@ -766,9 +768,12 @@ packaging that the wizard consumes.
   smoke (Docker daemon unavailable: npipe missing), native MAUI/WebView shells
   and real OS keyboard/IME/screen-reader/high-contrast/native zoom/physical
   device checks, Firefox/WebKit/Safari, live/paid provider calls, real
-  multi-hour soak, and supervisor post-commit clean-worktree gate.
-  Owner actions pending: supervisor review/atomic commit (`Refs: SW-0074`);
-  explicit authorization for annotated tag `v0.1.0-rc.1`, push, image publish
+  multi-hour soak. Supervisor verification (2026-12-15): re-ran
+  `node scripts/quality.mjs` and `node tests/contracts/SW-0074/release-check.mjs`
+  (32 checks passed) at commit `9d3f421`; created a clean detached worktree at
+  `9d3f421`, ran `npm ci` for both web projects, and both checks passed from the
+  clean checkout. Owner actions pending: explicit authorization for annotated
+  tag `v0.1.0-rc.1`, push, image publish
   and public release — none occurred.
 
 ### Owner decisions (2026-12-15)

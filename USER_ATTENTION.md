@@ -1,13 +1,15 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0074 local release candidate prepared; Review pending supervisor verification/commit)
-Updated by: Round 17 implementation subagent for SW-0074, uncommitted for supervisor review
+Last updated: 2026-12-15 (SW-0074 local release candidate committed at 9d3f421; supervisor verified)
+Updated by: Round 17 implementation; verified and committed by supervisor
 
 ## SW-0074 public release candidate v0.1.0-rc.1 (2026-12-15)
 
-Status: **Review — local release candidate prepared; uncommitted for supervisor
-review/verification/commit. No Git tag, push, image publish or public release
-occurred; each requires explicit owner authorization.**
+Status: **Local release candidate committed on `main` at `9d3f421`; supervisor
+re-ran quality and release-check in the repository and in a clean detached
+worktree after `npm ci`. Docker daemon was unavailable so the local image build
+and SW-0032 Docker runtime smoke are Not Run. No Git tag, push, image publish or
+public release occurred; each requires explicit owner authorization.**
 
 - **Release identity/artifacts:** `VERSION` = `0.1.0-rc.1` (independent of the
   v0.3.0 design archive); Dockerfile `ARG VERSION=0.1.0-rc.1` + OCI

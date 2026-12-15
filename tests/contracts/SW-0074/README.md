@@ -37,5 +37,9 @@ smoke are Not Run (Compose config + non-Docker SW-0032 checks passed). Existing
 suite screenshot baselines were intentionally refreshed/verified with no DEBUG
 captures or build artifacts tracked.
 
-See `TODO.md` SW-0074, `USER_ATTENTION.md` and `docs/releases/v0.1.0-rc.1.md`
-for exact commands, results and remaining owner-approval actions.
+Supervisor verification after local commit `9d3f421`: `node scripts/quality.mjs`
+and `node tests/contracts/SW-0074/release-check.mjs` passed both in the working
+repository and in a clean detached worktree at `9d3f421` after `npm ci` for both
+web projects. See `TODO.md` SW-0074, `USER_ATTENTION.md` and
+`docs/releases/v0.1.0-rc.1.md` for exact commands, results and remaining
+owner-approval actions.
