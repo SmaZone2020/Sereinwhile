@@ -38,6 +38,7 @@ public static class HostSchemaMigrations
         Resource(13, "chat-images", typeof(ChatImageSchema), "Sereinwhile.Persistence.Sql.0004-chat-images.sql"),
         Resource(14, "autonomy-settings", typeof(HostAutonomySchema), HostAutonomySchema.ResourceName),
         Resource(15, "cognitive-motivation", typeof(CognitiveMotivationSchema), CognitiveMotivationSchema.ResourceName),
+        Resource(16, "tool-memory-autonomy", typeof(HostToolMemorySchema), HostToolMemorySchema.ResourceName),
     ];
 
     public static async Task<SchemaMigrationResult> ApplyAsync(

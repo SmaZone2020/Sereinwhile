@@ -523,6 +523,54 @@
     "conflictTitle": "事实冲突",
     "conflictBody": "已存在重叠事实 {subject} / {predicate}：{value}。请先替代或删除它，再保存不同的值。",
     "conflictUnknown": "该主题和谓词已存在重叠事实。请先替代或删除它，再保存不同的值。",
+    "extraction": {
+      "title": "待审核记忆候选",
+      "description": "从已完成的聊天轮次提取的可审核事实。不会自动写入记忆。自动提取由“认知”页面中的代理记忆提取开关控制。",
+      "loading": "正在加载待审核记忆候选…",
+      "loadError": "待审核记忆候选未加载。",
+      "offline": "无法连接到主机。请确认主机正在运行后重试。",
+      "refresh": "刷新",
+      "refreshing": "正在刷新…",
+      "emptyTitle": "没有待审核候选",
+      "emptyBody": "为该代理启用记忆提取后，已完成的聊天轮次会在此生成待审核候选。",
+      "summary": "{count} 条待审核候选",
+      "confidenceLabel": "置信度",
+      "sourceLabel": "来源会话",
+      "userMessageLabel": "用户消息",
+      "assistantMessageLabel": "助手消息",
+      "cycleLabel": "周期",
+      "modelLabel": "模型",
+      "createdLabel": "创建时间",
+      "reviewedLabel": "审核时间",
+      "accept": "接受并写入记忆",
+      "accepting": "正在接受…",
+      "dismiss": "忽略",
+      "dismissing": "正在忽略…",
+      "delete": "删除…",
+      "deleteTitle": "永久删除这条候选？",
+      "deleteWarning": "移除这条待审核候选且不会添加记忆事实。此操作无法撤销。",
+      "deleteConfirm": "删除候选",
+      "deleting": "正在删除…",
+      "confirmCancel": "取消",
+      "acceptedNotice": "候选已保存到记忆。",
+      "dismissedNotice": "候选已忽略。",
+      "deletedNotice": "候选已删除。",
+      "actionsLabel": "候选操作",
+      "errors": {
+        "InvalidRequest": "候选审核请求无效。",
+        "AgentNotFound": "未找到该代理。",
+        "NotFound": "未找到该记忆候选。请刷新后重试。",
+        "StoreFailure": "记忆提取存储不可用。",
+        "Conflict": "已存在重叠的记忆事实。请先替代或删除它，再接受此候选。",
+        "Duplicate": "该候选已存在于记忆中。",
+        "AlreadyReviewed": "该候选已被审核。请刷新后重试。",
+        "Unauthorized": "请登录后继续。",
+        "ManagementRequiresOwnerAuth": "需要所有者登录。",
+        "TooManyRequests": "请求过多，请在 {seconds} 秒后重试。",
+        "Network": "无法连接到主机。请确认主机正在运行后重试。",
+        "Unknown": "候选审核请求失败。"
+      }
+    },
     "errors": {
       "InvalidRequest": "请检查事实字段和查询值。",
       "AgentNotFound": "未找到该代理。",
@@ -660,14 +708,18 @@
         "cognitive": "认知（确定性）",
         "modelCognition": "模型认知",
         "radar": "Radar",
-        "worldWatch": "世界观察"
+        "worldWatch": "世界观察",
+        "toolCalling": "模型工具调用",
+        "memoryExtraction": "记忆提取"
       },
       "descriptions": {
         "dreaming": "允许该代理参与主机启用的 Dreaming 记忆整理循环。",
         "cognitive": "允许确定性规则反思循环。两者同时开启时以模型认知为准。",
         "modelCognition": "允许通过该代理的授权与硬性用户交互预算运行模型驱动反思循环。不会执行工具或外部动作。",
         "radar": "允许主机配置的 Radar 订阅源检查处理该代理已选择加入的主题。",
-        "worldWatch": "允许该代理接收主机配置的只读世界观察文件事件。"
+        "worldWatch": "允许该代理接收主机配置的只读世界观察文件事件。",
+        "toolCalling": "允许所有者触发模型工具调用运行；需要模型认知、主机启用、有效工具授权和运行中的任务。只有已授权的只读工具会自动执行，变更或外部调用会等待所有者批准。",
+        "memoryExtraction": "允许主机启用的循环从已完成的聊天轮次提取待审核记忆候选。候选绝不会自动写入记忆。"
       },
       "prerequisites": {
         "title": "模型认知前提",
@@ -709,7 +761,8 @@
       "AuditUnavailable": "审计存储不可用，自主设置更改未应用。",
       "TooManyRequests": "请求过多，请在 {seconds} 秒后重试。",
       "Network": "无法连接到主机。请确认主机正在运行后重试。",
-      "Unknown": "认知请求失败。"
+      "Unknown": "认知请求失败。",
+      "ModelCognitionRequired": "工具调用需要先为该代理启用模型认知。"
     }
   },
   "control": {

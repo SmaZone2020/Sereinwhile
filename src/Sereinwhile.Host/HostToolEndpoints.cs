@@ -289,7 +289,7 @@ internal static class HostToolEndpoints
                     }
 
                     toolClassText = toolClass.ToString();
-                    if (!registry.TryResolve(request.ToolName, out string rawToolName, out McpServerOptions serverOptions))
+                    if (!registry.TryResolve(request.ToolName, out _, out McpServerOptions serverOptions))
                     {
                         errorCode = "ToolNotConfigured";
                         return Invalid("The tool is not configured on this Host.");
@@ -357,43 +357,21 @@ internal static class HostToolEndpoints
                             return TaskErrorResult(decision.Error);
                         }
 
-                        McpResult<McpClient> connected = await McpClient.ConnectAsync(serverOptions, cancellationToken)
+                        HostMcpCallResult call = await HostMcpExecutor
+                            .CallAsync(registry, request.ToolName, arguments, cancellationToken)
                             .ConfigureAwait(false);
-                        if (connected.Error != McpError.None || connected.Value is null)
+                        if (call.Error != McpError.None)
                         {
-                            errorCode = connected.Error.ToString();
-                            return McpErrorResult(connected.Error);
+                            errorCode = call.Error.ToString();
+                            return McpErrorResult(call.Error);
                         }
 
-                        await using (McpClient client = connected.Value)
-                        {
-                            McpResult<IReadOnlyList<McpTool>> listed = await client
-                                .ListToolsAsync(cancellationToken)
-                                .ConfigureAwait(false);
-                            if (listed.Error != McpError.None)
-                            {
-                                errorCode = listed.Error.ToString();
-                                return McpErrorResult(listed.Error);
-                            }
-
-                            McpResult<McpCallOutcome> call = await client
-                                .CallToolAsync(rawToolName, arguments, cancellationToken)
-                                .ConfigureAwait(false);
-                            if (call.Error != McpError.None || call.Value is null)
-                            {
-                                errorCode = call.Error.ToString();
-                                return McpErrorResult(call.Error);
-                            }
-
-                            outcome = call.Value.IsError ? "ToolError" : "Succeeded";
-                            errorCode = call.Value.IsError ? "ToolReportedError" : null;
-                            return Results.Ok(new ToolExecutionDto(
-                                request.ToolName,
-                                call.Value.IsError,
-                                call.Value.Content
-                                    .Select(item => new ToolContentDto(item.Type, item.Text))
-                                    .ToArray()));
-                        }
+                        outcome = call.IsError ? "ToolError" : "Succeeded";
+                        errorCode = call.IsError ? "ToolReportedError" : null;
+                        return Results.Ok(new ToolExecutionDto(
+                            request.ToolName,
+                            call.IsError,
+                            call.Content));
                     }
                     catch (NpgsqlException)
                     {

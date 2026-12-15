@@ -1210,6 +1210,8 @@ def phase_main(browser, failures: list[str]) -> None:
                 "modelCognition",
                 "radar",
                 "worldWatch",
+                "toolCalling",
+                "memoryExtraction",
             ):
                 control = page.locator(f'[data-autonomy-control="{control_key}"]')
                 expect(control).to_have_attribute("data-autonomy-checked", "false")
@@ -1754,11 +1756,18 @@ def phase_loops(browser, failures: list[str]) -> None:
         expect(
             page.locator('[data-autonomy-control="cognitive"] [role="switch"]')
         ).to_have_attribute("aria-checked", "true")
-        for control_key in ("dreaming", "modelCognition", "radar", "worldWatch"):
+        for control_key in (
+            "dreaming",
+            "modelCognition",
+            "radar",
+            "worldWatch",
+            "toolCalling",
+            "memoryExtraction",
+        ):
             expect(
                 page.locator(f'[data-autonomy-control="{control_key}"] [role="switch"]')
             ).to_have_attribute("aria-checked", "false")
-        expect(page.locator('[data-autonomy="controls"] [role="switch"]')).to_have_count(5)
+        expect(page.locator('[data-autonomy="controls"] [role="switch"]')).to_have_count(7)
         expect(page.locator('[data-autonomy="default-off-note"]')).to_contain_text("off by default")
         expect(page.locator('[data-cognition="loops-note"]')).to_contain_text("Host opt-in")
         assert_body_integrity(requests, boundary_start, label)

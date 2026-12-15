@@ -52,3 +52,8 @@ Pause：停止新自主活动，运行任务按取消策略处理；Mute：关�
 - 逐 Agent 自主开关默认全部关闭，由 owner 认证的 `GET/PUT /api/agents/{agentId}/autonomy` 管理（dev no-auth 测试模式与现有管理路由一样失败关闭 403 `ManagementRequiresOwnerAuth`）；PUT 使用乐观版本并写入 `host_audit_event`（`management/autonomy.update`），审计不可用时失败关闭。暂停/撤销的 Agent 可保存设置，但循环仅在 `Available` 状态运行，暂停或撤销始终优先。
 - 启用 `modelCognition` 前必须已有就绪的 Host provider 路由/凭证、匹配模型的活动授权，以及正数硬性 `UserInteraction` 预算分配，否则返回有类型的 409 错误且不写入。循环执行时再次通过既有执行边界强制检查授权、预算、Agent 状态与账本；任何 PolicyDenied/BudgetDenied/AgentPaused/AgentRevoked 均在调用模型前失败关闭。
 - 模型驱动认知周期不执行工具或外部动作；严格 JSON 提案限制可行动作、范围、证据、成本、风险与语义分数，格式错误/超长/越权动作降级为 Rest。日志与审计仅包含有界标识、类型化结果/错误码、计数与 provider 用量，不包含 prompt、响应正文、私有推理或密钥。
+
+## SW-0075 实现注记
+
+- 工具调用与记忆提取默认关闭并复用 owner 认证的逐 Agent autonomy API/UI；工具调用额外要求 `modelCognition` 开启、Host `SEREINWHILE_TOOL_CALLING=1`、Agent `Available`、自有运行中任务、活动模型授权/硬预算以及 Host MCP 白名单。调用运行经幂等 `commandId` 与有界模型步骤（每运行最多 2 次模型调用、严格 JSON 仅允许 `CallTool`/`Finish`），所有工具调用执行前均做结构化预检（工具白名单、活动 grant 的工具/资源前缀/类别/过期/撤销、任务所有权与运行状态/期限、类别策略）。仅 `ReadOnly` 且匹配活动授权的调用可自动执行；`Mutating`/`External` 或需审批调用只创建/复用审批卡且停止，所有者批准后仍只能通过既有任务工具执行端点（再次校验任务/授权/审批范围）执行。错误、格式错误、越权或任务不匹配均失败关闭并记录类型化审计，绝不记录模型输出、隐藏推理、工具参数/结果或密钥。
+- 自动记忆提取仅在 Host `SEREINWHILE_MEMORY_EXTRACTION_INTERVAL_SECONDS`、逐 Agent 开关与 `Available` 同时满足时处理开启后完成的聊天轮次，使用既有硬预算/授权/账本边界且有界严格 JSON；候选仅以 `Pending` 持久化并带来源会话/消息/周期/模型元数据，绝不自动提交为记忆或画像事实。审核接受经既有 `IMemoryStore` 路径写入并保留来源，冲突返回 409 保持待审；忽略/删除永久移除候选记录；所有候选审核与开关写入均 owner 认证（dev no-auth 403）并审计，审计不可用时写入失败关闭。暂停/撤销/关闭开关始终优先（包括模型调用进行中），失败/撤销/预算拒绝在调用前不产生 provider 请求，日志/审计/运行状态与候选周期表不包含私有推理或密钥（候选事实正文除外，仅供所有者审核）。

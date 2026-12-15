@@ -1,6 +1,6 @@
 # Database Schema
 
-Status: current on local `main` after SW-0070 (adds tracked SQL migrations `14:autonomy-settings` for durable per-Agent autonomy flags and `15:cognitive-motivation` for durable motivation snapshot/pending reflection state used by the opt-in model-driven cognitive cycle; extends SW-0065/SW-0064 list views and the SW-0061/0057/0056/0055 schema chain including host audit, persisted chat images, owner auth, retention and Option A reconciliation; includes the merged SW-0037 completion-draft table).
+Status: current on local `main` after SW-0075 (adds tracked SQL migration `16:tool-memory-autonomy` extending `agent_autonomy_setting` with `tool_calling`/`memory_extraction` and adding durable `tool_call_run`, `memory_extraction_cycle` and `memory_extraction_candidate`; extends SW-0070 autonomy/motivation tables and SW-0061/0057/0056/0055 schema chain including host audit, persisted chat images, owner auth, retention and Option A reconciliation; includes the merged SW-0037 completion-draft table).
 
 Owner: `Sereinwhile.Persistence`, through `AgentControlDbContext`. Source of truth:
 
@@ -17,7 +17,7 @@ This document describes the schema the migrations actually create. If this docum
 - All application tables live in schema `sereinwhile`. EF Core migrations create the schema (`InitialAgentControlPlane` calls `EnsureSchema`).
 - EF migration history is pinned to `public."__EFMigrationsHistory"` by `MigrationsHistoryTable("__EFMigrationsHistory", "public")` in `AgentControlStore` and `AgentControlDbContextFactory`. It is the only object the context expects outside `sereinwhile`.
 - `AgentControlDbContext` is the only relational writer (ADR-0006). No other adapter writes these tables.
-- Thirteen EF-managed tables exist (including `chat_completion_draft` from SW-0037) and are tracked in `public."__EFMigrationsHistory"` as before. SW-0056 adds a tracked ordered SQL migration runner (`Sereinwhile.Schema`) that records SQL-managed schemas in `sereinwhile.schema_migration`: owner auth (SW-0055 `0002-owner-auth.sql`), memory, profile, world, tasks, evolution, Radar, cognition, outbox, inbox and scheduler (SW-0012 `0001-scheduler.sql`); SW-0057 appends version 12 `host-audit` (`0003-host-audit.sql`), SW-0061 appends version 13 `chat-images` (`0004-chat-images.sql`), and SW-0070 appends version 14 `autonomy-settings` (`0005-autonomy-settings.sql`) and version 15 `cognitive-motivation` (`0006-cognitive-motivation.sql`). The Host startup and Admin migration commands apply EF migrations first and then this ordered catalog. The individual embedded schema `ApplyAsync` methods remain usable by existing fixtures/tests; they are not the Host startup path. No outbox, projection, event, scheduler, owner-auth, host-audit, chat-image or adapter table is part of the EF model.
+- Thirteen EF-managed tables exist (including `chat_completion_draft` from SW-0037) and are tracked in `public."__EFMigrationsHistory"` as before. SW-0056 adds a tracked ordered SQL migration runner (`Sereinwhile.Schema`) that records SQL-managed schemas in `sereinwhile.schema_migration`: owner auth (SW-0055 `0002-owner-auth.sql`), memory, profile, world, tasks, evolution, Radar, cognition, outbox, inbox and scheduler (SW-0012 `0001-scheduler.sql`); SW-0057 appends version 12 `host-audit` (`0003-host-audit.sql`), SW-0061 appends version 13 `chat-images` (`0004-chat-images.sql`), SW-0070 appends version 14 `autonomy-settings` (`0005-autonomy-settings.sql`) and version 15 `cognitive-motivation` (`0006-cognitive-motivation.sql`), and SW-0075 appends version 16 `tool-memory-autonomy` (`0007-tool-memory.sql`). The Host startup and Admin migration commands apply EF migrations first and then this ordered catalog. The individual embedded schema `ApplyAsync` methods remain usable by existing fixtures/tests; they are not the Host startup path. No outbox, projection, event, scheduler, owner-auth, host-audit, chat-image, tool-run or memory-extraction table is part of the EF model.
 - The ownership/tenant key is `owner_user_id` (text) on every table except `budget_usage_receipt`, which is scoped only through its `reservation_id`. There is no separate `tenant` table. Agent scope is the pair `(owner_user_id, agent_id)`; conversation scope is `(owner_user_id, agent_id, conversation_id)`.
 - Enum-like values are stored as text and constrained by `CHECK` constraints. Timestamps are `timestamp with time zone` (`timestamptz`) and are written as UTC.
 - Column type shorthand below: `text`, `uuid`, `bigint`, `integer`, `boolean`, `timestamptz`, `varchar(n)`.
@@ -31,8 +31,11 @@ This document describes the schema the migrations actually create. If this docum
 | Migration metadata (SW-0056) | `schema_migration` | version |
 | Owner auth (SW-0055, SQL-managed) | `owner_credential`, `owner_session` | owner user id; session token hash |
 | Host audit (SW-0057, SQL-managed) | `host_audit_event` | audit id |
-| Per-Agent autonomy (SW-0070, SQL-managed) | `agent_autonomy_setting` | owner/Agent |
+| Per-Agent autonomy (SW-0070/0075, SQL-managed) | `agent_autonomy_setting` | owner/Agent |
 | Cognitive motivation (SW-0070, SQL-managed) | `cognitive_motivation` | owner/Agent |
+| Tool-call runs (SW-0075, SQL-managed) | `tool_call_run` | owner/Agent/run |
+| Memory extraction cycles (SW-0075, SQL-managed) | `memory_extraction_cycle` | owner/Agent/cycle |
+| Memory extraction candidates (SW-0075, SQL-managed) | `memory_extraction_candidate` | owner/Agent/candidate |
 | Control plane | `agent_instance`, `agent_grant`, `agent_budget_allocation`, `agent_command_receipt`, `agent_audit_event` | composite keys, except audit |
 | Budget ledger | `budget_partition`, `budget_reservation`, `budget_usage_receipt` | partition composite, reservation id, receipt = reservation id |
 | Chat | `conversation`, `chat_message`, `chat_message_source`, `chat_turn` | composite, except turn |
@@ -63,7 +66,7 @@ Purpose: ordered tracking record for every SQL-managed Host schema migration. EF
 | `checksum` | text | no | 64-hex SHA-256 of the embedded SQL normalized to LF |
 | `applied_at` | timestamptz | no | UTC time the migration was recorded |
 
-- Catalog order: `1:owner-auth`, `2:memory`, `3:profile`, `4:world`, `5:tasks`, `6:evolution`, `7:radar`, `8:cognition`, `9:outbox`, `10:inbox`, `11:scheduler`, `12:host-audit`, `13:chat-images`, `14:autonomy-settings`, `15:cognitive-motivation`.
+- Catalog order: `1:owner-auth`, `2:memory`, `3:profile`, `4:world`, `5:tasks`, `6:evolution`, `7:radar`, `8:cognition`, `9:outbox`, `10:inbox`, `11:scheduler`, `12:host-audit`, `13:chat-images`, `14:autonomy-settings`, `15:cognitive-motivation`, `16:tool-memory-autonomy`.
 - The runner serializes concurrent starters with a PostgreSQL session advisory lock. Existing rows are verified by version, name and checksum; unknown/newer rows, name/checksum mismatches, missing lower versions before a recorded later version, duplicate/out-of-order plans and failed scripts all fail closed. A failed script writes no record and its own `BEGIN/COMMIT` rolls back its DDL.
 - An already-populated volume without `schema_migration` (previous Host/Admin startup) is adopted safely: each idempotent embedded script runs once, existing tables/data are left intact (`IF NOT EXISTS` only), then the rows are recorded. Existing EF chat migrations are not rewritten and their history is not modified.
 
@@ -160,6 +163,8 @@ Created by the idempotent embedded SQL `src/Sereinwhile.Persistence/Sql/0005-aut
 | `model_cognition` | boolean | no | default false; opt-in model-driven cycle |
 | `radar` | boolean | no | default false |
 | `world_watch` | boolean | no | default false |
+| `tool_calling` | boolean | no | added by migration 16; default false; requires model cognition and Host `SEREINWHILE_TOOL_CALLING=1` |
+| `memory_extraction` | boolean | no | added by migration 16; default false; requires Host memory extraction interval env |
 | `version` | bigint | no | optimistic version, starts at 1 for a persisted row (`>= 1`) |
 | `created_at` | timestamptz | no | first save time |
 | `updated_at` | timestamptz | no | latest save time (`updated_at >= created_at`) |
@@ -184,6 +189,58 @@ Created by the idempotent embedded SQL `src/Sereinwhile.Persistence/Sql/0006-cog
 
 - FK: `(owner_user_id, agent_id)` -> `agent_instance` (`ON DELETE CASCADE`).
 - Verified satisfaction is applied only after a non-Rest action is committed by the cognitive kernel; Rest/malformed/failed cycles never fabricate satisfaction. `GET /api/agents/{agentId}/cognition` returns this pending count when a row exists.
+
+### 2.0f Tool-calling and memory extraction tables (SW-0075)
+
+Created by the idempotent embedded SQL `src/Sereinwhile.Persistence/Sql/0007-tool-memory.sql` and tracked as migration `16:tool-memory-autonomy`. Migration 16 also adds `tool_calling` and `memory_extraction` boolean columns (default false) to `agent_autonomy_setting`; old migrations are untouched.
+
+#### `sereinwhile.tool_call_run`
+
+Bounded tool-call run metadata for owner-triggered model tool runs. Stores no prompt, response, model reasoning, tool arguments or tool result content.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` / `agent_id` | text / uuid | no | owner/Agent composite scope |
+| `run_id` | uuid | no | deterministic per owner/Agent/commandId; PK part |
+| `command_id` | text | no | idempotency key, 1-128 chars, unique per owner/Agent |
+| `task_id` | uuid | no | owned task bound to the run |
+| `state` | text | no | `Running`, `Completed`, `AwaitingApproval`, `Failed` |
+| `stop_reason` | text | yes | `Finished`, `MaxSteps`, `ApprovalRequired` |
+| `error_code` | text | yes | typed failure code, 1-128 chars |
+| `approval_id` | uuid | yes | created/attached approval for non-read-only proposals |
+| `steps` | jsonb | no | bounded metadata array (<= 8 typed step records; no args/results) |
+| `version` / `created_at` / `updated_at` | bigint / timestamptz | no | optimistic version and UTC times |
+
+#### `sereinwhile.memory_extraction_cycle`
+
+One bounded extraction attempt per completed assistant message, also recording zero-candidate/failure outcomes for dedupe. Stores provenance identifiers and model provider/model only.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` / `agent_id` | text / uuid | no | owner/Agent scope |
+| `cycle_id` | uuid | no | PK part |
+| `conversation_id` / `turn_id` / `user_message_id` / `assistant_message_id` | uuid | no | chat provenance; unique per owner/Agent/assistant message |
+| `model_provider` / `model_id` | text | no | 1-128 chars; no secret key name or endpoint |
+| `status` / `error_code` / `candidate_count` | text / text / integer | no / yes / no | `Succeeded`/`Failed`, typed code, 0-5 candidates |
+| `created_at` | timestamptz | no | UTC time |
+
+#### `sereinwhile.memory_extraction_candidate`
+
+Pending/reviewed candidate facts with chat provenance; never auto-committed to `memory_fact`/`profile_fact`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `owner_user_id` / `agent_id` / `candidate_id` | text / uuid / uuid | no | composite PK |
+| `cycle_id` | uuid | no | FK to `memory_extraction_cycle` (cascade) |
+| `subject` / `predicate` / `value` | text | no | bounded 1-256 / 1-256 / 1-2000 chars |
+| `confidence` | double precision | no | 0-1 |
+| `status` | text | no | `Pending`, `Accepted`, `Rejected` |
+| `source_conversation_id` / `source_user_message_id` / `source_assistant_message_id` | uuid | no | provenance |
+| `model_provider` / `model_id` | text | no | 1-128 chars |
+| `created_at` / `reviewed_at` / `reviewed_by` | timestamptz / timestamptz / text | no / yes / yes | review provenance |
+| `committed_memory_id` | uuid | yes | memory fact id written only by owner accept |
+
+- All three tables cascade from `agent_instance`; `memory_extraction_candidate` also cascades from its cycle. Owner review accept commits through the existing memory store; conflict/duplicate returns 409 and leaves candidate `Pending`; reject marks `Rejected`; delete removes the candidate row. Host logs/audit/run/cycle storage exclude secrets and private reasoning.
 
 ### 2.1 Control plane
 
@@ -916,7 +973,7 @@ Purpose: an isolated lab experiment bound to an approved proposal.
 
 ## 4. Migration order
 
-Migrations are additive and append-only in schema terms. Each EF migration has a `Down`, but the Host calls `MigrateAsync` (forward) at startup and the Admin CLI applies the same forward path; there is no automatic rollback. The one data-changing EF migration is `AddPendingTurnUniqueness`, described below. After the six EF migrations below, the tracked SQL catalog runs in the version order documented in section 2.0 (versions 1-15 including SW-0070 `autonomy-settings`/`cognitive-motivation`); new SQL-managed schemas must be appended as new catalog versions (never by editing an applied script, which fails the checksum check).
+Migrations are additive and append-only in schema terms. Each EF migration has a `Down`, but the Host calls `MigrateAsync` (forward) at startup and the Admin CLI applies the same forward path; there is no automatic rollback. The one data-changing EF migration is `AddPendingTurnUniqueness`, described below. After the six EF migrations below, the tracked SQL catalog runs in the version order documented in section 2.0 (versions 1-16 including SW-0070 `autonomy-settings`/`cognitive-motivation` and SW-0075 `tool-memory-autonomy`); new SQL-managed schemas must be appended as new catalog versions (never by editing an applied script, which fails the checksum check).
 
 | Order | Migration id and name | Adds |
 | --- | --- | --- |
@@ -940,7 +997,8 @@ Migrations are additive and append-only in schema terms. Each EF migration has a
 - Settlement and chat completion are not one transaction. SW-0037 narrows the gap with a durable completion draft: after settlement, `ChatService` stages the settled assistant completion in `chat_completion_draft` before `CompleteTurnAsync` inserts the assistant message and completes the turn. If finalization fails, the Pending turn and draft remain for Host startup recovery before the stale-turn sweep; the sweep skips drafted turns. A crash after settlement but before the draft write still leaves a settled orphan with no draft. Residual windows are recorded in [P0-ATOMICITY.md](../../P0-ATOMICITY.md). SW-0056 adds the operator `reconcile` command: dry-run reports owner-scoped settled orphans, unfinalized turns and drafts (including conflicts); `--apply` only removes redundant drafts for matching Completed turns and marks stale Pending turns with Settled reservations and no draft as `Failed`/`Interrupted` (`reservation_retained=false`). It never mutates budget ledger rows, does not complete drafts (Host startup recovery owns that), and retains conflict drafts for review. The report-only settled ledger orphan still requires operator judgment.
 - Control-plane commands use one transaction per session: Agent row, command receipt and audit row commit together. Those transactions are separate from chat and ledger transactions.
 - Model-driven cognitive cycles record a durable cognitive event/commit through the existing `cognitive_state`/`cognitive_event`/`cognitive_commit` tables, reserve/settle provider usage through the existing hard-budget ledger (`BudgetCategory.UserInteraction`), and persist the validated motivation snapshot/pending count into `cognitive_motivation` with optimistic version checks. The HTTP autonomy update is audit-guarded in `host_audit_event` (`management/autonomy.update`); loop outcomes use best-effort `management/cognition.model_cycle` audit rows and logs only typed outcomes/error codes/counts/provider usage.
-- Scoping: every read and write is filtered by `owner_user_id`; chat operations also bind `agent_id` and `conversation_id`, and turn updates include all three. The composite foreign keys prevent a conversation, message, turn or ledger row from referencing another owner's or Agent's parent.
+- Scoping: every read and write is filtered by `owner_user_id`; chat operations also bind `agent_id` and `conversation_id`, and turn updates include all three. The composite foreign keys prevent a conversation, message, turn or ledger row from referencing another owner's or Agent's parent. SW-0075 tool runs and memory cycles/candidates filter by owner/Agent and never store prompts, model output, private reasoning, secrets, tool arguments or tool results (candidate facts are explicitly reviewed memory text).
+- SW-0075 adds no ControlPlane/EF schema change: migration `16:tool-memory-autonomy` extends `agent_autonomy_setting` and adds `tool_call_run`, `memory_extraction_cycle` and `memory_extraction_candidate`. Existing chat/memory/profile fact writes remain owned by their existing stores; candidate accept uses the existing memory write path; approval-gated tool execution uses existing task approvals and `tool_grant`.
 
 ## 6. Operational notes
 
@@ -951,7 +1009,7 @@ Migrations are additive and append-only in schema terms. Each EF migration has a
   - `cognitive_event`: rows for the owner with `recorded_at` older than the cutoff; `cognitive_state` and `cognitive_commit` are never deleted.
   - `inbox_item`: rows for the owner with `status = 'Read'` and `updated_at` older than the cutoff; unread/Queued/Delivered/Deferred/Suppressed items remain.
   - `radar_discovery`: rows for the owner with `observed_at` older than the cutoff unless the topic exists and is opted in or unexpired; `radar_topic`: rows for the owner with `opted_in = false` and `expires_at` older than the cutoff. Active/opted-in or unexpired topics and their discoveries remain.
-  - Domain and ledger tables are never touched: `agent_*`, `conversation`, `chat_message*`, `chat_turn`, `chat_completion_draft`, `budget_*`, `memory_*`, `profile_*`, `world_*`, `task*`, `evolution_*`, `scheduler_*`, `owner_*`, `host_audit_event`, `schema_migration`, `tenant` and other tables not listed above. Retention logs only row counts and typed criteria through JSON output; it never logs message/payload content.
+  - Domain and ledger tables are never touched: `agent_*`, `conversation`, `chat_message*`, `chat_turn`, `chat_completion_draft`, `budget_*`, `memory_*`, `profile_*`, `world_*`, `task*`, `evolution_*`, `scheduler_*`, `owner_*`, `host_audit_event`, `tool_call_run`, `memory_extraction_*`, `schema_migration`, `tenant` and other tables not listed above. Retention logs only row counts and typed criteria through JSON output; it never logs message/payload content.
 - The ledger tables hold identifiers, scope descriptors, counters, prices and usage only. They must not receive prompts, completions, credentials, connection strings or provider responses.
 - `agent_instance.secret_key_name` is a name/reference, not the secret value. The schema has no secret column.
 - User and assistant text lives in `chat_message.content`; source metadata lives in `chat_message_source`; persisted user image bytes and metadata live in `chat_message_image`; `chat_turn` holds turn state, error, reservation linkage and usage, not message bodies. Backup, retention and access review must cover the chat tables, because they contain user and assistant text plus user-provided image bytes. Retention does not delete these tables.

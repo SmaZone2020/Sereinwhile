@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on local `main` after SW-0070 (durable per-Agent autonomy settings API and owner Cognition UI controls, opt-in-gated Dreaming/Cognitive/Radar/World watch loops and opt-in model-driven cognitive cycle with durable motivation/pending state; extends SW-0065 Radar/World/Evolution views and SW-0064/SW-0062/SW-0063 owner auth/management/views; internal only).
+Status: current on local `main` after SW-0075 (adds `toolCalling`/`memoryExtraction` per-Agent autonomy flags, owner-triggered bounded model tool-calling runs with structured preflight authorization and approval-only non-read-only proposals, and owner-reviewed pending memory extraction candidates with provenance; extends SW-0070 autonomy API/Cognition UI and SW-0063 Memory UI; internal only).
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`, `HostAuthContracts.cs`)
 and `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is
@@ -95,8 +95,14 @@ camelCase; null optional fields are omitted.
 | GET | `/api/agents/{agentId}/profile/facts/{key}` | none | `{ "fact": ProfileFactDto \| null }` | Read one owner/Agent-scoped profile fact. |
 | PUT | `/api/agents/{agentId}/profile/facts/{key}` | `SetProfileFactRequest` | `ProfileFactDto` | Upsert an owner/Agent-scoped profile fact with version increment. |
 | GET | `/api/agents/{agentId}/cognition` | none | `CognitiveStatusDto` | Owner/Agent-scoped durable cognition blackboard and committed action status (`pendingReflections` reflects durable motivation state when present). |
-| GET | `/api/agents/{agentId}/autonomy` | none | `AutonomyStateDto` | Owner-authenticated per-Agent autonomy flags (all false default), optimistic version, timestamps and ModelCognition prerequisite booleans. |
-| PUT | `/api/agents/{agentId}/autonomy` | `UpdateAutonomyRequest` | `AutonomyStateDto` | Owner-authenticated optimistic update of the five per-Agent autonomy flags; audit `management/autonomy.update`; ModelCognition enable requires provider route ready, active matching model grant and positive hard UserInteraction budget. |
+| GET | `/api/agents/{agentId}/autonomy` | none | `AutonomyStateDto` | Owner-authenticated per-Agent autonomy flags (all seven false default, including `toolCalling`/`memoryExtraction`), optimistic version, timestamps and model prerequisite booleans. |
+| PUT | `/api/agents/{agentId}/autonomy` | `UpdateAutonomyRequest` | `AutonomyStateDto` | Owner-authenticated optimistic update of the per-Agent autonomy flags; audit `management/autonomy.update`; ModelCognition/ToolCalling/MemoryExtraction enable require provider route ready, active matching model grant and positive hard UserInteraction budget; ToolCalling also requires ModelCognition. |
+| GET | `/api/agents/{agentId}/memory/candidates` | none (`status` Pending/Accepted/Rejected/All, `limit` 1-100) | `MemoryExtractionCandidateListDto` | Owner-authenticated pending/reviewed memory extraction candidates with provenance; default Pending. |
+| POST | `/api/agents/{agentId}/memory/candidates/{candidateId}/accept` | none | `MemoryExtractionCandidateDto` | Owner-authenticated review accept; commits through existing memory store with chat provenance; audit `management/memory_candidate.accept`; 409 Conflict/Duplicate/AlreadyReviewed; never auto-commits. |
+| POST | `/api/agents/{agentId}/memory/candidates/{candidateId}/reject` | none | `MemoryExtractionCandidateDto` | Owner-authenticated dismiss/reject candidate (status Rejected); audit `management/memory_candidate.reject`. |
+| DELETE | `/api/agents/{agentId}/memory/candidates/{candidateId}` | none | 204 | Owner-authenticated permanent candidate row deletion; audit `management/memory_candidate.delete`. |
+| POST | `/api/agents/{agentId}/tasks/{taskId}/tool-runs` | `RunToolCallingRequest` `{ commandId }` | `ToolCallRunDto` | Owner-triggered bounded model tool-calling run; requires Host `SEREINWHILE_TOOL_CALLING=1`, per-Agent `modelCognition`+`toolCalling`, Available Agent, owned running task, active model prerequisites and idempotent `commandId`; audit `tool/tool.model_run` with 503 `AuditUnavailable` fail-closed. |
+| GET | `/api/agents/{agentId}/tool-runs/{runId}` | none | `ToolCallRunDto` | Owner-authenticated retrieval of persisted bounded tool-call run state/metadata (no arguments, results, model output or reasoning). |
 | GET | `/api/agents/{agentId}/tasks` | none | `TaskListDto` | Owner/Agent-scoped bounded task list (up to 50 newest) with plan, checkpoints, exact-scope approvals, version and server `expired`. |
 | POST | `/api/agents/{agentId}/tasks` | `CreateTaskRequest` (taskId optional) | `TaskResponseDto` | Create a durable bounded task plan (1–16 steps, future deadline, maxCheckpoints bounds). |
 | GET | `/api/agents/{agentId}/tasks/{taskId}` | none | `TaskDetailResponseDto` | Owner/Agent-scoped task detail including plan steps, checkpoints, approval cards/state, version and `expired`. |
@@ -634,7 +640,9 @@ cross-owner Agents return 404 `AgentNotFound`.
     "cognitive": false,
     "modelCognition": false,
     "radar": false,
-    "worldWatch": false
+    "worldWatch": false,
+    "toolCalling": false,
+    "memoryExtraction": false
   },
   "updatedAt": null,
   "modelCognitionPrerequisites": {
@@ -646,10 +654,12 @@ cross-owner Agents return 404 `AgentNotFound`.
 }
 ```
 
-An absent row means version `0` and all five flags `false` with no `updatedAt`.
+An absent row means version `0` and all seven flags `false` with no `updatedAt`.
 `PUT` accepts the strict DTO `{ "expectedVersion": 0, "settings": { "dreaming":
 boolean, "cognitive": boolean, "modelCognition": boolean, "radar": boolean,
-"worldWatch": boolean } }` (all fields required; unknown fields rejected 400).
+"worldWatch": boolean, "toolCalling": boolean, "memoryExtraction": boolean } }`
+(original five required; the two SW-0075 flags are optional and default to
+`false` when omitted for backward compatibility; unknown fields rejected 400).
 Stale versions return 409 `VersionConflict`; each mutation starts/updates a
 required `host_audit_event` row with category `management`, action
 `autonomy.update`, target Agent id and outcome `Succeeded` or `Failed` with the
@@ -657,13 +667,16 @@ typed error code; audit storage failure fails closed 503 `AuditUnavailable`.
 Paused and revoked Agents may store settings, but loops never run unless the
 Agent is `Available`.
 
-Enabling `modelCognition: true` requires: (1) the Host provider route/credential
-ready and matching this Agent's configured model (`ProviderNotReady`), (2) an
-active non-revoked, non-expired matching pre-approved `model.completion` grant
-with the Host operation/purpose/scope/policy version (`ModelGrantMissing`), and
-(3) a positive hard `UserInteraction` budget allocation
-(`BudgetAllocationMissing`). These prerequisite failures return 409 with the
-typed code and do not mutate settings. `settings.modelCognition` executes
+Enabling `modelCognition: true`, `toolCalling: true` or `memoryExtraction: true`
+requires: (1) the Host provider route/credential ready and matching this Agent's
+configured model (`ProviderNotReady`), (2) an active non-revoked, non-expired
+matching pre-approved `model.completion` grant with the Host
+operation/purpose/scope/policy version (`ModelGrantMissing`), and (3) a positive
+hard `UserInteraction` budget allocation (`BudgetAllocationMissing`). Enabling
+`toolCalling: true` also requires `modelCognition: true` in the same settings
+(`ModelCognitionRequired`) because tool calling uses the same model-cognition
+permission boundary. These prerequisite failures return 409 with the typed code
+and do not mutate settings. `settings.modelCognition` executes
 through the existing `ModelExecutionService` hard-budget/grant/ledger boundary
 with Host capability/operation/purpose/scope and `BudgetCategory.UserInteraction`,
 a bounded strict-JSON proposal request (256 max output tokens, bounded deadline,
@@ -685,8 +698,72 @@ precedence over deterministic Cognitive when both flags are true.
 loops automatically for existing Agents; after upgrade, owners must explicitly
 enable the relevant per-Agent switch through this API/Cognition UI (rows default
 to all false). No ControlPlane budget schema change is added; migrations `14:
-autonomy-settings` and `15: cognitive-motivation` are additive ordered SQL
-migrations.
+autonomy-settings`, `15:cognitive-motivation` and `16:tool-memory-autonomy` are
+additive ordered SQL migrations.
+
+### 2.15 Tool-calling runs and reviewed memory extraction (SW-0075)
+
+- **Feature gates:** `SEREINWHILE_TOOL_CALLING=1` (Host opt-in, default false)
+  is required for every tool-call run; `SEREINWHILE_MEMORY_EXTRACTION_INTERVAL_SECONDS`
+  (1-3600, unset default) starts the memory extraction loop. Per-Agent
+  `toolCalling`/`memoryExtraction` flags, model prerequisites and Agent
+  `Available` are independently required; paused/revoked or disabled always
+  wins. Settings may be stored on paused/revoked Agents but revoked Agents have
+  revoked grants and therefore fail model prerequisites on enable.
+- **Tool-call runs:** `POST /api/agents/{agentId}/tasks/{taskId}/tool-runs`
+  takes `{ "commandId": "bounded identifier" }`, uses owner auth + management
+  rate limit + required audit, and is idempotent per owner/Agent/commandId
+  (same task replays the stored run; different task -> 409
+  `IdempotencyConflict`; in-progress -> 409 `RunInProgress`). Preconditions
+  fail closed with typed errors: `HostToolCallingDisabled` (409),
+  `ToolCallingNotEnabled` (409), `ModelCognitionRequired` (409),
+  `AgentUnavailable` (403), `ProviderNotReady`/`ModelGrantMissing`/
+  `BudgetAllocationMissing` (409), `TaskNotFound` (404), `TaskNotRunning` (409)
+  and `BudgetDenied`/`PolicyDenied` (from `ModelExecutionService`). Each run
+  makes at most 2 bounded model calls (384 max output tokens, deadline clamped
+  1-20s, stable per-run/model-step idempotency keys, strict JSON proposal with
+  max 8192 chars/output and exact fields), through
+  `BudgetCategory.UserInteraction` and the durable ledger. Only a proposed
+  `ReadOnly` tool matching Host MCP allowlist, active grant (tool/resource/class/
+  expiry/revocation), task ownership and running scope may execute automatically
+  via the shared bounded MCP path; `Mutating` or `External` proposals (or any
+  call needing approval) create/attach an explicit approval request and stop
+  with state `AwaitingApproval` without executing. Subsequent execution must go
+  through the existing `POST .../tasks/{taskId}/tools/execute` path after owner
+  approval. Malformed/oversized output (`MalformedResponse`/`OutputTooLarge`
+  502), `GrantDenied` (403), `ToolNotConfigured`/`InvalidArguments` (400) and
+  other failures persist a `Failed` run and audit without tool execution.
+  `ToolCallRunDto` has `runId`, `commandId`, `taskId`, `state`
+  (`Running|Completed|AwaitingApproval|Failed`), `stopReason`
+  (`Finished|MaxSteps|ApprovalRequired`), `errorCode`, `approvalId`, bounded
+  typed `steps` metadata and `version`; no model output, reasoning, tool
+  arguments or tool results are stored or logged. Audit actions are
+  `tool/tool.model_run` (required) and `tool/tool.execute` (per proposed call).
+- **Memory extraction:** when Host env and per-Agent `memoryExtraction` are on,
+  the loop (interval 1-3600s) scans completed chat turns created after the
+  settings update, uses one bounded model call per unprocessed turn
+  (`BudgetCategory.UserInteraction`, 512 max output tokens, strict bounded JSON
+  0-5 candidates, sensitive-material filter), and after re-checking Agent
+  availability/flag stores only `Pending` candidates with chat/cycle/model
+  provenance and a durable cycle outcome. Candidates are never auto-committed
+  to memory or profile facts. Malformed output, paused/revoked/disabled,
+  revoked model grant and budget denial fail closed without candidates (and
+  without provider calls when denied before execution). Audit action
+  `management/memory_extraction.cycle` stores only typed outcomes/errors.
+  Candidate DTOs expose `candidateId`, `cycleId`, `subject`, `predicate`,
+  `value`, `confidence`, `status`, `sourceConversationId`,
+  `sourceUserMessageId`, `sourceAssistantMessageId`, `modelProvider`,
+  `modelId`, `createdAt`, `reviewedAt`, `reviewedBy`, `committedMemoryId`.
+  Review routes require owner auth/management guards (dev no-auth 403
+  `ManagementRequiresOwnerAuth`) and required audit (`AuditUnavailable` 503);
+  accept commits through existing `IMemoryStore.RememberAsync` with source kind
+  `chat-extraction` and reference containing conversation/assistant message ids;
+  conflicts return 409 and leave the candidate pending; reject marks
+  `Rejected`; delete removes the candidate row permanently.
+- **Tests:** `tests/contracts/SW-0075/runner.mjs` (disposable PostgreSQL,
+  loopback synthetic provider, mock MCP stdio fixture and Playwright) covers all
+  above, failure paths, restart persistence, secret/private-reasoning scans and
+  22 tracked screenshots under `tests/contracts/SW-0075/screenshots/`.
 
 ### Chat capabilities and message images
 
@@ -874,8 +951,19 @@ failures are `failed` events.
 | `ModelRouteMismatch` | 400 | Management model selection does not match the host trusted route. |
 | `ProviderNotReady` | 409 | Host trusted provider route is missing/unready for management create/configure or ModelCognition enable. |
 | `ModelGrantMissing` | 409 | ModelCognition enable has no active matching model grant. |
-| `BudgetAllocationMissing` | 409 | ModelCognition enable has no positive hard UserInteraction budget allocation. |
-| `ManagementRequiresOwnerAuth` | 403 | Management or autonomy route requested without owner auth (including dev no-auth mode). |
+| `BudgetAllocationMissing` | 409 | ModelCognition/ToolCalling/MemoryExtraction enable has no positive hard UserInteraction budget allocation. |
+| `ModelCognitionRequired` | 409 | Tool calling was requested without enabling model cognition for the Agent. |
+| `HostToolCallingDisabled` | 409 | Tool-call run requested while Host `SEREINWHILE_TOOL_CALLING` opt-in is off. |
+| `ToolCallingNotEnabled` | 409 | Tool-call run requested while the per-Agent `toolCalling` flag is off. |
+| `AgentUnavailable` | 403 | Tool-call run requested for a paused/revoked (not Available) Agent. |
+| `TaskNotFound` / `TaskNotRunning` | 404 / 409 | Tool-call run task is missing/cross-owner or not Running/expired. |
+| `RunInProgress` | 409 | Same tool-run commandId is already running. |
+| `GrantDenied` | 403 | No active tool grant covers the proposed tool call, or model grant was revoked. |
+| `ToolNotConfigured` / `InvalidArguments` | 400 | Proposed tool is not Host-allowlisted or its arguments exceed the configured bound. |
+| `MalformedResponse` / `OutputTooLarge` | 502 | Model tool proposal or memory extraction output failed strict bounded JSON validation. |
+| `AlreadyReviewed` | 409 | Memory candidate was already accepted or rejected. |
+| `Conflict` / `Duplicate` | 409 | Accepting a memory candidate conflicts with an existing memory fact or duplicate id. |
+| `ManagementRequiresOwnerAuth` | 403 | Management, autonomy, tool-run or memory-candidate route requested without owner auth (including dev no-auth mode). |
 | `TooManyRequests` | 429 | Route class rate limit exceeded; includes `Retry-After` seconds. |
 | `AuditUnavailable` | 503 | Management mutation could not record/complete required audit storage. |
 | `StoreFailure` | 503 | A required store (Agent/auth/audit/stats) is unavailable. |
@@ -961,14 +1049,16 @@ tracked ordered schema catalog) and:
 - Multi-owner identity, OIDC/roles and per-route roles. Browser onboarding/login
   and the owner-authenticated control center are implemented in SW-0062;
   provider route/endpoint/key creation remains host env or Admin CLI only.
-- Conversation rename/delete, message pagination, search, attachments, automatic
-  model-driven tool calling, background jobs or scheduler/outbox operator UI.
+- Conversation rename/delete, message pagination, search, attachments,
+  unrestricted autonomous tool execution, background jobs or scheduler/outbox
+  operator UI.
 - Stream resume/replay from a cursor; the client reloads the conversation.
-- Plugin/Skill Studio UI (SW-0071), proactive notification channel UI
-  (SW-0072), and opt-in model tool-calling loop / automatic memory extraction
-  (SW-0075). SW-0070 adds per-Agent autonomy settings, opt-in loops and the
-  bounded model-driven cognitive cycle without tool calls; the browser never runs
-  a loop or applies/installs an evolution proposal.
+- Plugin/Skill Studio UI (SW-0071) and proactive notification channel UI
+  (SW-0072). SW-0070/SW-0075 add per-Agent autonomy settings, opt-in loops, the
+  bounded model-driven cognitive cycle, owner-triggered bounded tool-call runs
+  with read-only/approval policy, and reviewed pending memory extraction
+  candidates; there is no automatic external action or auto-committed memory and
+  the browser never runs a loop or applies/installs an evolution proposal.
 - A public versioning scheme. Treat this as an internal MVP contract; additive
   fields are preferred, but no compatibility guarantee is claimed.
 

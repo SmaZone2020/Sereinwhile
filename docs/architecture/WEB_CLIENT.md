@@ -1,6 +1,6 @@
 # Web Client and UI Baseline
 
-Status: current on local `main` after SW-0070 (owner Cognition per-Agent autonomy switches using the official beUI Switch, default-off/prerequisite guidance, optimistic save/conflict/error/loading/paused/revoked/provider-pending states and en/zh-CN + desktop/mobile light/dark/reduced-motion coverage; extends SW-0065 Radar/World/Evolution views, SW-0064 Tasks/Tools/Inbox, SW-0063 Memory/Profile/Cognition and SW-0055/SW-0057 owner auth/management foundation).
+Status: current on local `main` after SW-0075 (adds Model tool calling and Memory extraction switches to CognitionView and a pending memory candidate review panel with provenance/accept/dismiss/delete/loading/error/offline/zh-CN states to MemoryView; extends SW-0070 autonomy switches/Cognition UI and SW-0063 Memory UI using existing vendored beUI controls only, 51 pins unchanged; internal only).
 
 Owner: `src/Sereinwhile.MobileWeb` (React 19 + Vite + Tailwind 4). This is the
 working local chat client, not a finished product design. The UI pages will be
@@ -47,9 +47,9 @@ as the API; all API paths are relative.
 | `app/ControlCenter.tsx` | Owner-authenticated Agent list/detail, route-safe create, model route reset, version-guarded pause/resume/revoke with revoke confirmation, budget/grants, recent audit and stats; loading/empty/error/offline/provider-pending states. |
 | `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout (Chat/Control/Memory/Profile/Cognition/Radar/World model/Evolution/Tasks/Tools/Inbox), independent six-item mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) with safe-area padding/active `aria-current`, and official Dropdown Menu `MobileSectionMenu` for Tasks/Tools/Inbox/Radar/World model/Evolution on mobile. |
 | `app/OwnerScopedShell.tsx` | Shared desktop/mobile shell, mobile section menu and Agent selector/gate for Tasks, Tools, Inbox, Memory, Profile, Cognition, Radar, World model and Evolution; loading/error/empty Agent roster guidance. |
-| `app/MemoryView.tsx` | Owner/Agent-scoped recall filters/results, remember fact form, explicit exclude/supersede/delete confirmations with consequences, conflict/loading/empty/error/offline states. |
+| `app/MemoryView.tsx` | Owner/Agent-scoped recall filters/results, remember fact form, explicit exclude/supersede/delete confirmations with consequences, conflict/loading/empty/error/offline states; pending memory candidate review panel with chat/cycle/model provenance, confidence, accept/dismiss/delete confirmation, loading/empty/error/offline/conflict states (SW-0075). |
 | `app/ProfileView.tsx` | Style-only persona summary/edit, read-only requested permissions vs active grants explanation, profile facts list/edit/set with errors, loading and empty states. |
-| `app/CognitionView.tsx` | Cognition status (version/focus/pending/committed action), per-Agent autonomy switches for Dreaming/Cognitive/ModelCognition/Radar/WorldWatch (official Switch; all default off) with model prerequisite readiness, explicit optimistic Save/version/conflict/error/loading/paused/revoked/provider-pending states, and read-only Host loop opt-in info; typed loading/error/offline states. |
+| `app/CognitionView.tsx` | Cognition status (version/focus/pending/committed action), per-Agent autonomy switches for Dreaming/Cognitive/ModelCognition/Radar/WorldWatch/ToolCalling/MemoryExtraction (official Switch; all default off) with model prerequisite readiness/tool-calling-requires-model guidance, explicit optimistic Save/version/conflict/error/loading/paused/revoked/provider-pending states, and read-only Host loop opt-in info; typed loading/error/offline states. |
 | `app/TasksView.tsx` | Agent-scoped task list/detail, create plan validation, start/cancel confirmation, sequential checkpoint form, exact-scope approval request/cards with Approve/Reject/Revoke confirmations, conflict/expired states, and tool execution preflight + explicit confirmation with content/`isError` display. |
 | `app/ToolsView.tsx` | Read-only MCP tool catalog and reviewed-skill metadata/body viewer, tool grant list/issue/revoke with confirmation and explicit empty/disabled states; links to task-detail execution. |
 | `app/InboxView.tsx` | Durable Inbox list with message fields/receipts and Delivered-only Mark read without focus theft; loading/empty/error/offline states. |
@@ -108,7 +108,7 @@ files unchanged).
    granted requested permissions only, and upserts facts via `PUT
    .../profile/facts/{key}`. `CognitionView` loads `GET .../cognition`,
    read-only Host loop flags from `GET /api/management/stats`, and per-Agent
-   autonomy flags/prerequisites from `GET .../autonomy`; toggling the five
+   autonomy flags/prerequisites from `GET .../autonomy`; toggling the seven
    official Switch controls and pressing Save sends `PUT .../autonomy` with only
    `{ expectedVersion, settings }`, displays typed conflict/prerequisite/error/
    loading states and never fakes success. All three share the Agent selected in
@@ -356,8 +356,12 @@ not change these without a backend contract review:
   browser; route-safe create/model reset omit provider/model/secretKeyName so
   the Host trusted route applies, while explicit mismatches fail
   `ModelRouteMismatch`. Autonomy PUT bodies carry only `{ expectedVersion,
-  settings: { dreaming, cognitive, modelCognition, radar, worldWatch } }`;
-  never claim success without the returned version/settings. Provider route/key
+  settings: { dreaming, cognitive, modelCognition, radar, worldWatch, toolCalling,
+  memoryExtraction } }`; never claim success without the returned
+  version/settings. Memory candidate review writes use only
+  `/api/agents/{agentId}/memory/candidates` owner-authenticated routes with no
+  owner/provider/secret body fields and show server conflict/error codes without
+  fake success. Provider route/key
   configuration stays host env or Admin CLI only. Use the host-side CLI for
   recovery/retention.
 - Keep the API DTO field names and casing; the client types in `api.ts` mirror
@@ -447,7 +451,25 @@ It runs disposable-PostgreSQL real-Host autonomy API, provider-not-ready,
 dev-no-auth, all-loop opt-in/restart, model-cognition/ledger/motivation/restart,
 fail-closed and secret-scan phases, then Playwright desktop/mobile light/dark/
 reduced-motion/zh-CN cognition states and writes screenshots under
-`tests/contracts/SW-0070/screenshots/`. The Docker end-to-end path is
+`tests/contracts/SW-0070/screenshots/`. The SW-0075 tool-calling and reviewed
+memory extraction contract is:
+
+```sh
+$env:PG_BIN='C:\Program Files\PostgreSQL\18\bin'
+node tests/contracts/SW-0075/runner.mjs
+```
+
+It uses disposable PostgreSQL, a loopback synthetic provider and a local mock
+MCP stdio fixture to cover migration 16/autonomy flags/auth/dev-no-auth denial,
+Host env gating, read-only grant execution with ledger/audit, approval-only
+mutating/external proposals and explicit owner approval through the existing
+execution endpoint, paused/revoked/revoked-grant/budget-denied/malformed
+fail-closed paths, pending memory extraction provenance/accept/conflict/
+reject/delete/disable/restart, secret/private-reasoning scans, and Playwright
+desktop/mobile light/dark/reduced-motion/zh-CN Cognition switches and Memory
+review controls with 22 screenshots under `tests/contracts/SW-0075/screenshots/`.
+SW-0063 and SW-0070 screenshot baselines are intentionally refreshed for the new
+review panel and switches. The Docker end-to-end path is
 `node tests/contracts/SW-0032/runner.mjs`.
 
 Not Run / not claimed: native MAUI/WebView, real Android WebView or iOS
@@ -456,8 +478,9 @@ screen reader, high-contrast or 200% zoom, Docker UI smoke, live paid provider
 calls or release packaging. Browser matrices are Chromium automation, not native
 validation; owner auth/session/management is covered by SW-0055/SW-0057/SW-0062,
 owner memory/profile/cognition by SW-0063, owner tasks/tools/inbox by
-SW-0064, owner Radar/World/Evolution by SW-0065 and per-Agent autonomy/Cognition
-controls plus the opt-in model cycle by SW-0070.
+SW-0064, owner Radar/World/Evolution by SW-0065, per-Agent autonomy/Cognition
+controls plus the opt-in model cycle by SW-0070 and tool-calling/memory-review
+controls by SW-0075.
 
 See [API_CONTRACT.md](API_CONTRACT.md) for the wire contract and
 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for persisted state.

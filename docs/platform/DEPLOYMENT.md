@@ -2,6 +2,10 @@
 
 本地 Docker 组合的启动、环境变量、持久化、安全边界和清理命令见 [SW-0032 local Docker composition](../../tests/contracts/SW-0032/README.md)。该组合默认仅把 Host 端口发布到 `127.0.0.1`，数据库和合成 provider 不发布宿主端口。自 SW-0055 起干净安装默认要求所有者初始化与会话/令牌认证（首次启动控制台打印一次性初始化码），显式开发覆盖文件 `compose.dev.yaml` 保留无认证演示栈；远程访问要求 TLS 与 32+ 字符访问令牌。该组合仍为单所有者，不构成多用户公网部署方案。
 
+## Tool calling and memory extraction opt-in (SW-0075)
+
+- 工具调用与自动记忆提取默认全部关闭，需要同时满足 Host 环境开关、逐 Agent 开关（`GET/PUT /api/agents/{agentId}/autonomy` 或 Cognition UI）与 Agent `Available`：`SEREINWHILE_TOOL_CALLING=1` 开启所有者触发的有界模型工具调用运行；`SEREINWHILE_MEMORY_EXTRACTION_INTERVAL_SECONDS`（1-3600，未设置即关闭）开启聊天后的待审核记忆候选提取循环。工具调用还需 `modelCognition` 开启、provider/活动模型授权/正数硬性 `UserInteraction` 预算、自有运行中任务及匹配的活动工具授权；只有已授权 `ReadOnly` 工具自动执行，变更/外部调用只创建审批卡，所有者批准后仍通过现有任务工具执行端点执行。记忆候选绝不自动写入记忆/画像事实，所有者在 Memory UI/API 审核接受、忽略或删除。升级后既有 Agent 两个新开关均为 false。详见 [API_CONTRACT.md](../architecture/API_CONTRACT.md) 与 [DATABASE_SCHEMA.md](../architecture/DATABASE_SCHEMA.md)。
+
 ## Per-Agent autonomy upgrade note (SW-0070)
 
 - Host 环境变量（`SEREINWHILE_DREAMING_INTERVAL_SECONDS`、`SEREINWHILE_COGNITIVE_INTERVAL_SECONDS`、`SEREINWHILE_RADAR_INTERVAL_SECONDS`、`SEREINWHILE_WORLD_WATCH_CONFIG_FILE`）仍是循环的总开关，但自 SW-0070 起还要求每个 Agent 的独立开关开启（默认全部关闭）且 Agent 为 `Available`。升级后既有环境变量不会自动为旧 Agent 启用循环；owner 需要通过 `GET/PUT /api/agents/{agentId}/autonomy` 或 Cognition UI 显式选择加入。`modelCognition` 还会在启用前要求 provider 路由就绪、匹配的活动授权与正数硬性 `UserInteraction` 预算。详见 [API_CONTRACT.md](../architecture/API_CONTRACT.md) 与 [DATABASE_SCHEMA.md](../architecture/DATABASE_SCHEMA.md)。

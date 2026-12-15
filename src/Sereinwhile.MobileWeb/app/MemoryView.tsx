@@ -10,12 +10,17 @@ import {
 import { Input } from "@/components/motion/input";
 import {
   ApiRequestError,
+  acceptMemoryCandidate,
   deleteMemory,
+  deleteMemoryCandidate,
   excludeMemory,
+  listMemoryCandidates,
   recallMemory,
+  rejectMemoryCandidate,
   rememberMemory,
   supersedeMemory,
   type ChatAgent,
+  type MemoryCandidate,
   type MemoryFact,
   type MemoryHit,
 } from "./api";
@@ -27,6 +32,8 @@ import { AgentScopeGate, OwnerScopedShell, type OwnerScopeData } from "./OwnerSc
 import type { ChatLayout } from "./RealChatApp";
 
 const ERROR_TABLE = locale.memory.errors as unknown as Record<string, string>;
+const EXTRACTION = locale.memory.extraction;
+const EXTRACTION_ERROR_TABLE = EXTRACTION.errors as unknown as Record<string, string>;
 const DEFAULT_LIMIT = "12";
 
 interface RecallFilters {
@@ -158,7 +165,26 @@ function MemoryPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLayout }
   const [writeNotice, setWriteNotice] = useState<string | null>(null);
   const [conflict, setConflict] = useState<MemoryFact | null | undefined>(undefined);
 
+  const [candidatesState, setCandidatesState] = useState<"loading" | "ready" | "error">("loading");
+  const [candidates, setCandidates] = useState<MemoryCandidate[]>([]);
+  const [candidatesError, setCandidatesError] = useState<{
+    message: string;
+    offline: boolean;
+  } | null>(null);
+  const [candidateNotice, setCandidateNotice] = useState<string | null>(null);
+  const [candidateAction, setCandidateAction] = useState<{
+    candidateId: string;
+    kind: "accept" | "reject" | "delete";
+  } | null>(null);
+  const [candidateError, setCandidateError] = useState<{
+    candidateId: string;
+    message: string;
+  } | null>(null);
+  const [candidateDeleteConfirm, setCandidateDeleteConfirm] = useState<string | null>(null);
+
   const recallEpoch = useRef(0);
+  const candidatesEpoch = useRef(0);
+  const candidateCancelRef = useRef<HTMLButtonElement | null>(null);
   const queryRef = useRef<HTMLInputElement | null>(null);
   const subjectRef = useRef<HTMLInputElement | null>(null);
   const predicateRef = useRef<HTMLInputElement | null>(null);
@@ -227,6 +253,45 @@ function MemoryPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLayout }
     };
   }, [loadRecall]);
 
+  const loadCandidates = useCallback(
+    async (signal?: AbortSignal): Promise<void> => {
+      const epoch = ++candidatesEpoch.current;
+      setCandidatesState("loading");
+      setCandidatesError(null);
+      try {
+        const loaded = await listMemoryCandidates(agentId, "Pending", 50, signal);
+        if (epoch !== candidatesEpoch.current || signal?.aborted) {
+          return;
+        }
+        setCandidates(loaded);
+        setCandidatesState("ready");
+      } catch (error) {
+        if (
+          isAbortError(error) ||
+          signal?.aborted ||
+          epoch !== candidatesEpoch.current
+        ) {
+          return;
+        }
+        setCandidatesState("error");
+        setCandidatesError({
+          message: errorMessageFor(error, EXTRACTION_ERROR_TABLE, EXTRACTION.loadError),
+          offline: errorCode(error) === "Network",
+        });
+      }
+    },
+    [agentId],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadCandidates(controller.signal);
+    return () => {
+      candidatesEpoch.current += 1;
+      controller.abort();
+    };
+  }, [loadCandidates]);
+
   useEffect(() => {
     if (confirmation === null) {
       return;
@@ -237,6 +302,12 @@ function MemoryPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLayout }
       cancelRef.current?.focus();
     }
   }, [confirmation]);
+
+  useEffect(() => {
+    if (candidateDeleteConfirm !== null) {
+      candidateCancelRef.current?.focus();
+    }
+  }, [candidateDeleteConfirm]);
 
   const validateFilters = (
     candidate: RecallFilters,
@@ -497,6 +568,55 @@ function MemoryPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLayout }
       });
     } finally {
       setMutationBusy(null);
+    }
+  };
+
+  const refreshCandidates = () => {
+    if (candidatesState === "loading") {
+      return;
+    }
+    setCandidateNotice(null);
+    void loadCandidates();
+  };
+
+  const reviewCandidate = async (
+    candidateId: string,
+    kind: "accept" | "reject" | "delete",
+  ) => {
+    if (candidateAction !== null) {
+      return;
+    }
+    setCandidateAction({ candidateId, kind });
+    setCandidateError(null);
+    setCandidateNotice(null);
+    try {
+      if (kind === "accept") {
+        await acceptMemoryCandidate(agentId, candidateId);
+        setCandidateNotice(EXTRACTION.acceptedNotice);
+      } else if (kind === "reject") {
+        await rejectMemoryCandidate(agentId, candidateId);
+        setCandidateNotice(EXTRACTION.dismissedNotice);
+      } else {
+        await deleteMemoryCandidate(agentId, candidateId);
+        setCandidateNotice(EXTRACTION.deletedNotice);
+      }
+
+      setCandidateDeleteConfirm(null);
+      await loadCandidates();
+      if (kind === "accept") {
+        await loadRecall(appliedFilters);
+      }
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.code === "NotFound") {
+        setCandidateDeleteConfirm(null);
+        await loadCandidates();
+      }
+      setCandidateError({
+        candidateId,
+        message: errorMessageFor(error, EXTRACTION_ERROR_TABLE, EXTRACTION_ERROR_TABLE.Unknown),
+      });
+    } finally {
+      setCandidateAction(null);
     }
   };
 
@@ -1089,13 +1209,291 @@ function MemoryPanel({ agent, layout }: { agent: ChatAgent; layout: ChatLayout }
     </Card>
   );
 
-  return (
-    <div
-      className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]"
-      data-memory="view"
+  const reviewCard = (
+    <Card
+      size={layout === "mobile" ? "compact" : "default"}
+      className="shape-card border-border bg-card"
+      data-memory-review="panel"
     >
-      {recallCard}
-      {writeCard}
+      <CardHeader>
+        <CardTitle as="h2" className="font-heading text-lg">
+          {EXTRACTION.title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <p className="text-break text-sm text-muted-foreground" data-memory-review="description">
+          {EXTRACTION.description}
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            disabled={candidatesState === "loading" || candidateAction !== null}
+            onClick={refreshCandidates}
+            className="shape-control control-outline h-11"
+            data-memory-review-action="refresh"
+          >
+            {candidatesState === "loading" ? EXTRACTION.refreshing : EXTRACTION.refresh}
+          </Button>
+          {candidatesState === "ready" ? (
+            <span
+              role="status"
+              className="text-xs text-muted-foreground"
+              data-memory-review="summary"
+            >
+              {EXTRACTION.summary.replace("{count}", String(candidates.length))}
+            </span>
+          ) : null}
+        </div>
+
+        {candidateNotice !== null ? (
+          <p role="status" className="text-break text-sm text-success" data-memory-review="notice">
+            {candidateNotice}
+          </p>
+        ) : null}
+
+        {candidatesState === "loading" ? (
+          <p role="status" className="text-sm text-muted-foreground" data-memory-review="loading">
+            {EXTRACTION.loading}
+          </p>
+        ) : null}
+
+        {candidatesState === "error" ? (
+          <div
+            role="alert"
+            className="flex flex-col items-start gap-3 border-l-2 border-destructive pl-3"
+            data-memory-review="error"
+            data-error-kind={candidatesError?.offline ? "network" : "http"}
+          >
+            <p className="text-sm text-destructive">
+              {candidatesError?.message ?? EXTRACTION.loadError}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="shape-control control-outline h-11"
+              onClick={refreshCandidates}
+              data-memory-review-action="retry"
+            >
+              {locale.boot.retry}
+            </Button>
+          </div>
+        ) : null}
+
+        {candidatesState === "ready" && candidates.length === 0 ? (
+          <div className="flex flex-col gap-1 py-1" data-memory-review="empty">
+            <p className="text-sm font-medium">{EXTRACTION.emptyTitle}</p>
+            <p className="text-sm text-muted-foreground">{EXTRACTION.emptyBody}</p>
+          </div>
+        ) : null}
+
+        {candidatesState === "ready" && candidates.length > 0 ? (
+          <ul className="flex flex-col" data-memory-review="list">
+            {candidates.map((candidate) => {
+              const busy =
+                candidateAction?.candidateId === candidate.candidateId
+                  ? candidateAction.kind
+                  : null;
+              const disabled = candidateAction !== null;
+              const candidateFailure =
+                candidateError?.candidateId === candidate.candidateId
+                  ? candidateError.message
+                  : null;
+              const confirmDelete = candidateDeleteConfirm === candidate.candidateId;
+              return (
+                <li
+                  key={candidate.candidateId}
+                  className="flex flex-col gap-3 border-b border-border/70 py-4 first:pt-0 last:border-b-0 last:pb-0"
+                  data-memory-review="candidate"
+                  data-candidate-id={candidate.candidateId}
+                  data-candidate-status={candidate.status}
+                >
+                  <div className="flex min-w-0 flex-col gap-1.5">
+                    <span
+                      className="text-break text-sm font-medium"
+                      data-memory-review="candidate-value"
+                    >
+                      {candidate.value}
+                    </span>
+                    <p
+                      className="text-break font-mono text-xs text-muted-foreground"
+                      data-memory-review="candidate-identity"
+                    >
+                      {candidate.subject} / {candidate.predicate}
+                    </p>
+                  </div>
+                  <dl className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <dt className="text-muted-foreground">{EXTRACTION.confidenceLabel}</dt>
+                      <dd data-memory-review="candidate-confidence">
+                        {candidate.confidence.toFixed(2)}
+                      </dd>
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <dt className="text-muted-foreground">{EXTRACTION.createdLabel}</dt>
+                      <dd className="text-break" data-memory-review="candidate-created">
+                        {formatDateTime(candidate.createdAt)}
+                      </dd>
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <dt className="text-muted-foreground">{EXTRACTION.sourceLabel}</dt>
+                      <dd
+                        className="text-break font-mono"
+                        data-memory-review="candidate-conversation"
+                      >
+                        {candidate.sourceConversationId}
+                      </dd>
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <dt className="text-muted-foreground">{EXTRACTION.cycleLabel}</dt>
+                      <dd className="text-break font-mono" data-memory-review="candidate-cycle">
+                        {candidate.cycleId}
+                      </dd>
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <dt className="text-muted-foreground">{EXTRACTION.userMessageLabel}</dt>
+                      <dd
+                        className="text-break font-mono"
+                        data-memory-review="candidate-user-message"
+                      >
+                        {candidate.sourceUserMessageId}
+                      </dd>
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <dt className="text-muted-foreground">{EXTRACTION.assistantMessageLabel}</dt>
+                      <dd
+                        className="text-break font-mono"
+                        data-memory-review="candidate-assistant-message"
+                      >
+                        {candidate.sourceAssistantMessageId}
+                      </dd>
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-0.5 sm:col-span-2">
+                      <dt className="text-muted-foreground">{EXTRACTION.modelLabel}</dt>
+                      <dd className="text-break" data-memory-review="candidate-model">
+                        {candidate.modelProvider} / {candidate.modelId}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {candidateFailure !== null ? (
+                    <p role="alert" className="text-break text-sm text-destructive">
+                      {candidateFailure}
+                    </p>
+                  ) : null}
+
+                  <div
+                    role="group"
+                    aria-label={EXTRACTION.actionsLabel}
+                    className="flex flex-wrap gap-2"
+                  >
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="md"
+                      disabled={disabled}
+                      onClick={() => {
+                        void reviewCandidate(candidate.candidateId, "accept");
+                      }}
+                      className="shape-control h-11"
+                      data-memory-review-action="accept"
+                      data-candidate-id={candidate.candidateId}
+                    >
+                      {busy === "accept" ? EXTRACTION.accepting : EXTRACTION.accept}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="md"
+                      disabled={disabled}
+                      onClick={() => {
+                        void reviewCandidate(candidate.candidateId, "reject");
+                      }}
+                      className="shape-control control-outline h-11"
+                      data-memory-review-action="dismiss"
+                      data-candidate-id={candidate.candidateId}
+                    >
+                      {busy === "reject" ? EXTRACTION.dismissing : EXTRACTION.dismiss}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="md"
+                      disabled={disabled}
+                      onClick={() => {
+                        setCandidateDeleteConfirm(candidate.candidateId);
+                        setCandidateError(null);
+                        setCandidateNotice(null);
+                      }}
+                      className="shape-control h-11 text-destructive"
+                      data-memory-review-action="delete"
+                      data-candidate-id={candidate.candidateId}
+                    >
+                      {EXTRACTION.delete}
+                    </Button>
+                  </div>
+
+                  {confirmDelete ? (
+                    <section
+                      role="group"
+                      aria-label={EXTRACTION.deleteTitle}
+                      className="flex flex-col gap-3 border-l-2 border-destructive pl-4"
+                      data-memory-review="confirm"
+                    >
+                      <h3 className="font-heading text-base">{EXTRACTION.deleteTitle}</h3>
+                      <p className="text-sm text-muted-foreground">
+                        {EXTRACTION.deleteWarning}
+                      </p>
+                      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                        <Button
+                          ref={candidateCancelRef}
+                          type="button"
+                          variant="secondary"
+                          size="md"
+                          disabled={busy !== null}
+                          onClick={() => {
+                            setCandidateDeleteConfirm(null);
+                            setCandidateError(null);
+                          }}
+                          className="shape-control control-outline h-11"
+                          data-memory-review-action="confirm-cancel"
+                        >
+                          {EXTRACTION.confirmCancel}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="md"
+                          disabled={busy !== null}
+                          onClick={() => {
+                            void reviewCandidate(candidate.candidateId, "delete");
+                          }}
+                          className="shape-control h-11 text-destructive"
+                          data-memory-review-action="confirm-delete"
+                        >
+                          {busy === "delete" ? EXTRACTION.deleting : EXTRACTION.deleteConfirm}
+                        </Button>
+                      </div>
+                    </section>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4" data-memory="view">
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+        {recallCard}
+        {writeCard}
+      </div>
+      {reviewCard}
     </div>
   );
 }

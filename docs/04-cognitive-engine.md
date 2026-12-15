@@ -65,3 +65,9 @@ Goal 类型：User / Derived / Exploration / Maintenance；状态 Draft → Appr
 ## 实现注记（SW-0070）
 
 Host 在既有规则型反思循环之外新增逐 Agent 显式选择加入的模型驱动认知周期（`modelCognition`）：使用现有 `ModelExecutionService` 的授权/硬预算/账本边界与 `BudgetCategory.UserInteraction`，请求有界（最大输出 256 tokens、有界超时、每周期稳定幂等键），只接受严格 JSON 提案 Schema；解析失败、超长或包含外部动作时降级为 Rest。提案经 Host 选项过滤、MotivationSelector 评分后由 CognitiveKernel 最多提交一个动作；Rest 始终存在且不产生外部副作用。`MotivationSnapshot` 的驱动力、版本、更新时间与待处理反思状态持久化于 `cognitive_motivation`，仅在内核提交非 Rest 动作后应用已验证满足，不在失败或 Rest 时伪造满足。所有后台循环（Dreaming/Cognitive/ModelCognition/Radar/WorldWatch）均要求 Host 环境选择加入、逐 Agent 开关开启且 Agent 为 Available；暂停/撤销优先。本轮不包含工具调用循环或自动记忆提取（SW-0075）。
+
+## 实现注记（SW-0075）
+
+- 逐 Agent 新增默认关闭的 `toolCalling` 与 `memoryExtraction` 开关，复用 `GET/PUT /api/agents/{agentId}/autonomy`（迁移 16 保留旧状态并新增列）。`toolCalling` 依赖同 Agent 的 `modelCognition` 以及 provider/活动模型授权/正数硬性 `UserInteraction` 预算前提；`memoryExtraction` 同样要求模型前提但不要求 `modelCognition` 开关。
+- 模型工具调用为所有者触发的有界运行（`POST /api/agents/{agentId}/tasks/{taskId}/tool-runs`，幂等 `commandId`），还需 Host `SEREINWHILE_TOOL_CALLING=1`、Agent `Available`、自有且运行中的任务。每步经既有 `ModelExecutionService` 硬预算/授权/账本边界，严格 JSON 提案解析，最多 2 步模型调用；只有 Host MCP 白名单内、具有匹配活动工具授权且任务所有权/范围/状态通过预检的 `ReadOnly` 工具可自动执行。`Mutating`/`External` 或任何需审批的提案只创建/复用显式审批卡并停止为 `AwaitingApproval`，绝不自动执行；批准后仍须通过既有有界工具执行端点与任务授权路径执行。已暂停/撤销、授权撤销/过期、策略/预算拒绝、任务不匹配、格式错误均失败关闭并记录审计，不记录私有推理、模型输出、工具参数/结果。
+- 自动记忆提取为独立后台循环（Host `SEREINWHILE_MEMORY_EXTRACTION_INTERVAL_SECONDS` + 逐 Agent 开关 + `Available`），仅处理开启后完成的聊天轮次：每个未处理轮次经既有模型执行边界有界调用一次，严格 JSON 0–5 个候选项并过滤敏感凭据样式内容，保存为 `Pending` 候选（来源会话/消息/轮次/模型/周期元数据），绝不自动写入 `memory_fact` 或 `profile_fact`。所有者通过 owner 认证 API/UI 审核接受（经既有 `IMemoryStore` 写入路径并保留来源，冲突则不写入并保持待审核）、忽略或删除；关闭开关、暂停/撤销、授权/预算拒绝或格式错误时不生成候选，限制条件下不发起 provider 调用。

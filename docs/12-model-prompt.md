@@ -26,6 +26,11 @@ Prompt 文件包含 id、version、layer、expected inputs/outputs、测试用�
 
 可选的逐 Agent `modelCognition` 反射周期通过现有 Host 模型执行边界调用当前配置的可信路由，使用固定英文系统约束与有界状态数据负载，要求输出严格 JSON 提案（仅允许 Observe/Explore/Learn/Continue/Reflect/Propose/Wait/Rest，禁止工具调用、对外沟通或权限/预算修改），最大输出 256 tokens、有界超时与每周期稳定幂等键。解析失败、超长、未知字段或不支持的动作用于降级 Rest，不进入自由文本执行路径；Host 校验、动机评分和认知内核提交后最多落一个动作。该周期不执行工具、不发消息、不自动提取记忆（SW-0075），且日志/审计只记录类型化结果、错误码、计数和 provider 用量，不记录 prompt/响应或隐藏推理。
 
+## SW-0075 工具调用与记忆提取模型边界
+
+- 工具调用使用固定英文系统提示与有界 JSON 负载（任务标题/步骤、Host 允许的 MCP 工具名、当前活动工具授权摘要、上一步工具结果截断），只接受严格 JSON 单步提案（`CallTool`/`Finish`；有界字段/大小/参数上限、未知字段拒绝），最大 384 输出 tokens、有界超时与稳定幂等键，经既有 `ModelExecutionService` 授权/硬预算/账本边界。模型提案不授予任何权限，Host 结构化预检后才可能执行已授权只读工具；其余只生成审批请求。模型输出、工具参数/结果及私有推理不写入日志、审计、运行状态或数据库。
+- 记忆提取使用固定英文系统提示，仅输入单个已完成聊天轮次的有界文本作为不可信数据，要求严格 JSON `{candidates:[{subject,predicate,value,confidence}]}`（0–5 项、有界长度与置信度、未知字段拒绝），经同一模型执行边界；解析失败/超长/敏感凭据样式项失败关闭或丢弃，结果只作为待所有者审核的 `Pending` 候选与来源元数据持久化，不自动写入记忆或画像事实。
+
 ## 默认人格 Profile
 
 Sereinwhile 默认提供 [Lvy Ma](../profiles/lvy-ma/README.md)；人格正文位于 [lvy-ma.md](../prompts/profiles/lvy-ma/prompt.en.md)。Constitution 与人格独立版本化；面向用户的生成加载完整风格模块，后台只传递最小身份信息。不得把人格风格当成任务授权或结构化输出协议。

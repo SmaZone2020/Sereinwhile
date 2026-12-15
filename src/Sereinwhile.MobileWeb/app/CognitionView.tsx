@@ -49,6 +49,8 @@ const AUTONOMY_KEYS: ReadonlyArray<AutonomyKey> = [
   "modelCognition",
   "radar",
   "worldWatch",
+  "toolCalling",
+  "memoryExtraction",
 ];
 
 function actionLabel(action: string): string {
@@ -434,6 +436,15 @@ function CognitionPanel({
                   </p>
                 </div>
               ))}
+              {draft.toolCalling && !draft.modelCognition ? (
+                <p
+                  role="status"
+                  className="text-break border-l-2 border-warning pl-3 text-sm text-warning"
+                  data-autonomy="tool-calling-prerequisite"
+                >
+                  {locale.cognition.errors.ModelCognitionRequired}
+                </p>
+              ) : null}
             </div>
 
             <section

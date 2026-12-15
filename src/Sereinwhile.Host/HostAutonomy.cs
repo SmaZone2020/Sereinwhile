@@ -18,14 +18,18 @@ public sealed record AgentAutonomySettings(
     bool Cognitive,
     bool ModelCognition,
     bool Radar,
-    bool WorldWatch)
+    bool WorldWatch,
+    bool ToolCalling = false,
+    bool MemoryExtraction = false)
 {
     public static AgentAutonomySettings AllOff { get; } = new(
         Dreaming: false,
         Cognitive: false,
         ModelCognition: false,
         Radar: false,
-        WorldWatch: false);
+        WorldWatch: false,
+        ToolCalling: false,
+        MemoryExtraction: false);
 }
 
 public sealed record AgentAutonomyState(
@@ -68,7 +72,8 @@ public sealed class PostgresAutonomyStore
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var command = new NpgsqlCommand(
             """
-            SELECT dreaming, cognitive, model_cognition, radar, world_watch, version, updated_at
+            SELECT dreaming, cognitive, model_cognition, radar, world_watch,
+                   tool_calling, memory_extraction, version, updated_at
             FROM sereinwhile.agent_autonomy_setting
             WHERE owner_user_id = @owner AND agent_id = @agent
             """,
@@ -88,9 +93,11 @@ public sealed class PostgresAutonomyStore
                 reader.GetBoolean(1),
                 reader.GetBoolean(2),
                 reader.GetBoolean(3),
-                reader.GetBoolean(4)),
-            reader.GetInt64(5),
-            new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(6), DateTimeKind.Utc)));
+                reader.GetBoolean(4),
+                reader.GetBoolean(5),
+                reader.GetBoolean(6)),
+            reader.GetInt64(7),
+            new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(8), DateTimeKind.Utc)));
     }
 
     public async Task<AutonomyUpdateResult> UpdateAsync(
@@ -115,8 +122,9 @@ public sealed class PostgresAutonomyStore
                     """
                     INSERT INTO sereinwhile.agent_autonomy_setting (
                         owner_user_id, agent_id, dreaming, cognitive, model_cognition, radar, world_watch,
-                        version, created_at, updated_at)
-                    VALUES (@owner, @agent, @dreaming, @cognitive, @model, @radar, @world, 1, @now, @now)
+                        tool_calling, memory_extraction, version, created_at, updated_at)
+                    VALUES (@owner, @agent, @dreaming, @cognitive, @model, @radar, @world,
+                            @toolCalling, @memoryExtraction, 1, @now, @now)
                     ON CONFLICT (owner_user_id, agent_id) DO NOTHING
                     """,
                     connection,
@@ -143,6 +151,8 @@ public sealed class PostgresAutonomyStore
                     model_cognition = @model,
                     radar = @radar,
                     world_watch = @world,
+                    tool_calling = @toolCalling,
+                    memory_extraction = @memoryExtraction,
                     version = version + 1,
                     updated_at = @now
                 WHERE owner_user_id = @owner AND agent_id = @agent AND version = @expectedVersion
@@ -191,6 +201,8 @@ public sealed class PostgresAutonomyStore
         command.Parameters.AddWithValue("model", settings.ModelCognition);
         command.Parameters.AddWithValue("radar", settings.Radar);
         command.Parameters.AddWithValue("world", settings.WorldWatch);
+        command.Parameters.AddWithValue("toolCalling", settings.ToolCalling);
+        command.Parameters.AddWithValue("memoryExtraction", settings.MemoryExtraction);
     }
 
     private static void AddTimestamp(NpgsqlCommand command, string name, DateTimeOffset value) =>
@@ -222,6 +234,7 @@ public enum ModelCognitionPrerequisiteError
     ProviderNotReady,
     ModelGrantMissing,
     BudgetAllocationMissing,
+    ModelCognitionRequired,
 }
 
 public static class AutonomyPrerequisites
@@ -286,7 +299,9 @@ public sealed record AutonomySettingsRequest(
     bool? Cognitive,
     bool? ModelCognition,
     bool? Radar,
-    bool? WorldWatch);
+    bool? WorldWatch,
+    bool? ToolCalling = null,
+    bool? MemoryExtraction = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UpdateAutonomyRequest(
@@ -298,7 +313,9 @@ public sealed record AutonomySettingsDto(
     bool Cognitive,
     bool ModelCognition,
     bool Radar,
-    bool WorldWatch);
+    bool WorldWatch,
+    bool ToolCalling,
+    bool MemoryExtraction);
 
 public sealed record AutonomyPrerequisitesDto(
     bool ProviderRouteReady,
@@ -424,7 +441,16 @@ internal static class HostAutonomyEndpoints
                     routes,
                     secrets,
                     now);
-                if (settings.ModelCognition)
+                if (settings.ToolCalling && !settings.ModelCognition)
+                {
+                    await audit.CompleteBestEffortAsync(
+                        handle,
+                        "Failed",
+                        ModelCognitionPrerequisiteError.ModelCognitionRequired.ToString()).ConfigureAwait(false);
+                    return PrerequisiteFailure(ModelCognitionPrerequisiteError.ModelCognitionRequired);
+                }
+
+                if (settings.ModelCognition || settings.ToolCalling || settings.MemoryExtraction)
                 {
                     ModelCognitionPrerequisiteError missing = AutonomyPrerequisites.FirstMissing(prerequisites);
                     if (missing != ModelCognitionPrerequisiteError.None)
@@ -493,7 +519,14 @@ internal static class HostAutonomyEndpoints
         }
 
         expectedVersion = version;
-        settings = new AgentAutonomySettings(dreaming, cognitive, model, radar, world);
+        settings = new AgentAutonomySettings(
+            dreaming,
+            cognitive,
+            model,
+            radar,
+            world,
+            flags.ToolCalling ?? false,
+            flags.MemoryExtraction ?? false);
         return true;
     }
 
@@ -520,7 +553,9 @@ internal static class HostAutonomyEndpoints
                 state.Settings.Cognitive,
                 state.Settings.ModelCognition,
                 state.Settings.Radar,
-                state.Settings.WorldWatch),
+                state.Settings.WorldWatch,
+                state.Settings.ToolCalling,
+                state.Settings.MemoryExtraction),
             state.UpdatedAt,
             new AutonomyPrerequisitesDto(
                 prerequisites.ProviderRouteReady,
@@ -561,6 +596,9 @@ internal static class HostAutonomyEndpoints
         ModelCognitionPrerequisiteError.BudgetAllocationMissing => Results.Conflict(new ApiError(
             "BudgetAllocationMissing",
             "Model cognition requires a positive hard user-interaction budget allocation.")),
+        ModelCognitionPrerequisiteError.ModelCognitionRequired => Results.Conflict(new ApiError(
+            "ModelCognitionRequired",
+            "Tool calling requires model cognition to be enabled for this Agent.")),
         _ => Results.BadRequest(new ApiError("InvalidRequest", "The autonomy settings request is invalid.")),
     };
 

@@ -51,7 +51,15 @@ REQUEST_FORBIDDEN_KEYS = {
     "endpoint",
     "price",
 }
-AUTONOMY_KEYS = ("dreaming", "cognitive", "modelCognition", "radar", "worldWatch")
+AUTONOMY_KEYS = (
+    "dreaming",
+    "cognitive",
+    "modelCognition",
+    "radar",
+    "worldWatch",
+    "toolCalling",
+    "memoryExtraction",
+)
 
 DESKTOP = {"layout": "desktop", "width": 1440, "height": 900}
 DESKTOP_COMPACT = {"layout": "desktop", "width": 1024, "height": 768}
@@ -683,7 +691,7 @@ def phase_browser(browser, failures: list[str]) -> None:
             expect(page.locator('[data-autonomy="agent-status"]')).to_contain_text(
                 "never run"
             )
-            expect(page.locator('[data-autonomy="controls"] [role="switch"]')).to_have_count(5)
+            expect(page.locator('[data-autonomy="controls"] [role="switch"]')).to_have_count(7)
 
             body_text = page.locator("body").inner_text()
             assert_no_forbidden(body_text, label)
@@ -813,7 +821,7 @@ def phase_browser(browser, failures: list[str]) -> None:
             open_cognition_mobile(page, MOBILE, "light")
             m = metrics(page)
             assert_layout(m, "light", False, "mobile-light")
-            expect(page.locator('[data-autonomy="controls"] [role="switch"]')).to_have_count(5)
+            expect(page.locator('[data-autonomy="controls"] [role="switch"]')).to_have_count(7)
             screenshot(page, "mobile-390x844-light-cognition.png")
             assert_body_integrity(requests, "mobile-light")
             assert_clean(errors, foreign, "mobile-light")

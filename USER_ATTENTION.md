@@ -1,7 +1,72 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0070 committed on local main; supervisor verified)
-Updated by: supervised Round 12 implementation + supervisor contrast fix
+Last updated: 2026-12-15 (SW-0075 committed on local main; supervisor verified)
+Updated by: supervised Round 13 implementation, verified by supervisor
+
+## SW-0075 tool calling and reviewed memory extraction (2026-12-15)
+
+Committed locally on `main`; no push/tag/release. Supervisor re-ran
+`node scripts/quality.mjs`, `node tests/contracts/SW-0075/runner.mjs` (all
+backend + UI phases) and `node tests/contracts/SW-0070/runner.mjs`. No Git
+identity change, `.env`/`certs/` edit, Docker volume destruction, or
+live/paid/external call was made.
+
+- **Migration 16 (`tool-memory-autonomy`, `0007-tool-memory.sql`):** adds
+  default-false `tool_calling`/`memory_extraction` to
+  `agent_autonomy_setting` and creates `tool_call_run`,
+  `memory_extraction_cycle`, `memory_extraction_candidate` (owner/Agent scope,
+  FKs/cascades, bounded checks, provenance ids/model metadata; no prompt,
+  reasoning, arguments, results or secrets stored in run/cycle tables).
+  Existing migrations untouched; SW-0056/SW-0057 expected catalog count updated
+  to 16.
+- **Autonomy flags/UI:** `GET/PUT /api/agents/{agentId}/autonomy` now exposes
+  seven flags (all default false; legacy five-field PUT bodies default the new
+  two false). Enabling `toolCalling` requires `modelCognition` in the same
+  request (`409 ModelCognitionRequired`); both new flags require provider route,
+  active matching model grant and positive `UserInteraction` budget
+  (`ProviderNotReady`/`ModelGrantMissing`/`BudgetAllocationMissing`). Cognition
+  UI adds two official already-vendored Switch controls with prerequisite/
+  default-off/paused-revoked/conflict/error guidance (51 pins/vendor unchanged,
+  no vendor edits/new components).
+- **Tool calling:** owner-triggered idempotent
+  `POST /api/agents/{agentId}/tasks/{taskId}/tool-runs` + `GET .../tool-runs/{runId}`
+  require management owner auth/rate limit/required audit, Host
+  `SEREINWHILE_TOOL_CALLING=1`, per-Agent `modelCognition`+`toolCalling`,
+  Available Agent, owned running task and model prerequisites. Bounded strict
+  JSON proposals (`CallTool`/`Finish`, max 2 model steps, 384 tokens, deadline
+  clamped 1-20s, stable idempotency keys) use existing
+  `ModelExecutionService`/hard-budget ledger. Only Host-allowlisted, actively
+  granted, task-scoped `ReadOnly` calls execute automatically; `Mutating` and
+  `External` proposals create/attach an exact-scope approval card and stop
+  `AwaitingApproval` without execution; after owner approval execution still
+  uses the existing bounded task tool endpoint. Paused/revoked/grant-missing/
+  revoked-tool-grant/budget/policy/malformed/task mismatch paths fail closed
+  with typed errors/audit and no tool execution (zero provider calls for
+  preflight denials); run state stores only bounded typed metadata.
+- **Memory extraction:** Host `SEREINWHILE_MEMORY_EXTRACTION_INTERVAL_SECONDS`
+  (1-3600, unset default) + per-Agent `memoryExtraction` + Available loop scans
+  completed chat turns created after opt-in, calls the existing model boundary
+  once per unprocessed turn with strict bounded JSON 0-5 candidates and a
+  credential-material filter, and persists only `Pending` candidates with
+  conversation/message/cycle/model provenance. Accepted candidates commit via
+  existing `IMemoryStore.RememberAsync` with `chat-extraction` source and ids;
+  conflicts 409 keep the candidate pending; reject marks `Rejected`; delete
+  removes the row. Owner-authenticated/audited routes and MemoryView review
+  panel cover provenance/loading/empty/error/offline/conflict/zh-CN and delete
+  confirmation; disabling/pause/revoke/revoked-grant/budget-denied/malformed
+  never store candidates (pre-provider denials make zero provider calls).
+- **Evidence (working tree):** `node scripts/quality.mjs`,
+  `node tests/contracts/SW-0075/runner.mjs` (all phases + 22 screenshots under
+  `tests/contracts/SW-0075/screenshots/`), SW-0056, SW-0057, SW-0058 and
+  SW-0070 runners, and SW-0063 runner (updated assertions and intentionally
+  refreshed screenshots) passed. Not Run: native shells/real OS keyboard-IME/
+  physical safe areas/screen reader/high-contrast/200% zoom, Docker/SW-0032,
+  SW-0062/0064/0065/SW-0017 browser reruns, live/paid calls, release packaging,
+  SW-0071+ scopes. Note: `HostToolCallingRunner`/`HostMemoryExtractionRunner`
+  store metadata only; full candidate text is stored by design for owner review.
+  Accepting a candidate is not one transaction across memory store + candidate
+  status; a crash between them could leave a memory fact with a still-pending
+  candidate (duplicate accept then returns 409 Duplicate).
 
 ## SW-0070 per-Agent autonomy settings and opt-in model-driven cognition (2026-12-15)
 

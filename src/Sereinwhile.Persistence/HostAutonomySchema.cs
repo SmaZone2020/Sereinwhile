@@ -14,3 +14,8 @@ public static class CognitiveMotivationSchema
 {
     public const string ResourceName = "Sereinwhile.Persistence.Sql.0006-cognitive-motivation.sql";
 }
+
+public static class HostToolMemorySchema
+{
+    public const string ResourceName = "Sereinwhile.Persistence.Sql.0007-tool-memory.sql";
+}

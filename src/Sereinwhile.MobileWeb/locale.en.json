@@ -523,6 +523,54 @@
     "conflictTitle": "Conflicting fact",
     "conflictBody": "An overlapping fact already exists for {subject} / {predicate}: {value}. Supersede or delete it before storing a different value.",
     "conflictUnknown": "An overlapping fact already exists for this subject and predicate. Supersede or delete it before storing a different value.",
+    "extraction": {
+      "title": "Pending memory candidates",
+      "description": "Reviewable facts extracted from completed chat turns. Nothing is saved to memory automatically. Automatic extraction is controlled by the per-Agent memory extraction switch in Cognition.",
+      "loading": "Loading pending memory candidates…",
+      "loadError": "Pending memory candidates did not load.",
+      "offline": "The Host is unreachable. Check that it is running and try again.",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "emptyTitle": "No pending candidates",
+      "emptyBody": "When memory extraction is enabled for this Agent, completed chat turns produce candidates here for review.",
+      "summary": "{count} pending candidate(s)",
+      "confidenceLabel": "Confidence",
+      "sourceLabel": "Source conversation",
+      "userMessageLabel": "User message",
+      "assistantMessageLabel": "Assistant message",
+      "cycleLabel": "Cycle",
+      "modelLabel": "Model",
+      "createdLabel": "Created",
+      "reviewedLabel": "Reviewed",
+      "accept": "Accept to memory",
+      "accepting": "Accepting…",
+      "dismiss": "Dismiss",
+      "dismissing": "Dismissing…",
+      "delete": "Delete…",
+      "deleteTitle": "Delete this candidate permanently?",
+      "deleteWarning": "Removes this pending candidate without adding a memory fact. This cannot be undone.",
+      "deleteConfirm": "Delete candidate",
+      "deleting": "Deleting…",
+      "confirmCancel": "Cancel",
+      "acceptedNotice": "Candidate saved to memory.",
+      "dismissedNotice": "Candidate dismissed.",
+      "deletedNotice": "Candidate deleted.",
+      "actionsLabel": "Candidate actions",
+      "errors": {
+        "InvalidRequest": "The candidate review request is invalid.",
+        "AgentNotFound": "The Agent was not found.",
+        "NotFound": "The memory candidate was not found. Refresh and try again.",
+        "StoreFailure": "The memory extraction store is unavailable.",
+        "Conflict": "An overlapping memory fact already exists. Supersede or delete it before accepting this candidate.",
+        "Duplicate": "This candidate already exists in memory.",
+        "AlreadyReviewed": "This candidate was already reviewed. Refresh and try again.",
+        "Unauthorized": "Sign in to continue.",
+        "ManagementRequiresOwnerAuth": "Owner sign-in is required.",
+        "TooManyRequests": "Too many requests. Try again in {seconds} seconds.",
+        "Network": "The Host is unreachable. Check that it is running and try again.",
+        "Unknown": "The candidate review request failed."
+      }
+    },
     "errors": {
       "InvalidRequest": "Check the fact fields and query values.",
       "AgentNotFound": "The Agent was not found.",
@@ -660,14 +708,18 @@
         "cognitive": "Cognitive (deterministic)",
         "modelCognition": "Model cognition",
         "radar": "Radar",
-        "worldWatch": "World watch"
+        "worldWatch": "World watch",
+        "toolCalling": "Model tool calling",
+        "memoryExtraction": "Memory extraction"
       },
       "descriptions": {
         "dreaming": "Allow the Host-enabled Dreaming consolidation loop for this Agent.",
         "cognitive": "Allow the deterministic rule-based reflection loop. Model cognition takes precedence when both are on.",
         "modelCognition": "Allow the opt-in model-driven reflection cycle through this Agent's grant and hard user-interaction budget. No tool execution or external action.",
         "radar": "Allow Host-configured Radar feed checks for this Agent's opted-in topics.",
-        "worldWatch": "Allow Host-configured read-only World watch file events for this Agent."
+        "worldWatch": "Allow Host-configured read-only World watch file events for this Agent.",
+        "toolCalling": "Allow owner-triggered model tool-call runs that require model cognition, Host opt-in, an active tool grant and a running task. Only granted read-only tools run automatically; mutating or external calls wait for owner approval.",
+        "memoryExtraction": "Allow the Host-enabled loop to extract pending memory candidates from completed chat turns for owner review. Candidates are never saved to memory automatically."
       },
       "prerequisites": {
         "title": "Model cognition prerequisites",
@@ -709,7 +761,8 @@
       "AuditUnavailable": "The audit store is unavailable; the autonomy change was not applied.",
       "TooManyRequests": "Too many requests. Try again in {seconds} seconds.",
       "Network": "The Host is unreachable. Check that it is running and try again.",
-      "Unknown": "The cognition request failed."
+      "Unknown": "The cognition request failed.",
+      "ModelCognitionRequired": "Tool calling requires model cognition to be enabled for this Agent."
     }
   },
   "control": {

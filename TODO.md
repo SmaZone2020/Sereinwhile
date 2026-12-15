@@ -510,13 +510,41 @@ packaging that the wizard consumes.
   `EX-0070-CONTRAST-001` applying only track colors/inset boundary on rendered
   `role=switch` without vendor edits; SW-0070 screenshots refreshed and quality
   re-passed.
-- [ ] **SW-0075 — Model tool-calling loop and reviewed memory extraction.**
+- [x] **SW-0075 — Model tool-calling loop and reviewed memory extraction.**
   Add an opt-in model tool-call loop with structured preflight authorization
   (active grant/approval, task ownership, scope, no automatic external action
   without approved policy), and reviewed automatic memory extraction from chat
   with user review/disable/delete controls and provenance. Acceptance: default
   off, mock model/tool tests deterministic, paused/revoked/revoked-grant fail
   closed, no unaudited side effects, no private reasoning logged.
+  Status: Done (2026-12-15; supervisor re-ran quality, SW-0075 runner and
+  SW-0070 runner). Evidence: migration `16:tool-memory-autonomy`
+  (`0007-tool-memory.sql`) extends `agent_autonomy_setting` with default-false
+  `tool_calling`/`memory_extraction` and adds `tool_call_run`,
+  `memory_extraction_cycle`, `memory_extraction_candidate`; owner-authenticated
+  autonomy API/UI expose seven flags with `ModelCognitionRequired` and model
+  provider/grant/budget prerequisites; owner-triggered idempotent
+  `POST .../tasks/{taskId}/tool-runs` + `GET .../tool-runs/{runId}` require
+  Host `SEREINWHILE_TOOL_CALLING=1`, per-Agent flags, Available, owned running
+  task and model prerequisites; bounded strict JSON proposals through
+  `ModelExecutionService` allow only allowlisted/actively granted/scoped
+  ReadOnly execution, while Mutating/External create exact-scope approvals and
+  stop `AwaitingApproval` (execution only after owner approval through existing
+  tool endpoint); Host `SEREINWHILE_MEMORY_EXTRACTION_INTERVAL_SECONDS` +
+  per-Agent flag loop extracts strict bounded candidates into Pending rows with
+  provenance (never auto-committed), owner review list/accept-via-memory-path/
+  reject/delete routes and MemoryView panel with disable via autonomy switch;
+  paused/revoked/grant-revoked/budget/malformed/task-mismatch fail closed with
+  typed errors/audit and no private reasoning/secrets logged. Verified in
+  working tree: `node scripts/quality.mjs`, `node
+  tests/contracts/SW-0075/runner.mjs` (all backend + UI phases, 22 screenshots),
+  SW-0056, SW-0057, SW-0058, SW-0070 and SW-0063 runners (updated migration
+  counts and intentional Cognition/Memory screenshot baselines); docs/API/
+  schema/client/changelog/USER_ATTENTION updated. Not Run: native shells/real OS
+  keyboard-IME/physical safe areas/screen reader/high-contrast/200% zoom,
+  Docker/SW-0032, SW-0062/0064/0065/SW-0017 browser reruns, live/paid calls,
+  release packaging, SW-0071+ scopes. Details in
+  `tests/contracts/SW-0075/README.md`.
 
 ### Round 13 — Plugins and studios (P1)
 

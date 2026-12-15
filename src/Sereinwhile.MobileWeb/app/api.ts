@@ -852,6 +852,80 @@ export async function deleteMemory(
   );
 }
 
+export interface MemoryCandidate {
+  candidateId: string;
+  cycleId: string;
+  subject: string;
+  predicate: string;
+  value: string;
+  confidence: number;
+  status: string;
+  sourceConversationId: string;
+  sourceUserMessageId: string;
+  sourceAssistantMessageId: string;
+  modelProvider: string;
+  modelId: string;
+  createdAt: string;
+  reviewedAt?: string | null;
+  reviewedBy?: string | null;
+  committedMemoryId?: string | null;
+}
+
+export async function listMemoryCandidates(
+  agentId: string,
+  status: "Pending" | "Accepted" | "Rejected" | "All" = "Pending",
+  limit = 50,
+  signal?: AbortSignal,
+): Promise<MemoryCandidate[]> {
+  const parameters = new URLSearchParams();
+  if (status !== "Pending") {
+    parameters.set("status", status);
+  }
+  if (limit !== 50) {
+    parameters.set("limit", String(limit));
+  }
+  const suffix = parameters.size > 0 ? `?${parameters.toString()}` : "";
+  const body = await requestJson<{ candidates: MemoryCandidate[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/memory/candidates${suffix}`,
+    { signal },
+  );
+  return body.candidates ?? [];
+}
+
+export async function acceptMemoryCandidate(
+  agentId: string,
+  candidateId: string,
+  signal?: AbortSignal,
+): Promise<MemoryCandidate> {
+  return requestJson<MemoryCandidate>(
+    `/api/agents/${encodeURIComponent(agentId)}/memory/candidates/${encodeURIComponent(candidateId)}/accept`,
+    { method: "POST", signal },
+  );
+}
+
+export async function rejectMemoryCandidate(
+  agentId: string,
+  candidateId: string,
+  signal?: AbortSignal,
+): Promise<MemoryCandidate> {
+  return requestJson<MemoryCandidate>(
+    `/api/agents/${encodeURIComponent(agentId)}/memory/candidates/${encodeURIComponent(candidateId)}/reject`,
+    { method: "POST", signal },
+  );
+}
+
+export async function deleteMemoryCandidate(
+  agentId: string,
+  candidateId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await requestEmpty(
+    `/api/agents/${encodeURIComponent(agentId)}/memory/candidates/${encodeURIComponent(candidateId)}`,
+    { method: "DELETE" },
+    signal,
+  );
+}
+
 export interface Persona {
   personaId: string;
   name: string;
@@ -964,6 +1038,8 @@ export interface AutonomySettings {
   modelCognition: boolean;
   radar: boolean;
   worldWatch: boolean;
+  toolCalling: boolean;
+  memoryExtraction: boolean;
 }
 
 export interface ModelCognitionPrerequisites {

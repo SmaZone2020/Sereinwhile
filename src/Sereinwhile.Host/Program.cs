@@ -81,6 +81,8 @@ builder.Services.AddSingleton(new HostAuditStore(configuration.ConnectionString)
 builder.Services.AddSingleton<HostAuditRecorder>();
 builder.Services.AddSingleton(_ => new PostgresAutonomyStore(configuration.ConnectionString));
 builder.Services.AddSingleton(_ => new PostgresMotivationStore(configuration.ConnectionString));
+builder.Services.AddSingleton(_ => new PostgresToolCallRunStore(configuration.ConnectionString));
+builder.Services.AddSingleton(_ => new PostgresMemoryExtractionStore(configuration.ConnectionString));
 builder.Services.AddSingleton<IPolicyClock, SystemPolicyClock>();
 builder.Services.AddSingleton<IPolicyIdGenerator, GuidPolicyIdGenerator>();
 builder.Services.AddSingleton(_ => new AgentControlStore(configuration.ConnectionString));
@@ -137,9 +139,15 @@ builder.Services.AddSingleton(services => new CognitiveKernel(
     new RuleBasedDreamingWorker(),
     new GrantedExecutionWorker()));
 builder.Services.AddSingleton<HostModelCognitionRunner>();
+builder.Services.AddSingleton<HostToolCallingRunner>();
+builder.Services.AddSingleton<HostMemoryExtractionRunner>();
 if (configuration.CognitiveIntervalSeconds is not null)
 {
     builder.Services.AddHostedService<CognitiveHostedService>();
+}
+if (configuration.MemoryExtractionIntervalSeconds is not null)
+{
+    builder.Services.AddHostedService<MemoryExtractionHostedService>();
 }
 if (configuration.DreamingIntervalSeconds is not null)
 {
@@ -216,6 +224,8 @@ HostCognitionEndpoints.Map(app, configuration);
 HostAutonomyEndpoints.Map(app, configuration, ownerAuth);
 HostInboxEndpoints.Map(app, configuration);
 HostToolEndpoints.Map(app, configuration);
+HostToolCallingEndpoints.Map(app, configuration, ownerAuth);
+HostMemoryExtractionEndpoints.Map(app, configuration, ownerAuth);
 HostManagementEndpoints.Map(app, configuration, ownerAuth);
 HostOperationsEndpoints.Map(app, configuration, ownerAuth);
 HostAuthEndpoints.Map(app, configuration, ownerAuth, new AuthFailureLimiter());

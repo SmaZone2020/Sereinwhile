@@ -59,6 +59,8 @@ public sealed class HostConfiguration
         int? radarIntervalSeconds,
         IReadOnlyList<Uri> radarFeeds,
         IReadOnlyList<string> radarAllowedHostSuffixes,
+        bool toolCallingEnabled,
+        int? memoryExtractionIntervalSeconds,
         string? mcpConfigFile,
         string? skillsRoot,
         string? skillsCatalogFile,
@@ -99,6 +101,8 @@ public sealed class HostConfiguration
         RadarIntervalSeconds = radarIntervalSeconds;
         RadarFeeds = radarFeeds;
         RadarAllowedHostSuffixes = radarAllowedHostSuffixes;
+        ToolCallingEnabled = toolCallingEnabled;
+        MemoryExtractionIntervalSeconds = memoryExtractionIntervalSeconds;
         McpConfigFile = mcpConfigFile;
         SkillsRoot = skillsRoot;
         SkillsCatalogFile = skillsCatalogFile;
@@ -261,6 +265,19 @@ public sealed class HostConfiguration
     public IReadOnlyList<Uri> RadarFeeds { get; }
 
     public IReadOnlyList<string> RadarAllowedHostSuffixes { get; }
+
+    /// <summary>
+    /// Explicit Host opt-in for owner-triggered bounded model tool-calling runs.
+    /// Default false; tool calling additionally requires per-Agent opt-in and an
+    /// Available Agent.
+    /// </summary>
+    public bool ToolCallingEnabled { get; }
+
+    /// <summary>
+    /// Opt-in period for the local reviewed memory-extraction loop. Null disables
+    /// extraction; a value is clamped by the parser to 1-3600 seconds.
+    /// </summary>
+    public int? MemoryExtractionIntervalSeconds { get; }
 
     /// <summary>
     /// Optional host-owned JSON file listing allowlisted MCP servers. No server is
@@ -555,6 +572,26 @@ public sealed class HostConfiguration
             radarIntervalSeconds = interval;
         }
 
+        bool toolCallingEnabled = ReadBoolean("SEREINWHILE_TOOL_CALLING", fallback: false);
+
+        int? memoryExtractionIntervalSeconds = null;
+        string? memoryExtractionInterval = Optional("SEREINWHILE_MEMORY_EXTRACTION_INTERVAL_SECONDS");
+        if (memoryExtractionInterval is not null)
+        {
+            if (!int.TryParse(
+                    memoryExtractionInterval,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out int interval)
+                || interval is < 1 or > 3_600)
+            {
+                throw new InvalidOperationException(
+                    "SEREINWHILE_MEMORY_EXTRACTION_INTERVAL_SECONDS must be an integer between 1 and 3600.");
+            }
+
+            memoryExtractionIntervalSeconds = interval;
+        }
+
         string? skillsRoot = OptionalPath("SEREINWHILE_SKILLS_ROOT");
         string? skillsCatalogFile = OptionalPath("SEREINWHILE_SKILLS_CATALOG_FILE");
         if ((skillsRoot is null) != (skillsCatalogFile is null))
@@ -607,6 +644,8 @@ public sealed class HostConfiguration
             radarIntervalSeconds,
             radarFeeds,
             radarAllowedHosts,
+            toolCallingEnabled,
+            memoryExtractionIntervalSeconds,
             OptionalPath("SEREINWHILE_MCP_CONFIG_FILE"),
             skillsRoot,
             skillsCatalogFile,
