@@ -13,10 +13,13 @@ import {
   ApiRequestError,
   createRadarTopic,
   listRadarDiscoveries,
+  listRadarSources,
   listRadarTopics,
   setRadarOptIn,
+  updateRadarTopic,
   type ChatAgent,
   type RadarDiscovery,
+  type RadarSource,
   type RadarTopic,
 } from "./api";
 import { errorCode, errorMessageFor, isAbortError } from "./errors";
@@ -41,6 +44,8 @@ interface RadarViewProps {
 interface TopicForm {
   question: string;
   sourceClasses: string;
+  sourceIds: string;
+  searchTerms: string;
   maxSources: string;
   maxDiscoveries: string;
   deadline: string;
@@ -50,6 +55,18 @@ interface TopicForm {
 
 type TopicField = keyof TopicForm;
 
+interface ParsedTopicFields {
+  question: string;
+  allowedSourceClasses: string[];
+  allowedSourceIds: string[];
+  searchTerms: string[];
+  maxSources: number;
+  maxDiscoveries: number;
+  deadline: string;
+  minConfidence: number;
+  expiresAt?: string;
+}
+
 function defaultDeadline(): string {
   return localDateTimeInput(new Date(Date.now() + 24 * 60 * 60 * 1000));
 }
@@ -58,11 +75,141 @@ function initialForm(): TopicForm {
   return {
     question: "",
     sourceClasses: "web-feed",
+    sourceIds: "",
+    searchTerms: "",
     maxSources: "4",
     maxDiscoveries: "20",
     deadline: defaultDeadline(),
     minConfidence: "0.5",
     expiresAt: "",
+  };
+}
+
+function formFromTopic(topic: RadarTopic): TopicForm {
+  return {
+    question: topic.question,
+    sourceClasses: topic.allowedSourceClasses.join(", "),
+    sourceIds: topic.allowedSourceIds.join(", "),
+    searchTerms: topic.searchTerms.join(", "),
+    maxSources: String(topic.maxSources),
+    maxDiscoveries: String(topic.maxDiscoveries),
+    deadline: localDateTimeInput(new Date(topic.deadline)),
+    minConfidence: String(topic.minConfidence),
+    expiresAt:
+      topic.expiresAt != null ? localDateTimeInput(new Date(topic.expiresAt)) : "",
+  };
+}
+
+function splitList(value: string): string[] {
+  return value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+function validateTopicForm(form: TopicForm): {
+  errors: Partial<Record<TopicField, string>>;
+  values?: ParsedTopicFields;
+} {
+  const question = form.question.trim();
+  const sourceClasses = splitList(form.sourceClasses);
+  const sourceIds = splitList(form.sourceIds);
+  const searchTerms = splitList(form.searchTerms);
+  const maxSources = /^\d+$/.test(form.maxSources.trim())
+    ? Number(form.maxSources.trim())
+    : Number.NaN;
+  const maxDiscoveries = /^\d+$/.test(form.maxDiscoveries.trim())
+    ? Number(form.maxDiscoveries.trim())
+    : Number.NaN;
+  const minConfidenceText = form.minConfidence.trim();
+  const minConfidence =
+    minConfidenceText.length > 0 ? Number(minConfidenceText) : Number.NaN;
+  const errors: Partial<Record<TopicField, string>> = {};
+
+  if (question.length === 0 || question.length > 2_000) {
+    errors.question = locale.radar.questionRequired;
+  }
+  if (
+    sourceClasses.length === 0 ||
+    sourceClasses.length > 16 ||
+    sourceClasses.some((value) => value.length > 128)
+  ) {
+    errors.sourceClasses = locale.radar.sourceClassesInvalid;
+  }
+  if (
+    sourceIds.length > 32 ||
+    sourceIds.some(
+      (value) => value.length > 128 || !/^[A-Za-z0-9._-]+$/.test(value),
+    )
+  ) {
+    errors.sourceIds = locale.radar.sourceIdsInvalid;
+  }
+  if (
+    searchTerms.length > 16 ||
+    searchTerms.some(
+      (value) =>
+        value.length > 64 ||
+        Array.from(value).some((character) => character.charCodeAt(0) < 32),
+    )
+  ) {
+    errors.searchTerms = locale.radar.searchTermsInvalid;
+  }
+  if (!Number.isInteger(maxSources) || maxSources < 1 || maxSources > 32) {
+    errors.maxSources = locale.radar.maxSourcesInvalid;
+  }
+  if (
+    !Number.isInteger(maxDiscoveries) ||
+    maxDiscoveries < 1 ||
+    maxDiscoveries > 200
+  ) {
+    errors.maxDiscoveries = locale.radar.maxDiscoveriesInvalid;
+  }
+  const deadlineDate = new Date(form.deadline);
+  if (
+    form.deadline.length === 0 ||
+    Number.isNaN(deadlineDate.getTime()) ||
+    deadlineDate.getTime() <= Date.now()
+  ) {
+    errors.deadline = locale.radar.deadlineInvalid;
+  }
+  if (
+    minConfidenceText.length === 0 ||
+    !Number.isFinite(minConfidence) ||
+    minConfidence < 0 ||
+    minConfidence > 1
+  ) {
+    errors.minConfidence = locale.radar.minConfidenceInvalid;
+  }
+  let expiresAtIso: string | undefined;
+  if (form.expiresAt.length > 0) {
+    const expiresDate = new Date(form.expiresAt);
+    if (
+      Number.isNaN(expiresDate.getTime()) ||
+      expiresDate.getTime() <= Date.now()
+    ) {
+      errors.expiresAt = locale.radar.expiresInvalid;
+    } else {
+      expiresAtIso = expiresDate.toISOString();
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { errors };
+  }
+
+  return {
+    errors,
+    values: {
+      question,
+      allowedSourceClasses: sourceClasses,
+      allowedSourceIds: sourceIds,
+      searchTerms,
+      maxSources,
+      maxDiscoveries,
+      deadline: deadlineDate.toISOString(),
+      minConfidence,
+      ...(expiresAtIso !== undefined ? { expiresAt: expiresAtIso } : {}),
+    },
   };
 }
 
@@ -160,6 +307,12 @@ function RadarPanel({
     offline: boolean;
   } | null>(null);
 
+  const [sources, setSources] = useState<RadarSource[]>([]);
+  const [sourcesState, setSourcesState] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [sourcesError, setSourcesError] = useState<string | null>(null);
+
   const [form, setForm] = useState<TopicForm>(initialForm);
   const [optedIn, setOptedIn] = useState(false);
   const [formErrors, setFormErrors] = useState<Partial<Record<TopicField, string>>>(
@@ -169,15 +322,60 @@ function RadarPanel({
   const [formNotice, setFormNotice] = useState<string | null>(null);
   const [formBusy, setFormBusy] = useState(false);
 
+  const [editingTopicId, setEditingTopicId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<TopicForm | null>(null);
+  const [editOptedIn, setEditOptedIn] = useState(false);
+  const [editErrors, setEditErrors] = useState<Partial<Record<TopicField, string>>>(
+    {},
+  );
+  const [editError, setEditError] = useState<{
+    topicId: string;
+    code: string;
+    message: string;
+  } | null>(null);
+  const [editBusyId, setEditBusyId] = useState<string | null>(null);
+
   const topicsEpoch = useRef(0);
   const discoveriesEpoch = useRef(0);
+  const sourcesEpoch = useRef(0);
   const questionRef = useRef<HTMLInputElement | null>(null);
   const sourceClassesRef = useRef<HTMLInputElement | null>(null);
+  const sourceIdsRef = useRef<HTMLInputElement | null>(null);
+  const searchTermsRef = useRef<HTMLInputElement | null>(null);
   const maxSourcesRef = useRef<HTMLInputElement | null>(null);
   const maxDiscoveriesRef = useRef<HTMLInputElement | null>(null);
   const deadlineRef = useRef<HTMLInputElement | null>(null);
   const minConfidenceRef = useRef<HTMLInputElement | null>(null);
   const expiresAtRef = useRef<HTMLInputElement | null>(null);
+
+  const loadSources = useCallback(
+    async (signal?: AbortSignal) => {
+      const epoch = ++sourcesEpoch.current;
+      setSourcesState("loading");
+      setSourcesError(null);
+      try {
+        const loaded = await listRadarSources(agentId, signal);
+        if (epoch !== sourcesEpoch.current || signal?.aborted) {
+          return;
+        }
+        setSources(loaded);
+        setSourcesState("ready");
+      } catch (error) {
+        if (
+          isAbortError(error) ||
+          signal?.aborted ||
+          epoch !== sourcesEpoch.current
+        ) {
+          return;
+        }
+        setSourcesState("error");
+        setSourcesError(
+          errorMessageFor(error, ERROR_TABLE, locale.radar.sourcesLoadError),
+        );
+      }
+    },
+    [agentId],
+  );
 
   const loadTopics = useCallback(
     async (signal?: AbortSignal, preferredTopicId?: string) => {
@@ -257,11 +455,13 @@ function RadarPanel({
   useEffect(() => {
     const controller = new AbortController();
     void loadTopics(controller.signal);
+    void loadSources(controller.signal);
     return () => {
       topicsEpoch.current += 1;
+      sourcesEpoch.current += 1;
       controller.abort();
     };
-  }, [loadTopics]);
+  }, [loadTopics, loadSources]);
 
   useEffect(() => {
     if (selectedTopicId === null) {
@@ -291,114 +491,38 @@ function RadarPanel({
     if (formBusy) {
       return;
     }
-    const question = form.question.trim();
-    const sourceClasses = form.sourceClasses
-      .split(",")
-      .map((value) => value.trim())
-      .filter((value) => value.length > 0);
-    const maxSources = /^\d+$/.test(form.maxSources.trim())
-      ? Number(form.maxSources.trim())
-      : Number.NaN;
-    const maxDiscoveries = /^\d+$/.test(form.maxDiscoveries.trim())
-      ? Number(form.maxDiscoveries.trim())
-      : Number.NaN;
-    const minConfidenceText = form.minConfidence.trim();
-    const minConfidence =
-      minConfidenceText.length > 0 ? Number(minConfidenceText) : Number.NaN;
-    const errors: Partial<Record<TopicField, string>> = {};
-
-    if (question.length === 0 || question.length > 2_000) {
-      errors.question = locale.radar.questionRequired;
-    }
-    if (
-      sourceClasses.length === 0 ||
-      sourceClasses.length > 16 ||
-      sourceClasses.some((value) => value.length > 128)
-    ) {
-      errors.sourceClasses = locale.radar.sourceClassesInvalid;
-    }
-    if (!Number.isInteger(maxSources) || maxSources < 1 || maxSources > 32) {
-      errors.maxSources = locale.radar.maxSourcesInvalid;
-    }
-    if (
-      !Number.isInteger(maxDiscoveries) ||
-      maxDiscoveries < 1 ||
-      maxDiscoveries > 200
-    ) {
-      errors.maxDiscoveries = locale.radar.maxDiscoveriesInvalid;
-    }
-    const deadlineDate = new Date(form.deadline);
-    if (
-      form.deadline.length === 0 ||
-      Number.isNaN(deadlineDate.getTime()) ||
-      deadlineDate.getTime() <= Date.now()
-    ) {
-      errors.deadline = locale.radar.deadlineInvalid;
-    }
-    if (
-      minConfidenceText.length === 0 ||
-      !Number.isFinite(minConfidence) ||
-      minConfidence < 0 ||
-      minConfidence > 1
-    ) {
-      errors.minConfidence = locale.radar.minConfidenceInvalid;
-    }
-    let expiresAtIso: string | undefined;
-    if (form.expiresAt.length > 0) {
-      const expiresDate = new Date(form.expiresAt);
-      if (
-        Number.isNaN(expiresDate.getTime()) ||
-        expiresDate.getTime() <= Date.now()
-      ) {
-        errors.expiresAt = locale.radar.expiresInvalid;
-      } else {
-        expiresAtIso = expiresDate.toISOString();
-      }
-    }
-
+    const { errors, values } = validateTopicForm(form);
     setFormErrors(errors);
     setFormError(null);
     setFormNotice(null);
-    if (errors.question !== undefined) {
-      questionRef.current?.focus();
-      return;
-    }
-    if (errors.sourceClasses !== undefined) {
-      sourceClassesRef.current?.focus();
-      return;
-    }
-    if (errors.maxSources !== undefined) {
-      maxSourcesRef.current?.focus();
-      return;
-    }
-    if (errors.maxDiscoveries !== undefined) {
-      maxDiscoveriesRef.current?.focus();
-      return;
-    }
-    if (errors.deadline !== undefined) {
-      deadlineRef.current?.focus();
-      return;
-    }
-    if (errors.minConfidence !== undefined) {
-      minConfidenceRef.current?.focus();
-      return;
-    }
-    if (errors.expiresAt !== undefined) {
-      expiresAtRef.current?.focus();
+    if (values === undefined) {
+      if (errors.question !== undefined) {
+        questionRef.current?.focus();
+      } else if (errors.sourceClasses !== undefined) {
+        sourceClassesRef.current?.focus();
+      } else if (errors.sourceIds !== undefined) {
+        sourceIdsRef.current?.focus();
+      } else if (errors.searchTerms !== undefined) {
+        searchTermsRef.current?.focus();
+      } else if (errors.maxSources !== undefined) {
+        maxSourcesRef.current?.focus();
+      } else if (errors.maxDiscoveries !== undefined) {
+        maxDiscoveriesRef.current?.focus();
+      } else if (errors.deadline !== undefined) {
+        deadlineRef.current?.focus();
+      } else if (errors.minConfidence !== undefined) {
+        minConfidenceRef.current?.focus();
+      } else if (errors.expiresAt !== undefined) {
+        expiresAtRef.current?.focus();
+      }
       return;
     }
 
     setFormBusy(true);
     try {
       const created = await createRadarTopic(agentId, {
-        question,
-        allowedSourceClasses: sourceClasses,
-        maxSources,
-        maxDiscoveries,
-        deadline: deadlineDate.toISOString(),
-        minConfidence,
+        ...values,
         optedIn,
-        ...(expiresAtIso !== undefined ? { expiresAt: expiresAtIso } : {}),
       });
       setForm(initialForm());
       setOptedIn(false);
@@ -421,7 +545,12 @@ function RadarPanel({
     setOptInError(null);
     setTopicsNotice(null);
     try {
-      const updated = await setRadarOptIn(agentId, topic.topicId, next);
+      const updated = await setRadarOptIn(
+        agentId,
+        topic.topicId,
+        next,
+        topic.version,
+      );
       setTopics((current) =>
         current.map((entry) =>
           entry.topicId === updated.topicId ? updated : entry,
@@ -443,6 +572,69 @@ function RadarPanel({
       });
     } finally {
       setOptInBusyId(null);
+    }
+  };
+
+  const startEdit = (topic: RadarTopic) => {
+    setEditingTopicId(topic.topicId);
+    setEditForm(formFromTopic(topic));
+    setEditOptedIn(topic.optedIn);
+    setEditErrors({});
+    setEditError(null);
+    setTopicsNotice(null);
+  };
+
+  const cancelEdit = () => {
+    setEditingTopicId(null);
+    setEditForm(null);
+    setEditErrors({});
+    setEditError(null);
+  };
+
+  const setEditField = (field: TopicField, value: string) => {
+    setEditForm((current) =>
+      current === null ? current : { ...current, [field]: value },
+    );
+    setEditErrors((current) => ({ ...current, [field]: undefined }));
+    setEditError(null);
+  };
+
+  const submitEdit = async (
+    event: FormEvent<HTMLFormElement>,
+    topic: RadarTopic,
+  ) => {
+    event.preventDefault();
+    if (editBusyId !== null || editForm === null) {
+      return;
+    }
+    const { errors, values } = validateTopicForm(editForm);
+    setEditErrors(errors);
+    setEditError(null);
+    if (values === undefined) {
+      return;
+    }
+    setEditBusyId(topic.topicId);
+    try {
+      const updated = await updateRadarTopic(agentId, topic.topicId, {
+        ...values,
+        expectedVersion: topic.version,
+        optedIn: editOptedIn,
+      });
+      setTopics((current) =>
+        current.map((entry) =>
+          entry.topicId === updated.topicId ? updated : entry,
+        ),
+      );
+      cancelEdit();
+      setTopicsNotice(locale.radar.updatedNotice);
+    } catch (error) {
+      setEditError({
+        topicId: topic.topicId,
+        code: errorCode(error),
+        message: errorMessageFor(error, ERROR_TABLE, ERROR_TABLE.Unknown),
+      });
+    } finally {
+      setEditBusyId(null);
     }
   };
 
@@ -494,6 +686,90 @@ function RadarPanel({
                 {topicsNotice}
               </p>
             ) : null}
+
+            <section
+              className="flex flex-col gap-2 border-b border-border/70 pb-4"
+              data-radar="sources"
+              data-sources-state={sourcesState}
+            >
+              <h3 className="font-heading text-base">
+                {locale.radar.sourcesTitle}
+              </h3>
+              {sourcesState === "loading" ? (
+                <p
+                  role="status"
+                  className="text-xs text-muted-foreground"
+                  data-radar="sources-loading"
+                >
+                  {locale.radar.sourcesLoading}
+                </p>
+              ) : null}
+              {sourcesState === "error" ? (
+                <div
+                  role="alert"
+                  className="flex flex-col items-start gap-2 border-l-2 border-warning pl-3"
+                  data-radar="sources-error"
+                >
+                  <p className="text-xs text-warning">
+                    {sourcesError ?? locale.radar.sourcesLoadError}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="shape-control control-outline h-11"
+                    onClick={() => {
+                      void loadSources();
+                    }}
+                    data-radar-action="retry-sources"
+                  >
+                    {locale.boot.retry}
+                  </Button>
+                </div>
+              ) : null}
+              {sourcesState === "ready" && sources.length === 0 ? (
+                <p
+                  className="text-break text-xs text-muted-foreground"
+                  data-radar="sources-empty"
+                >
+                  {locale.radar.sourcesEmpty}
+                </p>
+              ) : null}
+              {sourcesState === "ready" && sources.length > 0 ? (
+                <>
+                  <p
+                    className="text-xs text-muted-foreground"
+                    data-radar="sources-summary"
+                  >
+                    {locale.radar.sourcesSummary.replace(
+                      "{count}",
+                      String(sources.length),
+                    )}
+                  </p>
+                  <ul className="flex flex-col gap-1" data-radar="sources-list">
+                    {sources.map((source) => (
+                      <li
+                        key={source.sourceId}
+                        className="text-break text-xs"
+                        data-radar-source={source.sourceId}
+                      >
+                        <span className="font-medium">{source.sourceId}</span>
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · {source.sourceClass} · {source.host}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              <p
+                className="text-break text-xs text-muted-foreground"
+                data-radar="no-network-note"
+              >
+                {locale.radar.noNetworkNote}
+              </p>
+            </section>
 
             {topicsState === "loading" ? (
               <p
@@ -571,7 +847,25 @@ function RadarPanel({
                             {locale.radar.allowedClassesLabel}:{" "}
                             {topic.allowedSourceClasses.join(", ")}
                           </span>
+                          <span data-radar="topic-version">
+                            {locale.radar.versionValue.replace(
+                              "{version}",
+                              String(topic.version),
+                            )}
+                          </span>
                         </div>
+                        <p className="text-break text-xs text-muted-foreground" data-radar="topic-sources">
+                          {locale.radar.allowedSourcesLabel}:{" "}
+                          {topic.allowedSourceIds.length > 0
+                            ? topic.allowedSourceIds.join(", ")
+                            : locale.radar.sourcesAny}
+                        </p>
+                        <p className="text-break text-xs text-muted-foreground" data-radar="topic-search-terms">
+                          {locale.radar.savedSourcesLabel}:{" "}
+                          {topic.searchTerms.length > 0
+                            ? topic.searchTerms.join(", ")
+                            : locale.radar.searchTermsNone}
+                        </p>
                       </div>
 
                       <dl className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
@@ -692,7 +986,213 @@ function RadarPanel({
                               ? locale.radar.optInToggleOff
                               : locale.radar.optInToggleOn}
                         </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="md"
+                          disabled={editBusyId !== null}
+                          onClick={() => startEdit(topic)}
+                          className="shape-control control-outline h-11"
+                          data-radar-action="edit-topic"
+                          data-topic-id={topic.topicId}
+                        >
+                          {editingTopicId === topic.topicId
+                            ? locale.radar.editingTopic
+                            : locale.radar.editTopic}
+                        </Button>
                       </div>
+
+                      {editingTopicId === topic.topicId && editForm !== null ? (
+                        <form
+                          onSubmit={(event) => {
+                            void submitEdit(event, topic);
+                          }}
+                          noValidate
+                          className="flex flex-col gap-3 border-l-2 border-border pl-3"
+                          data-radar="edit-form"
+                          data-topic-id={topic.topicId}
+                        >
+                          <h3 className="font-heading text-base">
+                            {locale.radar.editTitle}
+                          </h3>
+                          <Input
+                            label={locale.radar.questionLabel}
+                            value={editForm.question}
+                            onChange={(value) => setEditField("question", value)}
+                            error={editErrors.question}
+                            reserveErrorLine
+                            disabled={editBusyId === topic.topicId}
+                            autoComplete="off"
+                            classNames={inputClassNames}
+                            data-radar-edit-field="question"
+                          />
+                          <Input
+                            label={locale.radar.sourceClassesLabel}
+                            value={editForm.sourceClasses}
+                            onChange={(value) =>
+                              setEditField("sourceClasses", value)
+                            }
+                            error={editErrors.sourceClasses}
+                            reserveErrorLine
+                            disabled={editBusyId === topic.topicId}
+                            autoComplete="off"
+                            classNames={inputClassNames}
+                            data-radar-edit-field="source-classes"
+                          />
+                          <Input
+                            label={locale.radar.allowedSourceIdsLabel}
+                            value={editForm.sourceIds}
+                            onChange={(value) => setEditField("sourceIds", value)}
+                            error={editErrors.sourceIds}
+                            reserveErrorLine
+                            disabled={editBusyId === topic.topicId}
+                            autoComplete="off"
+                            classNames={inputClassNames}
+                            data-radar-edit-field="source-ids"
+                          />
+                          <Input
+                            label={locale.radar.searchTermsLabel}
+                            value={editForm.searchTerms}
+                            onChange={(value) =>
+                              setEditField("searchTerms", value)
+                            }
+                            error={editErrors.searchTerms}
+                            reserveErrorLine
+                            disabled={editBusyId === topic.topicId}
+                            autoComplete="off"
+                            classNames={inputClassNames}
+                            data-radar-edit-field="search-terms"
+                          />
+                          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                            <Input
+                              label={locale.radar.maxSourcesLabel}
+                              value={editForm.maxSources}
+                              onChange={(value) =>
+                                setEditField("maxSources", value)
+                              }
+                              error={editErrors.maxSources}
+                              reserveErrorLine
+                              disabled={editBusyId === topic.topicId}
+                              inputMode="numeric"
+                              autoComplete="off"
+                              classNames={inputClassNames}
+                              data-radar-edit-field="max-sources"
+                            />
+                            <Input
+                              label={locale.radar.maxDiscoveriesLabel}
+                              value={editForm.maxDiscoveries}
+                              onChange={(value) =>
+                                setEditField("maxDiscoveries", value)
+                              }
+                              error={editErrors.maxDiscoveries}
+                              reserveErrorLine
+                              disabled={editBusyId === topic.topicId}
+                              inputMode="numeric"
+                              autoComplete="off"
+                              classNames={inputClassNames}
+                              data-radar-edit-field="max-discoveries"
+                            />
+                          </div>
+                          <Input
+                            type="datetime-local"
+                            label={locale.radar.deadlineLabel}
+                            value={editForm.deadline}
+                            onChange={(value) =>
+                              setEditField("deadline", value)
+                            }
+                            error={editErrors.deadline}
+                            reserveErrorLine
+                            disabled={editBusyId === topic.topicId}
+                            classNames={inputClassNames}
+                            data-radar-edit-field="deadline"
+                          />
+                          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                            <Input
+                              label={locale.radar.minConfidenceLabel}
+                              value={editForm.minConfidence}
+                              onChange={(value) =>
+                                setEditField("minConfidence", value)
+                              }
+                              error={editErrors.minConfidence}
+                              reserveErrorLine
+                              disabled={editBusyId === topic.topicId}
+                              inputMode="decimal"
+                              autoComplete="off"
+                              classNames={inputClassNames}
+                              data-radar-edit-field="min-confidence"
+                            />
+                            <Input
+                              type="datetime-local"
+                              label={locale.radar.expiresAtLabel}
+                              value={editForm.expiresAt}
+                              onChange={(value) =>
+                                setEditField("expiresAt", value)
+                              }
+                              error={editErrors.expiresAt}
+                              reserveErrorLine
+                              disabled={editBusyId === topic.topicId}
+                              classNames={inputClassNames}
+                              data-radar-edit-field="expires-at"
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <Button
+                              type="button"
+                              variant={editOptedIn ? "primary" : "secondary"}
+                              size="md"
+                              aria-pressed={editOptedIn}
+                              disabled={editBusyId === topic.topicId}
+                              onClick={() => setEditOptedIn((current) => !current)}
+                              className="shape-control control-outline h-11 w-full sm:w-auto"
+                              data-radar-action="edit-opt-in"
+                            >
+                              {editOptedIn
+                                ? locale.radar.optInToggleOff
+                                : locale.radar.optInToggleOn}
+                            </Button>
+                            <p className="text-break text-xs text-muted-foreground">
+                              {editOptedIn
+                                ? locale.radar.optInOnNote
+                                : locale.radar.optInOffNote}
+                            </p>
+                          </div>
+                          {editError?.topicId === topic.topicId ? (
+                            <p
+                              role="alert"
+                              className="text-break text-sm text-destructive"
+                              data-radar="edit-error"
+                              data-error-code={editError.code}
+                            >
+                              {editError.message}
+                            </p>
+                          ) : null}
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              type="submit"
+                              variant="primary"
+                              size="md"
+                              disabled={editBusyId === topic.topicId}
+                              className="shape-control h-11"
+                              data-radar-action="save-edit"
+                            >
+                              {editBusyId === topic.topicId
+                                ? locale.radar.savingEdit
+                                : locale.radar.saveEdit}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="md"
+                              disabled={editBusyId === topic.topicId}
+                              onClick={cancelEdit}
+                              className="shape-control control-outline h-11"
+                              data-radar-action="cancel-edit"
+                            >
+                              {locale.radar.cancelEdit}
+                            </Button>
+                          </div>
+                        </form>
+                      ) : null}
                     </li>
                   );
                 })}
@@ -967,6 +1467,36 @@ function RadarPanel({
             <p className="px-1 text-xs text-muted-foreground">
               {locale.radar.sourceClassesHint}
             </p>
+            <Input
+              ref={sourceIdsRef}
+              label={locale.radar.allowedSourceIdsLabel}
+              value={form.sourceIds}
+              onChange={(value) => setField("sourceIds", value)}
+              error={formErrors.sourceIds}
+              reserveErrorLine
+              disabled={formBusy}
+              autoComplete="off"
+              classNames={inputClassNames}
+              data-radar-field="source-ids"
+            />
+            <p className="px-1 text-xs text-muted-foreground">
+              {locale.radar.allowedSourceIdsHint}
+            </p>
+            <Input
+              ref={searchTermsRef}
+              label={locale.radar.searchTermsLabel}
+              value={form.searchTerms}
+              onChange={(value) => setField("searchTerms", value)}
+              error={formErrors.searchTerms}
+              reserveErrorLine
+              disabled={formBusy}
+              autoComplete="off"
+              classNames={inputClassNames}
+              data-radar-field="search-terms"
+            />
+            <p className="px-1 text-xs text-muted-foreground">
+              {locale.radar.searchTermsHint}
+            </p>
             <div className="grid min-w-0 gap-3 sm:grid-cols-2">
               <Input
                 ref={maxSourcesRef}
@@ -1057,6 +1587,12 @@ function RadarPanel({
                 {optedIn
                   ? locale.radar.optInOnNote
                   : locale.radar.optInDefaultNote}
+              </p>
+              <p
+                className="text-break text-xs text-muted-foreground"
+                data-radar="create-no-network-note"
+              >
+                {locale.radar.createOptInNote}
               </p>
             </div>
 

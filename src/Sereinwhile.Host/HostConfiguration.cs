@@ -59,12 +59,14 @@ public sealed class HostConfiguration
         int? radarIntervalSeconds,
         IReadOnlyList<Uri> radarFeeds,
         IReadOnlyList<string> radarAllowedHostSuffixes,
+        bool radarAllowLoopbackHttp,
         bool toolCallingEnabled,
         int? memoryExtractionIntervalSeconds,
         string? mcpConfigFile,
         string? skillsRoot,
         string? skillsCatalogFile,
         string? worldWatchConfigFile,
+        string? workspaceCommandsFile,
         int chatRateLimitPerMinute,
         int toolRateLimitPerMinute,
         int managementRateLimitPerMinute,
@@ -101,12 +103,14 @@ public sealed class HostConfiguration
         RadarIntervalSeconds = radarIntervalSeconds;
         RadarFeeds = radarFeeds;
         RadarAllowedHostSuffixes = radarAllowedHostSuffixes;
+        RadarAllowLoopbackHttp = radarAllowLoopbackHttp;
         ToolCallingEnabled = toolCallingEnabled;
         MemoryExtractionIntervalSeconds = memoryExtractionIntervalSeconds;
         McpConfigFile = mcpConfigFile;
         SkillsRoot = skillsRoot;
         SkillsCatalogFile = skillsCatalogFile;
         WorldWatchConfigFile = worldWatchConfigFile;
+        WorkspaceCommandsFile = workspaceCommandsFile;
         ChatRateLimitPerMinute = chatRateLimitPerMinute;
         ToolRateLimitPerMinute = toolRateLimitPerMinute;
         ManagementRateLimitPerMinute = managementRateLimitPerMinute;
@@ -267,6 +271,12 @@ public sealed class HostConfiguration
     public IReadOnlyList<string> RadarAllowedHostSuffixes { get; }
 
     /// <summary>
+    /// Explicit test/dev opt-in allowing HTTP Radar feeds on loopback hosts only.
+    /// HTTPS remains required for every other feed by default.
+    /// </summary>
+    public bool RadarAllowLoopbackHttp { get; }
+
+    /// <summary>
     /// Explicit Host opt-in for owner-triggered bounded model tool-calling runs.
     /// Default false; tool calling additionally requires per-Agent opt-in and an
     /// Available Agent.
@@ -294,6 +304,12 @@ public sealed class HostConfiguration
     /// read-only World Model file-event sources. Null disables file watching.
     /// </summary>
     public string? WorldWatchConfigFile { get; }
+
+    /// <summary>
+    /// Optional host-owned JSON catalog of allowlisted named commands for
+    /// authorized workspace Execute operations. Null disables execution.
+    /// </summary>
+    public string? WorkspaceCommandsFile { get; }
 
     public int ChatRateLimitPerMinute { get; }
 
@@ -485,6 +501,7 @@ public sealed class HostConfiguration
 
         bool imageInputEnabled = ReadBoolean("SEREINWHILE_IMAGE_INPUT", fallback: false);
 
+        bool radarAllowLoopbackHttp = ReadBoolean("SEREINWHILE_RADAR_ALLOW_LOOPBACK", fallback: false);
         var radarFeeds = new List<Uri>();
         string? radarFeedsText = Optional("SEREINWHILE_RADAR_FEEDS");
         if (radarFeedsText is not null)
@@ -498,12 +515,14 @@ public sealed class HostConfiguration
             foreach (string part in parts)
             {
                 if (!Uri.TryCreate(part, UriKind.Absolute, out Uri? feed)
-                    || feed.Scheme != Uri.UriSchemeHttps
+                    || (!IsAllowedRadarFeedUri(feed, radarAllowLoopbackHttp))
                     || !string.IsNullOrEmpty(feed.UserInfo)
                     || feed.AbsoluteUri.Length > 2048
                     || string.IsNullOrWhiteSpace(feed.Host))
                 {
-                    throw new InvalidOperationException("Each Radar feed must be an absolute HTTPS URL without credentials.");
+                    throw new InvalidOperationException(
+                        "Each Radar feed must be an absolute HTTPS URL without credentials"
+                        + " (HTTP is allowed only on loopback with SEREINWHILE_RADAR_ALLOW_LOOPBACK=1).");
                 }
 
                 if (radarFeeds.Any(existing => string.Equals(existing.AbsoluteUri, feed.AbsoluteUri, StringComparison.OrdinalIgnoreCase)))
@@ -644,12 +663,14 @@ public sealed class HostConfiguration
             radarIntervalSeconds,
             radarFeeds,
             radarAllowedHosts,
+            radarAllowLoopbackHttp,
             toolCallingEnabled,
             memoryExtractionIntervalSeconds,
             OptionalPath("SEREINWHILE_MCP_CONFIG_FILE"),
             skillsRoot,
             skillsCatalogFile,
             OptionalPath("SEREINWHILE_WORLD_WATCH_CONFIG_FILE"),
+            OptionalPath("SEREINWHILE_WORKSPACE_COMMANDS_FILE"),
             chatRateLimit,
             toolRateLimit,
             managementRateLimit,
@@ -713,6 +734,15 @@ public sealed class HostConfiguration
 
         return route;
     }
+
+    private static bool IsAllowedRadarFeedUri(Uri? feed, bool allowLoopbackHttp) =>
+        feed is not null
+        && (feed.Scheme == Uri.UriSchemeHttps
+            || (allowLoopbackHttp
+                && feed.Scheme == Uri.UriSchemeHttp
+                && (feed.Host.Equals("127.0.0.1", StringComparison.Ordinal)
+                    || feed.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                    || feed.Host.Equals("::1", StringComparison.Ordinal))));
 
     private static string? OptionalPath(string name)
     {

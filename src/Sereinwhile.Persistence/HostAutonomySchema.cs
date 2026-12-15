@@ -24,3 +24,8 @@ public static class HostStudioSchema
 {
     public const string ResourceName = "Sereinwhile.Persistence.Sql.0008-studios-plugins.sql";
 }
+
+public static class HostCommunicationWorkspaceSchema
+{
+    public const string ResourceName = "Sereinwhile.Persistence.Sql.0009-communication-workspace-radar.sql";
+}

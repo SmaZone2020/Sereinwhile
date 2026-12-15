@@ -1,6 +1,6 @@
 # HTTP and Streaming Contract
 
-Status: current on local `main` after SW-0071 working tree (adds owner-authenticated metadata-only plugin manifest lifecycle, durable Mind/Journal/Prompt Studio with versioned chat prompt activation/rollback, Skill Studio and deterministic Lab evaluation with no auto-apply; after SW-0075 tool-calling/memory extraction and SW-0070 autonomy; internal only).
+Status: current on local `main` after SW-0072 working tree (adds communication policy/local notification endpoints, richer reviewed Radar source/search + versioned per-topic controls, and authorization-backed workspace root/grant/file/execute operations; after SW-0071 plugin/studios, SW-0075 tool-calling/memory extraction, SW-0070 autonomy; internal only).
 
 Owner: `Sereinwhile.Host` (`Program.cs`, `HostContracts.cs`, `HostAuthContracts.cs`)
 and `Sereinwhile.Chat` (`ChatContracts.cs`, `ChatService.cs`). Source of truth is
@@ -857,6 +857,102 @@ additive ordered SQL migrations.
   repeatability/no-auto-apply and desktop/mobile UI matrix with 36 tracked
   screenshots under `tests/contracts/SW-0071/screenshots/`.
 
+### 2.17 Communication policy/local channel, richer Radar and workspace operations (SW-0072)
+
+All new routes require owner management auth (401 unauthenticated, dev no-auth
+403 `ManagementRequiresOwnerAuth`), reject unknown request fields, use the
+management/Radar write rate limits on mutations, and record required
+`host_audit_event` rows for mutations/operations (`communication.*`,
+`workspace.*`, `radar.topic.update`; audit category list now includes
+`communication` and `workspace`; unavailable audit fails closed 503
+`AuditUnavailable`). No route accepts owner/provider/credential fields.
+
+- **Communication policy:** `GET/PUT /api/agents/{agentId}/communication/policy`
+  returns/updates `{version, proactiveEnabled, timeZone, quietStart?, quietEnd?,
+  dailyLimit, minimumIntervalMinutes, minimumValue, allowedChannels,
+  mutedTopics, supportedChannels, updatedAt?}`. Absent row = default off
+  (`version 0`, UTC, no quiet hours, daily 3, interval 60m, value 0.55,
+  allowedChannels `["local-inbox"]`). PUT takes
+  `{expectedVersion, ...policy}` with optimistic 409 `VersionConflict`; validates
+  real timezone id, paired `HH:mm` quiet hours (start != end), daily 0-100,
+  interval 0-10080, value 0-1, channels from supported `local-inbox` only and
+  <=64 bounded muted topics. Audit `management/communication.policy.update`.
+- **Evaluate/local delivery:** `POST /api/agents/{agentId}/communication/evaluate`
+  takes `{messageId?, kind, title, body, evidenceRefs, topic?, dedupeKey,
+  createdAt?, expiresAt?, score{relevance, novelty, importance, actionability,
+  timeliness, confidence, interruption, redundancy}, channel?}` and returns
+  `{evaluationId, messageId, dedupeKey, decision, value, reason, deferUntil?,
+  policyVersion, evaluatedAt, notification?}`. Deterministic evaluation uses
+  the documented value formula/deterministic `InboxService` rules with durable
+  delivered-receipt history: expired/muted/duplicate suppress; proactive disabled
+  -> Inbox (no delivery); quiet hours (cross-midnight/timezone) / daily limit /
+  minimum interval defer with `deferUntil`; low value -> Inbox; paused/revoked
+  Agent and unauthorized channel suppress; eligible `Send` only to explicit
+  `local-inbox` records one durable `local_notification` + `Delivered` receipt
+  in one transaction (no OS popup/focus/network). Duplicate message/dedupe keys
+  suppress without another delivery. Audit `communication.evaluate`. No
+  background communication loop is registered; policy is default-off and
+  evaluation is owner-triggered.
+- **Local notifications/receipts/read:**
+  `GET /api/agents/{agentId}/communication/notifications?limit=1..100`,
+  `POST .../notifications/{notificationId}/read` (audited
+  `communication.notification.read`), `GET .../communication/evaluations?limit=1..100`
+  and `GET .../communication/receipts?limit=1..100`. Notification DTOs include
+  kind/title/body/evidence/topic/channel/status/createdAt/readAt and embedded
+  receipt (channel, policyVersion, status, at, attempts, reason).
+- **Radar reviewed sources/controls:** `GET /api/agents/{agentId}/radar/sources`
+  lists host-configured reviewed feeds `{sources:[{sourceId, sourceClass, host}]}`
+  (no URLs/credentials). `POST /api/agents/{agentId}/radar/topics` accepts
+  optional `allowedSourceIds` (<=32 safe ids) and `searchTerms` (<=16 terms
+  <=64 chars; match title/summary instead of question tokens); response
+  `RadarTopicDto` adds `allowedSourceIds`, `searchTerms`, `version`.
+  `PUT /api/agents/{agentId}/radar/topics/{topicId}` requires
+  `expectedVersion` and updates question/source classes/source ids/search
+  terms/budgets/deadline/confidence/opt-in/expiry with 409 `VersionConflict` and
+  audit `radar.topic.update`. `POST .../opted-in` accepts optional
+  `expectedVersion` (omitted legacy body still bumps version). Source id/class
+  and host-suffix allowlists plus Host Radar loop env, per-Agent `radar`
+  autonomy, Available Agent and opt-in remain enforced; no browser fetch.
+  `SEREINWHILE_RADAR_ALLOW_LOOPBACK=1` explicitly allows HTTP feeds on loopback
+  hosts for tests; HTTPS stays required by default.
+- **Workspace roots/grants:** `GET/POST /api/workspace/roots`,
+  `GET/PUT /api/workspace/roots/{workspaceId}`,
+  `POST /api/workspace/roots/{workspaceId}/revoke`,
+  `GET/POST /api/agents/{agentId}/workspace/grants`,
+  `POST /api/agents/{agentId}/workspace/grants/{grantId}/revoke` and
+  `GET /api/workspace/commands`. Roots hold an absolute existing non-reparse
+  directory (filesystem root rejected), bounded relative prefixes, operations
+  `Read|Write|Execute`, `state` `Active|Locked|Offline`, optimistic `version`
+  and `revokedAt`. Grants narrow registered root prefixes/operations with
+  optional future expiry <=365 days, optimistic revoke and `revokedAt`.
+  Mutations require audit (`management/workspace.root.*`,
+  `management/workspace.grant.*`).
+- **Workspace operations:** `POST /api/agents/{agentId}/workspace/operations`
+  takes `{grantId, operation: "Read"|"List"|"Stat"|"Write"|"Execute",
+  relativePath, ...}`. Read/List/Stat require grant Read; Write requires Write
+  with UTF-8 text <=64 KiB and `expectedSha256` matching the existing file to
+  overwrite (`Created` vs replaced; atomic same-directory temp rename);
+  Execute requires Execute, a host-configured named command from strict
+  `SEREINWHILE_WORKSPACE_COMMANDS_FILE` (`executable`, `fixedArguments`,
+  exact `allowedArguments`, `maxExecutionSeconds`, `maxOutputBytes`), no shell,
+  cleared minimal env, cwd inside granted root, timeout/output caps, or fails
+  closed `409 WorkspaceExecutionUnavailable` when no catalog is configured.
+  `WorkspaceRuntime` enforces owner/Agent/workspace/prefix/operation/expiry/
+  revocation/root state/lexical normalization (absolute/traversal/NUL/control
+  rejected); real path rechecks reject symlink/junction/reparse in any segment
+  before open/rename; secret-like names/keys/certificates are denied/omitted.
+  Typed errors: `DeniedNoGrant|DeniedScope|DeniedExpired|DeniedRevoked|
+  DeniedOperation|DeniedEscape|DeniedState|DeniedInvalid`, `DeniedSecretFile`,
+  `WorkspaceNotFound|WorkspaceNotDirectory|WorkspaceNotFile|
+  WorkspaceFileTooLarge|WorkspaceBinaryUnsupported|WorkspaceHashRequired|
+  WorkspaceHashMismatch|WorkspaceAlreadyExists|WorkspaceUnavailable|
+  WorkspaceExecutionUnavailable|WorkspaceCommandNotAllowed|
+  WorkspaceInvalidArguments`, 409 `VersionConflict`/`Conflict`, 503
+  `StoreFailure`/`AuditUnavailable`. Every operation begins a required
+  `workspace` audit row (`workspace.file.read|list|stat|write`,
+  `workspace.command.execute`; relative path only, no absolute root/content/
+  output). Tests: `tests/contracts/SW-0072/runner.mjs`.
+
 ### Chat capabilities and message images
 
 `GET /api/chat/capabilities` is owner-authenticated (session/token, or open only
@@ -1146,11 +1242,16 @@ tracked ordered schema catalog) and:
   operator UI.
 - Stream resume/replay from a cursor; the client reloads the conversation.
 - Plugin runtime loading/execution/sandbox, plugin capability grants, external
-  plugin process protocol, Skill runtime routing/execution and proactive
-  notification channel UI (SW-0072). SW-0071 adds metadata-only plugin manifest
-  lifecycle, Mind/Journal/Prompt Studio and deterministic Lab/Skill Studio only;
-  plugin code is never loaded or executed and active prompts cannot override the
-  Constitution/permissions/budgets. SW-0070/SW-0075 add per-Agent autonomy settings, opt-in loops, the
+  plugin process protocol and Skill runtime routing/execution. SW-0071 adds
+  metadata-only plugin manifest lifecycle, Mind/Journal/Prompt Studio and
+  deterministic Lab/Skill Studio only; plugin code is never loaded or executed
+  and active prompts cannot override the Constitution/permissions/budgets.
+  SW-0072 adds explicit local-only communication policy/notifications (no OS
+  notification, external channel or autonomous generation loop), richer
+  reviewed Radar source/search controls and authorization-backed workspace
+  text/allowlisted-command operations; it does not add Device Runtime pairing,
+  arbitrary shell, binary/delete/rename workspace operations or browser fetch.
+  SW-0070/SW-0075 add per-Agent autonomy settings, opt-in loops, the
   bounded model-driven cognitive cycle, owner-triggered bounded tool-call runs
   with read-only/approval policy, and reviewed pending memory extraction
   candidates; there is no automatic external action or auto-committed memory and

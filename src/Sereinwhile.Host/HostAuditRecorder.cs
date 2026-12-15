@@ -76,6 +76,44 @@ public sealed class HostAuditRecorder
         }
     }
 
+    public async Task<HostAuditHandle> BeginRequiredAsync(
+        Guid? agentId,
+        string category,
+        string action,
+        string? targetKind,
+        string? targetId,
+        string? resourcePrefix,
+        string? toolClass,
+        CancellationToken cancellationToken = default)
+    {
+        string auditId = $"audit-{Guid.NewGuid():N}";
+        try
+        {
+            await _store.AppendAsync(
+                new HostAuditRecord(
+                    auditId,
+                    _configuration.OwnerUserId,
+                    agentId,
+                    _timeProvider.GetUtcNow(),
+                    category,
+                    action,
+                    targetKind,
+                    targetId,
+                    resourcePrefix,
+                    toolClass,
+                    Outcome: "Pending",
+                    ErrorCode: null),
+                cancellationToken).ConfigureAwait(false);
+            return new HostAuditHandle(auditId, _configuration.OwnerUserId);
+        }
+        catch (Exception exception) when (exception is Npgsql.NpgsqlException
+            or ArgumentException
+            or InvalidOperationException)
+        {
+            throw new HostAuditUnavailableException("The host audit store is unavailable.", exception);
+        }
+    }
+
     public async Task CompleteRequiredAsync(
         HostAuditHandle handle,
         string outcome,

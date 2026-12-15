@@ -1,6 +1,6 @@
 # Web Client and UI Baseline
 
-Status: current on local `main` after SW-0071 working tree (adds owner Mind/Journal, Prompt Studio, Plugins and Skill Studio/Lab views using existing vendored beUI controls only, 51 pins unchanged; desktop sidebar and mobile overflow extended while keeping six bottom-nav targets; after SW-0075 tool-calling/memory UI and SW-0070 autonomy; internal only).
+Status: current on local `main` after SW-0072 working tree (adds Inbox communication policy/local notifications, richer Radar source/search/edit controls and a Workspace view on desktop sidebar + mobile overflow using existing 51 pinned beUI controls only; after SW-0071 plugin/studios, SW-0075 tool-calling/memory UI and SW-0070 autonomy; internal only).
 
 Owner: `src/Sereinwhile.MobileWeb` (React 19 + Vite + Tailwind 4). This is the
 working local chat client, not a finished product design. The UI pages will be
@@ -43,10 +43,10 @@ as the API; all API paths are relative.
 | `app/AppRoot.tsx` | Bootstrap/auth gate (`setup/status` + `auth/me`), same-origin cookie fetches, 401 unauthorized event -> login with session-expired notice, dev-no-auth/chat routing. |
 | `app/SetupWizard.tsx` | Confirmed three-step owner setup: setup code + credential/confirm, secret-free provider diagnostics with host env guidance and provider-pending finish, editable/skippable default Lvy Ma first Agent, existing-workspace preservation. |
 | `app/LoginScreen.tsx` | Owner credential login with official Input + Base Button show/hide, typed errors/Retry-After feedback and session-expired notice. |
-| `app/OwnerWorkspace.tsx` | Owner shell state: chat vs control center vs tasks/tools/inbox/memory/profile/cognition/radar/world/evolution vs mobile account, logout, provider-pending/no-Agent read-only guidance, desktop owner nav + sidebar logout, mobile bottom nav + section overflow menu; shared chat workspace Agent selection. |
+| `app/OwnerWorkspace.tsx` | Owner shell state: chat vs control center vs tasks/tools/inbox/memory/profile/cognition/radar/world/evolution/workspace/studios vs mobile account, logout, provider-pending/no-Agent read-only guidance, desktop owner nav + sidebar logout, mobile bottom nav + section overflow menu; shared chat workspace Agent selection. |
 | `app/ControlCenter.tsx` | Owner-authenticated Agent list/detail, route-safe create, model route reset, version-guarded pause/resume/revoke with revoke confirmation, budget/grants, recent audit and stats; loading/empty/error/offline/provider-pending states. |
-| `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout (Chat/Control/Memory/Profile/Cognition/Mind/Prompt Studio/Skill Studio/Plugins/Radar/World model/Evolution/Tasks/Tools/Inbox), independent six-item mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) with safe-area padding/active `aria-current`, and official Dropdown Menu `MobileSectionMenu` for Tasks/Tools/Inbox/Radar/World model/Evolution/Mind/Prompt Studio/Skill Studio/Plugins on mobile. |
-| `app/OwnerScopedShell.tsx` | Shared desktop/mobile shell, mobile section menu and Agent selector/gate for Tasks, Tools, Inbox, Memory, Profile, Cognition, Mind, Prompt Studio, Skill Studio, Radar, World model and Evolution; loading/error/empty Agent roster guidance; Plugins is owner-scoped without an Agent selector. |
+| `app/OwnerNav.tsx` | Official Base Button desktop nav/sidebar logout (Chat/Control/Memory/Profile/Cognition/Mind/Prompt Studio/Skill Studio/Plugins/Radar/World model/Evolution/Tasks/Tools/Inbox/Workspace), independent six-item mobile bottom nav (Chat/Control/Memory/Profile/Cognition/Account) with safe-area padding/active `aria-current`, and official Dropdown Menu `MobileSectionMenu` for Tasks/Tools/Inbox/Radar/World model/Evolution/Mind/Prompt Studio/Skill Studio/Plugins/Workspace on mobile. |
+| `app/OwnerScopedShell.tsx` | Shared desktop/mobile shell, mobile section menu and Agent selector/gate for Tasks, Tools, Inbox, Memory, Profile, Cognition, Mind, Prompt Studio, Skill Studio, Radar, World model, Evolution and Workspace; loading/error/empty Agent roster guidance; Plugins is owner-scoped without an Agent selector. |
 | `app/MindView.tsx` | Owner/Agent-scoped durable mind state (version, values, optimistic save/conflict) and journal list/add/filter kind/source/evidence/visibility/time with cursor Load more, loading/empty/error/offline states. |
 | `app/PromptStudioView.tsx` | Owner/Agent-scoped reviewed prompt templates, prompt version create/review/activate/rollback with confirmations, content/diff preview, typed unsafe-content/error/states and default-chat-unchanged copy. |
 | `app/PluginsView.tsx` | Owner-scoped metadata-only plugin manifest registration, quarantine/review/enable/disable/revoke lifecycle with inline confirmations, no-code note, validation and loading/empty/error/offline states. |
@@ -56,8 +56,10 @@ as the API; all API paths are relative.
 | `app/CognitionView.tsx` | Cognition status (version/focus/pending/committed action), per-Agent autonomy switches for Dreaming/Cognitive/ModelCognition/Radar/WorldWatch/ToolCalling/MemoryExtraction (official Switch; all default off) with model prerequisite readiness/tool-calling-requires-model guidance, explicit optimistic Save/version/conflict/error/loading/paused/revoked/provider-pending states, and read-only Host loop opt-in info; typed loading/error/offline states. |
 | `app/TasksView.tsx` | Agent-scoped task list/detail, create plan validation, start/cancel confirmation, sequential checkpoint form, exact-scope approval request/cards with Approve/Reject/Revoke confirmations, conflict/expired states, and tool execution preflight + explicit confirmation with content/`isError` display. |
 | `app/ToolsView.tsx` | Read-only MCP tool catalog and reviewed-skill metadata/body viewer, tool grant list/issue/revoke with confirmation and explicit empty/disabled states; links to task-detail execution. |
-| `app/InboxView.tsx` | Durable Inbox list with message fields/receipts and Delivered-only Mark read without focus theft; loading/empty/error/offline states. |
-| `app/RadarView.tsx` | Owner/Agent-scoped Radar topic list/create (question, source classes, budgets, deadline, confidence, optional expiry, explicit opt-in default off), opt-in enable/pause with consequences, expired state, selected-topic discoveries with safe HTTPS links and hash/provenance fields, loading/empty/error/offline states. |
+| `app/InboxView.tsx` | Durable Inbox list with message fields/receipts and Delivered-only Mark read without focus theft; loading/empty/error/offline states; plus `CommunicationPanel` communication policy/notifications. |
+| `app/CommunicationPanel.tsx` | Owner/Agent-scoped communication policy form (default-off local-only copy, official Switch, timezone/quiet hours/daily limit/interval/value/channels/muted topics validation, inline confirmation, optimistic version/conflict/error states) and durable local notifications list with receipt/mark-read and loading/empty/error/offline states. |
+| `app/RadarView.tsx` | Owner/Agent-scoped richer Radar: reviewed Host source catalog, topic list/create/edit (question, source classes/source ids/search terms, budgets, deadline, confidence, optional expiry, opt-in default off, optimistic versioned edit and opt-in confirmations/conflicts), explicit no-browser-fetch copy, expired state, selected-topic discoveries with safe HTTPS links and hash/provenance fields, loading/empty/error/offline states. |
+| `app/WorkspaceView.tsx` | Owner/Agent-scoped workspace roots/grant registration/list/revoke with confirmations, file browser list/stat/read preview, bounded UTF-8 write with SHA-256/confirm, explicit allowlisted command execution with confirm/unavailable state, typed permission/escape/denial errors, loading/empty/error/offline states. |
 | `app/WorldView.tsx` | Owner/Agent-scoped World project list + bounded project id input, recall filters/list (status/value/validity/provenance/hash/derived-from/version), remember form matching server bounds, conflict/duplicate presentation, Get/Supersede/Delete confirmations with consequences, long-value wrapping and loading/empty/error/offline states. |
 | `app/EvolutionView.tsx` | Owner/Agent-scoped Evolution proposal list/create/detail (kind/title/rationale/64-hex source hash + optional browser SHA-256 helper), Approve/Reject/Revoke confirmations recording owner reviewer, Lab experiment start/list/detail/complete/abort with metrics, typed state conflicts and explicit no-auto-apply/install copy. |
 | `app/scopeValidation.ts` | Client-side relative resource path/prefix and resource-within-prefix validation matching the Host task/grant rules; local datetime input formatting. |
@@ -128,9 +130,20 @@ files unchanged).
    `POST .../tasks/{taskId}/tools/execute` only after running/grant/approval
    preflight and an explicit confirmation; results are rendered locally and
    never logged to console.
-7. `RadarView` loads `GET .../radar/topics` and selected-topic
+7. `RadarView` loads `GET .../radar/topics`, `GET .../radar/sources` (reviewed
+   Host catalog, host-only) and selected-topic
    `GET .../radar/discoveries?topicId=...`, creates topics via `POST .../radar/topics`
-   (explicit opt-in default off) and toggles opt-in via `POST .../opted-in`.
+   with source ids/search terms (explicit opt-in default off), edits via
+   `PUT .../radar/topics/{topicId}` with `expectedVersion` and toggles opt-in via
+   versioned `POST .../opted-in`; `InboxView` loads durable inbox plus
+   `GET .../communication/policy` and `GET .../communication/notifications`,
+   reviews/confirms policy `PUT` with `expectedVersion`, marks local
+   notifications read via `POST .../read` and never sends external messages or
+   opens OS popups. `WorkspaceView` loads `GET /api/workspace/roots`,
+   `GET .../workspace/grants`, `GET /api/workspace/commands`, registers roots/
+   grants (confirmations for revoke/write/execute) and posts bounded
+   `POST .../workspace/operations` read/list/stat/write/execute requests with
+   explicit write/execute confirmation and typed denial/error display.
    `WorldView` loads `GET .../world/projects` (new bounded distinct project list),
    recalls claims via `GET .../world/claims?projectId=...` and uses existing
    remember/get/supersede/delete routes with only documented body fields.
@@ -503,9 +516,23 @@ system prompt and restored after rollback, Skill Studio lifecycle denials,
 deterministic Lab checks/repeatability/no-auto-apply, dev-no-auth 403 denials,
 secret scans and Playwright desktop/mobile light/dark/reduced-motion/zh-CN plus
 loading/error/offline/conflict/denied states with 36 screenshots under
-`tests/contracts/SW-0071/screenshots/`. SW-0063 and SW-0070 screenshot
-baselines are intentionally refreshed for the new review panel and switches. The
-Docker end-to-end path is `node tests/contracts/SW-0032/runner.mjs`.
+`tests/contracts/SW-0071/screenshots/`. The SW-0072 communication/Radar/
+workspace browser contract is:
+
+```sh
+$env:PG_BIN='C:\Program Files\PostgreSQL\18\bin'
+node tests/contracts/SW-0072/runner.mjs
+```
+
+It covers migration 18, owner-authenticated communication policy/local delivery/
+notification read/limits/quiet hours/gating/audit fail-closed, workspace roots/
+grants/real filesystem/escape/junction/hash/execute/allowlist/audit, richer
+Radar source/search/version/loopback-fetch/autonomy/opt-in/pause/env gating,
+restart persistence, secret/body scans, and Playwright desktop/mobile light/dark/
+reduced-motion/zh-CN/320/390 with 19 screenshots under
+`tests/contracts/SW-0072/screenshots/`. SW-0063 and SW-0070 screenshot
+baselines are intentionally refreshed for the new review panel and switches.
+The Docker end-to-end path is `node tests/contracts/SW-0032/runner.mjs`.
 
 Not Run / not claimed: native MAUI/WebView, real Android WebView or iOS
 WKWebView, real OS IME/keyboard, device rotation, safe-area on a physical device,

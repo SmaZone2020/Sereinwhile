@@ -11,6 +11,7 @@ public enum RadarTopicError
     InvalidRequest,
     NotFound,
     Conflict,
+    VersionConflict,
 }
 
 public sealed record RadarTopicResult(RadarTopicError Error, ResearchTopic? Topic = null);
@@ -42,16 +43,20 @@ public sealed class PostgresRadarTopicStore : IAsyncDisposable
 
         await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken)
             .ConfigureAwait(false);
+        IReadOnlyList<string> sourceIds = topic.AllowedSourceIds ?? [];
+        IReadOnlyList<string> searchTerms = topic.SearchTerms ?? [];
         await using var insert = new NpgsqlCommand(
             """
             INSERT INTO sereinwhile.radar_topic (
                 owner_user_id, agent_id, topic_id, question, allowed_source_classes,
                 max_sources, max_discoveries, deadline, min_confidence, opted_in,
-                expires_at, last_explored_at, created_at, updated_at)
+                expires_at, last_explored_at, allowed_source_ids, search_terms,
+                version, created_at, updated_at)
             VALUES (
                 @owner, @agent, @topic, @question, @classes,
                 @maxSources, @maxDiscoveries, @deadline, @minConfidence, @optedIn,
-                @expiresAt, @lastExploredAt, @createdAt, @updatedAt)
+                @expiresAt, @lastExploredAt, @sourceIds, @searchTerms,
+                1, @createdAt, @updatedAt)
             ON CONFLICT (owner_user_id, agent_id, topic_id) DO NOTHING
             """,
             connection);
@@ -68,12 +73,21 @@ public sealed class PostgresRadarTopicStore : IAsyncDisposable
         insert.Parameters.AddWithValue("optedIn", topic.OptedIn);
         AddTimestamp(insert, "expiresAt", topic.ExpiresAt);
         AddTimestamp(insert, "lastExploredAt", topic.LastExploredAt);
+        AddJsonArray(insert, "sourceIds", sourceIds);
+        AddJsonArray(insert, "searchTerms", searchTerms);
         AddTimestamp(insert, "createdAt", now);
         AddTimestamp(insert, "updatedAt", now);
         int affected = await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return affected == 0
             ? new RadarTopicResult(RadarTopicError.Conflict)
-            : new RadarTopicResult(RadarTopicError.None, topic with { LastExploredAt = topic.LastExploredAt });
+            : new RadarTopicResult(
+                RadarTopicError.None,
+                topic with
+                {
+                    AllowedSourceIds = sourceIds,
+                    SearchTerms = searchTerms,
+                    Version = 1,
+                });
     }
 
     public async ValueTask<RadarTopicResult> GetAsync(
@@ -132,18 +146,29 @@ public sealed class PostgresRadarTopicStore : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
     }
 
+    public ValueTask<RadarTopicResult> SetOptedInAsync(
+        string ownerUserId,
+        Guid agentId,
+        Guid topicId,
+        bool optedIn,
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        SetOptedInAsync(ownerUserId, agentId, topicId, optedIn, now, expectedVersion: null, cancellationToken);
+
     public async ValueTask<RadarTopicResult> SetOptedInAsync(
         string ownerUserId,
         Guid agentId,
         Guid topicId,
         bool optedIn,
         DateTimeOffset now,
+        long? expectedVersion,
         CancellationToken cancellationToken)
     {
         if (!IsIdentifier(ownerUserId)
             || agentId == Guid.Empty
             || topicId == Guid.Empty
-            || now == default)
+            || now == default
+            || expectedVersion is < 1)
         {
             return new RadarTopicResult(RadarTopicError.InvalidRequest);
         }
@@ -153,10 +178,37 @@ public sealed class PostgresRadarTopicStore : IAsyncDisposable
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(
             IsolationLevel.ReadCommitted,
             cancellationToken).ConfigureAwait(false);
+        long? currentVersion;
+        await using (var selectVersion = new NpgsqlCommand(
+            """
+            SELECT version FROM sereinwhile.radar_topic
+            WHERE owner_user_id = @owner AND agent_id = @agent AND topic_id = @topic
+            FOR UPDATE
+            """,
+            connection,
+            transaction))
+        {
+            AddScope(selectVersion, ownerUserId, agentId, topicId);
+            object? value = await selectVersion.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            currentVersion = value is long version ? version : null;
+        }
+
+        if (currentVersion is null)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new RadarTopicResult(RadarTopicError.NotFound);
+        }
+
+        if (expectedVersion is not null && currentVersion.Value != expectedVersion.Value)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new RadarTopicResult(RadarTopicError.VersionConflict);
+        }
+
         await using (var update = new NpgsqlCommand(
             """
             UPDATE sereinwhile.radar_topic
-            SET opted_in = @optedIn, updated_at = @updatedAt
+            SET opted_in = @optedIn, version = version + 1, updated_at = @updatedAt
             WHERE owner_user_id = @owner AND agent_id = @agent AND topic_id = @topic
             """,
             connection,
@@ -165,12 +217,7 @@ public sealed class PostgresRadarTopicStore : IAsyncDisposable
             AddScope(update, ownerUserId, agentId, topicId);
             update.Parameters.AddWithValue("optedIn", optedIn);
             AddTimestamp(update, "updatedAt", now);
-            int affected = await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            if (affected == 0)
-            {
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                return new RadarTopicResult(RadarTopicError.NotFound);
-            }
+            await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
         ResearchTopic? topic;
@@ -190,6 +237,119 @@ public sealed class PostgresRadarTopicStore : IAsyncDisposable
         return topic is null
             ? new RadarTopicResult(RadarTopicError.NotFound)
             : new RadarTopicResult(RadarTopicError.None, topic);
+    }
+
+    public async ValueTask<RadarTopicResult> UpdateAsync(
+        string ownerUserId,
+        Guid agentId,
+        Guid topicId,
+        long expectedVersion,
+        ResearchTopic topic,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (!IsIdentifier(ownerUserId)
+            || agentId == Guid.Empty
+            || topicId == Guid.Empty
+            || expectedVersion < 1
+            || now == default
+            || topic is null
+            || topic.TopicId != topicId
+            || topic.AgentId != agentId
+            || !string.Equals(topic.OwnerUserId, ownerUserId, StringComparison.Ordinal)
+            || !ValidateTopic(topic)
+            || topic.Budget.Deadline <= now)
+        {
+            return new RadarTopicResult(RadarTopicError.InvalidRequest);
+        }
+
+        IReadOnlyList<string> sourceIds = topic.AllowedSourceIds ?? [];
+        IReadOnlyList<string> searchTerms = topic.SearchTerms ?? [];
+
+        await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted,
+            cancellationToken).ConfigureAwait(false);
+        long? currentVersion;
+        await using (var selectVersion = new NpgsqlCommand(
+            """
+            SELECT version FROM sereinwhile.radar_topic
+            WHERE owner_user_id = @owner AND agent_id = @agent AND topic_id = @topic
+            FOR UPDATE
+            """,
+            connection,
+            transaction))
+        {
+            AddScope(selectVersion, ownerUserId, agentId, topicId);
+            object? value = await selectVersion.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            currentVersion = value is long version ? version : null;
+        }
+
+        if (currentVersion is null)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new RadarTopicResult(RadarTopicError.NotFound);
+        }
+
+        if (currentVersion.Value != expectedVersion)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new RadarTopicResult(RadarTopicError.VersionConflict);
+        }
+
+        await using (var update = new NpgsqlCommand(
+            """
+            UPDATE sereinwhile.radar_topic
+            SET question = @question,
+                allowed_source_classes = @classes,
+                max_sources = @maxSources,
+                max_discoveries = @maxDiscoveries,
+                deadline = @deadline,
+                min_confidence = @minConfidence,
+                opted_in = @optedIn,
+                expires_at = @expiresAt,
+                allowed_source_ids = @sourceIds,
+                search_terms = @searchTerms,
+                version = version + 1,
+                updated_at = @updatedAt
+            WHERE owner_user_id = @owner AND agent_id = @agent AND topic_id = @topic
+            """,
+            connection,
+            transaction))
+        {
+            AddScope(update, ownerUserId, agentId, topicId);
+            update.Parameters.AddWithValue("question", topic.Question);
+            AddJsonArray(update, "classes", topic.AllowedSourceClasses);
+            update.Parameters.AddWithValue("maxSources", topic.Budget.MaxSources);
+            update.Parameters.AddWithValue("maxDiscoveries", topic.Budget.MaxDiscoveries);
+            AddTimestamp(update, "deadline", topic.Budget.Deadline);
+            update.Parameters.AddWithValue("minConfidence", topic.Budget.MinConfidence);
+            update.Parameters.AddWithValue("optedIn", topic.OptedIn);
+            AddTimestamp(update, "expiresAt", topic.ExpiresAt);
+            AddJsonArray(update, "sourceIds", sourceIds);
+            AddJsonArray(update, "searchTerms", searchTerms);
+            AddTimestamp(update, "updatedAt", now);
+            await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        ResearchTopic? updated;
+        await using (var select = new NpgsqlCommand(
+            $"{SelectColumns} WHERE owner_user_id = @owner AND agent_id = @agent AND topic_id = @topic",
+            connection,
+            transaction))
+        {
+            AddScope(select, ownerUserId, agentId, topicId);
+            await using NpgsqlDataReader reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            updated = await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                ? ReadTopic(reader, ownerUserId, agentId, topicId)
+                : null;
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return updated is null
+            ? new RadarTopicResult(RadarTopicError.NotFound)
+            : new RadarTopicResult(RadarTopicError.None, updated);
     }
 
     public async ValueTask MarkExploredAsync(
@@ -249,7 +409,8 @@ public sealed class PostgresRadarTopicStore : IAsyncDisposable
 
     private const string SelectColumns =
         "SELECT owner_user_id, agent_id, topic_id, question, allowed_source_classes::text, "
-        + "max_sources, max_discoveries, deadline, min_confidence, opted_in, expires_at, last_explored_at "
+        + "max_sources, max_discoveries, deadline, min_confidence, opted_in, expires_at, last_explored_at, "
+        + "allowed_source_ids::text, search_terms::text, version "
         + "FROM sereinwhile.radar_topic";
 
     private static ResearchTopic ReadTopic(
@@ -275,6 +436,8 @@ public sealed class PostgresRadarTopicStore : IAsyncDisposable
             reader.GetInt32(6),
             reader.GetFieldValue<DateTimeOffset>(7),
             reader.GetDouble(8));
+        IReadOnlyList<string> sourceIds = ReadStringList(reader.GetString(12), "source ids");
+        IReadOnlyList<string> searchTerms = ReadStringList(reader.GetString(13), "search terms");
         return new ResearchTopic(
             topicId,
             ownerUserId,
@@ -284,7 +447,23 @@ public sealed class PostgresRadarTopicStore : IAsyncDisposable
             budget,
             reader.GetBoolean(9),
             reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
-            reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11));
+            reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11),
+            sourceIds,
+            searchTerms,
+            reader.GetInt64(14));
+    }
+
+    private static IReadOnlyList<string> ReadStringList(string json, string label)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<IReadOnlyList<string>>(json, JsonOptions)
+                ?? Array.Empty<string>();
+        }
+        catch (JsonException)
+        {
+            throw new InvalidOperationException($"The stored Radar topic {label} are invalid.");
+        }
     }
 
     private static bool ValidateTopic(ResearchTopic topic) =>
@@ -296,12 +475,35 @@ public sealed class PostgresRadarTopicStore : IAsyncDisposable
         && topic.AllowedSourceClasses is not null
         && topic.AllowedSourceClasses.Count is > 0 and <= 16
         && topic.AllowedSourceClasses.All(value => !string.IsNullOrWhiteSpace(value) && value.Length <= 128)
+        && ValidateSourceIds(topic.AllowedSourceIds)
+        && ValidateSearchTerms(topic.SearchTerms)
         && topic.Budget is not null
         && topic.Budget.MaxSources is > 0 and <= 32
         && topic.Budget.MaxDiscoveries is > 0 and <= 200
         && topic.Budget.Deadline != default
         && double.IsFinite(topic.Budget.MinConfidence)
         && topic.Budget.MinConfidence is >= 0 and <= 1;
+
+    private static bool ValidateSourceIds(IReadOnlyList<string>? values) =>
+        values is null
+        || (values.Count <= 32
+            && values.All(value => !string.IsNullOrWhiteSpace(value)
+                && value.Length <= 128
+                && value.All(character => char.IsAsciiLetterOrDigit(character)
+                    || character is '-' or '_' or '.')));
+
+    private static bool ValidateSearchTerms(IReadOnlyList<string>? values) =>
+        values is null
+        || (values.Count <= 16
+            && values.All(value => !string.IsNullOrWhiteSpace(value)
+                && value.Length <= 64
+                && !value.Any(char.IsControl)));
+
+    private static void AddJsonArray(NpgsqlCommand command, string name, IReadOnlyList<string> values) =>
+        command.Parameters.Add(new NpgsqlParameter(name, NpgsqlDbType.Jsonb)
+        {
+            Value = JsonSerializer.Serialize(values, JsonOptions),
+        });
 
     private static void AddScope(NpgsqlCommand command, string ownerUserId, Guid agentId, Guid topicId)
     {

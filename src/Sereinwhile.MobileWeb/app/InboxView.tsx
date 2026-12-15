@@ -13,6 +13,7 @@ import {
   type ChatAgent,
   type InboxItem,
 } from "./api";
+import { CommunicationPanel } from "./CommunicationPanel";
 import { errorCode, errorMessageFor, isAbortError } from "./errors";
 import { formatDateTime, locale } from "./i18n";
 import type { OwnerSection } from "./OwnerNav";
@@ -60,7 +61,13 @@ export function InboxView({
     >
       <AgentScopeGate scope={scope}>
         {(agent) => (
-          <InboxPanel key={agent.agentId} agent={agent} layout={layout} />
+          <div
+            key={agent.agentId}
+            className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]"
+          >
+            <InboxPanel agent={agent} layout={layout} />
+            <CommunicationPanel agent={agent} layout={layout} />
+          </div>
         )}
       </AgentScopeGate>
     </OwnerScopedShell>

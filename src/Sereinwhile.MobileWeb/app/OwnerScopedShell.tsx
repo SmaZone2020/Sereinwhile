@@ -47,7 +47,8 @@ interface OwnerScopedShellProps {
     | "mind"
     | "prompts"
     | "plugins"
-    | "skills";
+    | "skills"
+    | "workspace";
   title: string;
   onNavigate: (section: OwnerSection) => void;
   onLogout: () => void;

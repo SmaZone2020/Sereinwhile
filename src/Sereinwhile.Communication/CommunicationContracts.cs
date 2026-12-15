@@ -127,3 +127,26 @@ public interface ICommunicationChannel
 }
 
 public sealed class CommunicationChannelException(string message) : Exception(message);
+
+/// <summary>
+/// Explicitly supported proactive channels and the default opt-out policy. The
+/// local channel only records an in-app notification; it never opens a window,
+/// steals focus or performs an external network call.
+/// </summary>
+public static class CommunicationPolicyDefaults
+{
+    public const string LocalInboxChannel = "local-inbox";
+
+    public static IReadOnlyList<string> SupportedChannels { get; } = [LocalInboxChannel];
+
+    public static CommunicationPolicy Default { get; } = new(
+        PolicyVersion: "0",
+        ProactiveEnabled: false,
+        TimeZone: TimeZoneInfo.Utc,
+        QuietHours: null,
+        DailyLimit: 3,
+        MinimumInterval: TimeSpan.FromMinutes(60),
+        MinimumValue: 0.55,
+        AllowedChannels: [LocalInboxChannel],
+        MutedTopics: []);
+}

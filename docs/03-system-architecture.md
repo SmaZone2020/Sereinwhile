@@ -70,6 +70,10 @@ Temporal Engine 归属 Runtime；Radar 归属感知/Discovery；Evolution Engine
 
 模型工具调用与自动记忆提取作为 Host 应用服务运行：工具调用运行复用现有任务/工具授权/审批与 MCP 执行边界，要求 owner 认证触发、Host 环境选择加入、逐 Agent 开关与 `Available` 状态；模型仅输出严格 JSON 提案，Host 预检后才可能自动执行已授权 `ReadOnly` 工具，外部/变更类调用只创建审批卡且必须经既有任务工具执行路径由所有者批准后执行。记忆提取为独立有界后台循环，通过现有模型执行授权/预算/账本边界产生仅待审核的 `Pending` 候选并带聊天/周期来源，绝不自动提交记忆或画像事实；所有者通过 owner 认证 API/UI 审核/忽略/删除或关闭逐 Agent 开关。两者均不记录私有推理、prompt/响应正文或密钥。
 
+## SW-0072 边界注记
+
+沟通策略/本地通知、更丰富的 Radar 来源与工作区操作作为 Host 应用服务运行于新增有序迁移 `18:communication-workspace-radar`：Communication 评估复用 `InboxService` 的确定性价值公式与规则，以持久化回执历史执行免打扰（跨午夜/时区）、每日上限、最小间隔、阈值、静音、过期、去重、默认关闭、Agent 暂停/撤销与渠道授权检查；唯一显式渠道 `local-inbox` 仅在 Sereinwhile 内写入持久化本地通知与投递回执，不弹系统通知、不抢焦点、不访问外部网络，未新增后台主动生成循环（评估由所有者显式触发且策略默认关闭）。Radar 增加 Host 已审核来源目录与每主题受限 source id/搜索词、乐观版本更新与审计，保持 HTTPS/Host 白名单/自主开关/Agent Available/opt-in/后台循环 env 门控；`SEREINWHILE_RADAR_ALLOW_LOOPBACK=1` 仅显式允许测试用回环 HTTP feed，浏览器绝不抓取。Workspace 注册所有者根目录并签发 owner/Agent 受限前缀、操作、过期与可撤销授权，实际读写/列表/状态/原子写入在打开与重命名前重新检查路径与符号链接/junction/重解析点并拒绝密钥类文件名/二进制/超限/穿越，全部操作要求审计；Execute 仅通过 Host 配置的命名白名单命令运行（无 shell、最小环境、授权根内 cwd、超时/输出上限），未配置时经真实授权路径后失败关闭 `WorkspaceExecutionUnavailable`。Device Runtime 配对/远程桥接仍不在本轮范围。详细契约见 API_CONTRACT 与 DATABASE_SCHEMA。
+
 ## SW-0071 边界注记
 
 插件清单/生命周期、Mind/Journal、Prompt Studio、Skill Studio 与 Lab 评估作为 Host 应用服务运行于新增有序迁移 `17:plugins-studios`：插件仅保存/审核元数据并执行 quarantine/reviewed/rejected/enabled/disabled/revoked 生命周期，Host 不加载、解析或执行任何插件代码，也不因注册/审核授予能力；Mind/Journal、Prompt Studio、Skill Studio 与 Lab 运行均按 owner/Agent 隔离（插件按 owner 隔离），所有管理读写使用 owner 认证（dev no-auth 失败关闭 403）并对变更写必需审计（不可用则失败关闭）。Prompt Studio 激活仅将已审核英文提示词作为低优先级补充块附加到对应 Agent 的聊天系统提示词，不替换 Constitution/宿主策略/权限/预算；无可激活提示词时聊天默认行为不变。Lab 仅运行确定性本地检查并保存哈希/结果，不调用模型或网络，不自动激活/应用任何目标。详细契约见 API_CONTRACT 与 DATABASE_SCHEMA。

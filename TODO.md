@@ -582,7 +582,7 @@ packaging that the wizard consumes.
 
 ### Round 14 — Communication, exploration and workspace depth (P1)
 
-- [ ] **SW-0072 — Proactive channels/policy, richer Radar, workspace operations.**
+- [x] **SW-0072 — Proactive channels/policy, richer Radar, workspace operations.**
   Wire CommunicationPolicy evaluation (quiet hours, daily limits, value
   threshold, deferral) and at least one explicit local notification channel;
   add richer reviewed Radar sources/search and per-topic controls; add
@@ -590,6 +590,46 @@ packaging that the wizard consumes.
   rechecks and audit (Device Runtime boundary kept separate). Acceptance:
   background behavior opt-in/budgeted/pausable; workspace escapes denied and
   tested.
+  Status: Done (2026-12-15; supervisor re-ran quality and SW-0072 runner including browser phase).
+  Evidence: migration `18:communication-workspace-radar`
+  (`0009-communication-workspace-radar.sql`) adds durable `communication_policy`,
+  `communication_evaluation`, `communication_receipt`, local-only
+  `local_notification`, owner `workspace_root`/owner-Agent `workspace_grant`,
+  Radar `allowed_source_ids`/`search_terms`/`version` and `communication`/
+  `workspace` audit categories; old migrations untouched; SW-0056/SW-0057
+  catalog counts updated to 18. Communication policy/evaluate/notifications/
+  receipts/evaluations endpoints use owner management auth (401/dev-no-auth 403
+  fail-closed), optimistic versioning, timezone/quiet-hour/limit/value/channel/
+  muted validation, required audit fail-closed and deterministic evaluation
+  (cross-midnight/timezone quiet hours, daily limit, minimum interval, value,
+  muted, expired, duplicate, default-off, paused/revoked, unauthorized-channel
+  no-delivery; explicit local-inbox channel records notification + receipt only
+  in-app; no OS popup/network/background loop). Radar reviewed source catalog,
+  source-id/search-term selection, versioned update/opt-in, explicit loopback
+  HTTP test opt-in, loopback fixture/allowlist/host filtering and autonomy/
+  opt-in/paused/env gating. Workspace root/grant CRUD + real filesystem
+  read/write/list/stat (UTF-8 64 KiB, atomic write with expected SHA-256,
+  symlink/junction/reparse/secret/traversal/absolute/control/out-of-prefix/
+  expired/revoked/state/wrong-Agent fail-closed with no side effects) and
+  authorization-backed allowlisted command Execute (no shell, minimal env,
+  cwd/prefix/link rechecks, timeout/output caps, `WorkspaceExecutionUnavailable`
+  when no host catalog); every operation audited fail-closed. UI extends Inbox
+  policy/local notifications, Radar source/search/edit controls and adds
+  Workspace view to desktop sidebar/mobile overflow with shared Agent selector,
+  confirmations/states, en/zh-CN parity, 51 pins unchanged. Verified in working
+  tree: `node scripts/quality.mjs` (all checks passed, 51 pins, 37 locale
+  sections), `node tests/contracts/SW-0072/runner.mjs` with `PG_BIN` (C# checks,
+  backend/restart/secret-scan + Playwright using system Chrome fallback, 19
+  tracked screenshots), SW-0056, SW-0057, SW-0058, SW-0017 and SW-0014-postgres
+  runners passed. Not Run: existing owner-shell browser suites SW-0062/0063/
+  0064/0065/0070/0071/0075/SW-0017 browser/SW-0061 (Python Playwright browser
+  binary absent here; intentional sidebar/mobile-overflow nav screenshot
+  baselines may need refresh when rerun), native shells/real OS keyboard-IME/
+  physical safe areas/screen reader/high-contrast/200% zoom (SW-0073),
+  Docker/SW-0032, live/paid calls, release packaging (SW-0074).
+  Supervisor attention: review migration 18/API/UI diff, SW-0072 runner +
+  screenshots, and whether to refresh nav-affected screenshot baselines for
+  existing browser suites.
 
 ### Round 15 — Native, accessibility and release polish (P1/P2)
 

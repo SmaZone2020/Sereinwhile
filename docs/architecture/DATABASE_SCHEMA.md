@@ -1,6 +1,6 @@
 # Database Schema
 
-Status: current on local `main` after SW-0071 working tree (adds tracked SQL migration `17:plugins-studios` creating `plugin_record`, `mind_snapshot`, `mind_journal_entry`, `prompt_version`, `skill_record` and `lab_evaluation_run`; after SW-0075 migration `16:tool-memory-autonomy` and SW-0070 autonomy/motivation tables, plus host audit, persisted chat images, owner auth, retention, Option A reconciliation and merged SW-0037 completion-draft table).
+Status: current on local `main` after SW-0072 working tree (adds tracked SQL migration `18:communication-workspace-radar` creating `communication_policy`, `communication_evaluation`, `communication_receipt`, `local_notification`, `workspace_root` and `workspace_grant`, extending `radar_topic` with `allowed_source_ids`/`search_terms`/`version`, and adding `communication`/`workspace` audit categories; after SW-0071 migration `17:plugins-studios`, SW-0075 migration `16:tool-memory-autonomy`, SW-0070 autonomy/motivation tables, host audit, persisted chat images, owner auth, retention, Option A reconciliation and merged SW-0037 completion-draft table).
 
 Owner: `Sereinwhile.Persistence`, through `AgentControlDbContext`. Source of truth:
 
@@ -42,6 +42,12 @@ This document describes the schema the migrations actually create. If this docum
 | Prompt Studio (SW-0071, SQL-managed) | `prompt_version` | owner/Agent/name/version |
 | Skill Studio (SW-0071, SQL-managed) | `skill_record` | owner/Agent/name/version |
 | Lab evaluations (SW-0071, SQL-managed) | `lab_evaluation_run` | owner/Agent/run |
+| Communication policy (SW-0072, SQL-managed) | `communication_policy` | owner/Agent |
+| Communication evaluations (SW-0072, SQL-managed) | `communication_evaluation` | owner/Agent/evaluation |
+| Communication receipts (SW-0072, SQL-managed) | `communication_receipt` | owner/Agent/receipt |
+| Local notifications (SW-0072, SQL-managed) | `local_notification` | owner/Agent/notification; unique message/dedupe per owner/Agent |
+| Workspace roots (SW-0072, SQL-managed) | `workspace_root` | owner/workspace id |
+| Workspace grants (SW-0072, SQL-managed) | `workspace_grant` | owner/Agent/grant |
 | Control plane | `agent_instance`, `agent_grant`, `agent_budget_allocation`, `agent_command_receipt`, `agent_audit_event` | composite keys, except audit |
 | Budget ledger | `budget_partition`, `budget_reservation`, `budget_usage_receipt` | partition composite, reservation id, receipt = reservation id |
 | Chat | `conversation`, `chat_message`, `chat_message_source`, `chat_turn` | composite, except turn |
@@ -72,7 +78,7 @@ Purpose: ordered tracking record for every SQL-managed Host schema migration. EF
 | `checksum` | text | no | 64-hex SHA-256 of the embedded SQL normalized to LF |
 | `applied_at` | timestamptz | no | UTC time the migration was recorded |
 
-- Catalog order: `1:owner-auth`, `2:memory`, `3:profile`, `4:world`, `5:tasks`, `6:evolution`, `7:radar`, `8:cognition`, `9:outbox`, `10:inbox`, `11:scheduler`, `12:host-audit`, `13:chat-images`, `14:autonomy-settings`, `15:cognitive-motivation`, `16:tool-memory-autonomy`, `17:plugins-studios`.
+- Catalog order: `1:owner-auth`, `2:memory`, `3:profile`, `4:world`, `5:tasks`, `6:evolution`, `7:radar`, `8:cognition`, `9:outbox`, `10:inbox`, `11:scheduler`, `12:host-audit`, `13:chat-images`, `14:autonomy-settings`, `15:cognitive-motivation`, `16:tool-memory-autonomy`, `17:plugins-studios`, `18:communication-workspace-radar`.
 - The runner serializes concurrent starters with a PostgreSQL session advisory lock. Existing rows are verified by version, name and checksum; unknown/newer rows, name/checksum mismatches, missing lower versions before a recorded later version, duplicate/out-of-order plans and failed scripts all fail closed. A failed script writes no record and its own `BEGIN/COMMIT` rolls back its DDL.
 - An already-populated volume without `schema_migration` (previous Host/Admin startup) is adopted safely: each idempotent embedded script runs once, existing tables/data are left intact (`IF NOT EXISTS` only), then the rows are recorded. Existing EF chat migrations are not rewritten and their history is not modified.
 
@@ -338,6 +344,38 @@ Durable deterministic Lab evaluation results. Stores only hashes, checks and typ
 | `checks` | jsonb | no | array <=16 `{id, passed, detail}` checks (currently six) |
 | `passed`, `status` | boolean / text | no | `Passed`/`Failed` consistent with `passed` |
 | `evaluator_version`, `created_at` | text / timestamptz | no | `deterministic-lab-v1`; UTC; index owner/Agent/time |
+
+### 2.0h Communication, Radar additions and workspace tables (SW-0072)
+
+Created by the forward-only embedded SQL `src/Sereinwhile.Persistence/Sql/0009-communication-workspace-radar.sql` and tracked as migration `18:communication-workspace-radar`. Old migrations are untouched. Audit category check adds `communication` and `workspace`. No OS popup, external channel, secret, prompt, private reasoning or absolute workspace root path is stored by these tables.
+
+#### `sereinwhile.communication_policy`
+
+Owner/Agent proactive policy; absent row means default off (`version 0`). Columns: `owner_user_id`/`agent_id` composite PK with FK to `agent_instance` cascade; `proactive_enabled` default false; `time_zone` (1-128); nullable paired `quiet_start`/`quiet_end` `HH:mm` (must both be present and differ); `daily_limit` 0-100 default 3; `minimum_interval_minutes` 0-10080 default 60; `minimum_value` 0-1 default 0.55; `allowed_channels` jsonb 1-16 entries default `["local-inbox"]`; `muted_topics` jsonb <=64; optimistic `version` >=1; `created_at`/`updated_at` with `updated_at >= created_at`.
+
+#### `sereinwhile.communication_evaluation`
+
+Durable bounded evaluation log: owner/Agent/evaluation id PK, `message_id`, `dedupe_key` (1-256), `decision` `Send|Defer|Digest|Inbox|Suppress`, `value` 0-1, `reason` 1-128, nullable `defer_until` (required only for Defer), `policy_version` >=0, bounded `message_json` object <=32 KB, `evaluated_at`; owner/Agent indexes by time/message/dedupe; FK to `agent_instance` cascade. Messages include bounded title/body/evidence metadata only (owner-scoped); no external delivery side effect.
+
+#### `sereinwhile.communication_receipt`
+
+Delivery receipt: owner/Agent/receipt id PK, `message_id`, `channel` 1-64, `policy_version`, `status` `Delivered|Failed|Suppressed`, `attempts` 0-16, nullable `reason` 1-128, `at`; FK cascade to `agent_instance`. Only the explicit local channel records `Delivered` here.
+
+#### `sereinwhile.local_notification`
+
+Explicit `local-inbox` in-app notification: owner/Agent/notification id PK, unique `(owner, agent, message_id)` and `(owner, agent, dedupe_key)`, `receipt_id` FK to `communication_receipt` cascade, `channel='local-inbox'`, `policy_version`, `kind` (InboxItemKind names), bounded `title`/`body`/`evidence_refs`/`topic`, `status` `Delivered|Read`, `created_at`, nullable `read_at`; owner/Agent cascade. No OS notification or focus operation exists.
+
+#### `sereinwhile.radar_topic` additions
+
+Migration 18 adds `allowed_source_ids` jsonb array <=32 default `[]`, `search_terms` jsonb array <=16 default `[]` and optimistic `version` bigint >=1 default 1; existing topics remain valid.
+
+#### `sereinwhile.workspace_root`
+
+Owner-registered workspace root: `(owner_user_id, workspace_id)` PK (`workspace_id` safe slug 1-64), `root_path` 1-1024 absolute path, `allowed_prefixes` jsonb 1-32, `allowed_operations` jsonb 1-3 (`Read|Write|Execute` values), `state` `Active|Locked|Offline` default Active, optimistic `version` >=1, `created_at`/`updated_at`, nullable `revoked_at`; `updated_at >= created_at`.
+
+#### `sereinwhile.workspace_grant`
+
+Owner/Agent revocable grant narrowing a root: `(owner_user_id, agent_id, grant_id)` PK, `workspace_id` FK to `workspace_root` (restrict delete), `relative_prefixes` jsonb 1-32, `operations` jsonb 1-3, `issued_at`, nullable `expires_at` (`expires_at > issued_at`), nullable `revoked_at`, optimistic `version` >=1; FK to `agent_instance` cascade; owner/Agent/workspace index. Paths are relative; no absolute root path is stored on grants.
 
 ### 2.1 Control plane
 
@@ -1069,6 +1107,8 @@ Purpose: an isolated lab experiment bound to an approved proposal.
   - Chat: unique `(owner_user_id, conversation_id, idempotency_key)`.
 
 ## 4. Migration order
+
+SW-0072 appends ordered SQL migration `18:communication-workspace-radar` after `17:plugins-studios`; it adds the six communication/workspace tables, extends `radar_topic` with nullable-default new columns and extends the audit category constraint. Existing data is preserved; new tables cascade from `agent_instance` (workspace roots are owner-scoped and referenced by grants).
 
 Migrations are additive and append-only in schema terms. Each EF migration has a `Down`, but the Host calls `MigrateAsync` (forward) at startup and the Admin CLI applies the same forward path; there is no automatic rollback. The one data-changing EF migration is `AddPendingTurnUniqueness`, described below. After the six EF migrations below, the tracked SQL catalog runs in the version order documented in section 2.0 (versions 1-17 including SW-0070 `autonomy-settings`/`cognitive-motivation`, SW-0075 `tool-memory-autonomy` and SW-0071 `plugins-studios`); new SQL-managed schemas must be appended as new catalog versions (never by editing an applied script, which fails the checksum check).
 

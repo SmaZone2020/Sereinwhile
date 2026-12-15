@@ -202,13 +202,19 @@ public sealed class WorkspaceRuntime
         return normalized.ToArray();
     }
 
-    private static bool TryNormalizeRelative(string? path, out string normalized, out string reason)
+    public static bool TryNormalizeRelative(string? path, out string normalized, out string reason)
     {
         normalized = string.Empty;
         reason = string.Empty;
         if (string.IsNullOrWhiteSpace(path) || path.Length > 1_024)
         {
             reason = "empty or oversized path";
+            return false;
+        }
+
+        if (path.Any(char.IsControl))
+        {
+            reason = "control character in path";
             return false;
         }
 
@@ -226,7 +232,8 @@ public sealed class WorkspaceRuntime
                 || segment is "." or ".."
                 || segment.EndsWith(' ')
                 || segment.EndsWith('.')
-                || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || segment.IndexOfAny(['<', '>', ':', '"', '|', '?', '*']) >= 0)
             {
                 reason = "invalid or escaping segment";
                 return false;

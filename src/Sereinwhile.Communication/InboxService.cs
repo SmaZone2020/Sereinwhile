@@ -483,20 +483,24 @@ public sealed class InboxService
 
     private static bool IsUnit(double value) => double.IsFinite(value) && value is >= 0 and <= 1;
 
-    private static bool ValidatePolicy(CommunicationPolicy policy)
+    public static bool ValidatePolicy(CommunicationPolicy policy)
     {
-        return !string.IsNullOrWhiteSpace(policy.PolicyVersion)
+        return policy is not null
+            && !string.IsNullOrWhiteSpace(policy.PolicyVersion)
             && policy.PolicyVersion.Length <= 128
             && policy.TimeZone is not null
             && policy.DailyLimit is >= 0 and <= 100
             && policy.MinimumInterval >= TimeSpan.Zero
+            && policy.MinimumInterval <= TimeSpan.FromDays(7)
             && double.IsFinite(policy.MinimumValue)
             && policy.MinimumValue is >= 0 and <= 1
+            && (policy.QuietHours is null || policy.QuietHours.Start != policy.QuietHours.End)
             && policy.AllowedChannels is not null
             && policy.AllowedChannels.Count is > 0 and <= 16
             && policy.AllowedChannels.All(value => !string.IsNullOrWhiteSpace(value) && value.Length <= 64)
             && policy.MutedTopics is not null
-            && policy.MutedTopics.Count <= 64;
+            && policy.MutedTopics.Count <= 64
+            && policy.MutedTopics.All(value => !string.IsNullOrWhiteSpace(value) && value.Length <= 256);
     }
 
     private Dictionary<Guid, InboxItem> Items(OwnerKey key)

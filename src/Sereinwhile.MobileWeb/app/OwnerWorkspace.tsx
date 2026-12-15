@@ -38,6 +38,7 @@ import { RealMobileShell, type MobileView } from "./RealMobileShell";
 import { SkillStudioView } from "./SkillStudioView";
 import { useChatWorkspace } from "./useChatWorkspace";
 import { WorldView } from "./WorldView";
+import { WorkspaceView } from "./WorkspaceView";
 
 interface OwnerWorkspaceProps {
   layout: ChatLayout;
@@ -160,7 +161,8 @@ export function OwnerWorkspace({
     section === "mind" ||
     section === "prompts" ||
     section === "plugins" ||
-    section === "skills"
+    section === "skills" ||
+    section === "workspace"
   ) {
     const scope: OwnerScopeData = {
       agents: workspace.agents,
@@ -216,6 +218,9 @@ export function OwnerWorkspace({
     }
     if (section === "skills") {
       return <SkillStudioView {...common} />;
+    }
+    if (section === "workspace") {
+      return <WorkspaceView {...common} />;
     }
     return <EvolutionView {...common} />;
   }

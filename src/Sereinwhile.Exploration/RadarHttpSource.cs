@@ -12,7 +12,8 @@ public sealed record RadarFeedOptions(
     Uri FeedUrl,
     double Confidence = 0.75,
     int MaxBytes = 1_000_000,
-    TimeSpan? Timeout = null);
+    TimeSpan? Timeout = null,
+    bool AllowLoopbackHttp = false);
 
 /// <summary>
 /// Bounded read-only HTTPS feed source for Radar. It reads RSS 2.0, Atom and JSON
@@ -45,7 +46,7 @@ public sealed class RadarHttpSource : IExplorationSource
             || options.SourceClass.Length > 128
             || options.FeedUrl is null
             || !options.FeedUrl.IsAbsoluteUri
-            || options.FeedUrl.Scheme != Uri.UriSchemeHttps
+            || !IsAllowedFeedUri(options.FeedUrl, options.AllowLoopbackHttp)
             || !string.IsNullOrEmpty(options.FeedUrl.UserInfo)
             || !double.IsFinite(options.Confidence)
             || options.Confidence is < 0 or > 1
@@ -75,7 +76,9 @@ public sealed class RadarHttpSource : IExplorationSource
         ArgumentNullException.ThrowIfNull(topic);
         if (!topic.OptedIn
             || topic.AllowedSourceClasses is null
-            || !topic.AllowedSourceClasses.Contains(SourceClass, StringComparer.Ordinal))
+            || !topic.AllowedSourceClasses.Contains(SourceClass, StringComparer.Ordinal)
+            || (topic.AllowedSourceIds is { Count: > 0 }
+                && !topic.AllowedSourceIds.Contains(SourceId, StringComparer.Ordinal)))
         {
             return Array.Empty<DiscoveryCandidate>();
         }
@@ -97,7 +100,7 @@ public sealed class RadarHttpSource : IExplorationSource
 
             Uri? finalUri = response.RequestMessage?.RequestUri;
             if (finalUri is null
-                || finalUri.Scheme != Uri.UriSchemeHttps
+                || !IsAllowedFeedUri(finalUri, _options.AllowLoopbackHttp)
                 || !string.IsNullOrEmpty(finalUri.UserInfo)
                 || !IsHostAllowed(_policy, finalUri))
             {
@@ -139,7 +142,14 @@ public sealed class RadarHttpSource : IExplorationSource
         IReadOnlyList<FeedItem> items,
         DateTimeOffset now)
     {
-        string[] terms = Tokenize(topic.Question);
+        string[] terms = topic.SearchTerms is { Count: > 0 }
+            ? topic.SearchTerms
+                .Where(term => !string.IsNullOrWhiteSpace(term))
+                .Select(term => term.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(16)
+                .ToArray()
+            : Tokenize(topic.Question);
         var candidates = new List<DiscoveryCandidate>();
         var seenUrls = new HashSet<string>(StringComparer.Ordinal);
         foreach (FeedItem item in items)
@@ -155,7 +165,7 @@ public sealed class RadarHttpSource : IExplorationSource
             }
 
             if (!Uri.TryCreate(_options.FeedUrl, item.Link.Trim(), out Uri? url)
-                || url.Scheme != Uri.UriSchemeHttps
+                || !IsAllowedFeedUri(url, _options.AllowLoopbackHttp)
                 || !string.IsNullOrEmpty(url.UserInfo)
                 || !IsHostAllowed(_policy, url))
             {
@@ -441,6 +451,14 @@ public sealed class RadarHttpSource : IExplorationSource
             && (host.Equals(suffix, StringComparison.OrdinalIgnoreCase)
                 || host.EndsWith("." + suffix, StringComparison.OrdinalIgnoreCase)));
     }
+
+    private static bool IsAllowedFeedUri(Uri uri, bool allowLoopbackHttp) =>
+        uri.Scheme == Uri.UriSchemeHttps
+        || (allowLoopbackHttp
+            && uri.Scheme == Uri.UriSchemeHttp
+            && (uri.Host.Equals("127.0.0.1", StringComparison.Ordinal)
+                || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("::1", StringComparison.Ordinal)));
 
     private sealed record FeedItem(
         string? Link,

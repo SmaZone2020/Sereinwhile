@@ -70,7 +70,8 @@ public sealed class RadarHostedService : BackgroundService
                     feed,
                     Confidence: 0.75,
                     MaxBytes: 1_000_000,
-                    Timeout: TimeSpan.FromSeconds(10))))
+                    Timeout: TimeSpan.FromSeconds(10),
+                    AllowLoopbackHttp: configuration.RadarAllowLoopbackHttp)))
             .ToArray();
     }
 

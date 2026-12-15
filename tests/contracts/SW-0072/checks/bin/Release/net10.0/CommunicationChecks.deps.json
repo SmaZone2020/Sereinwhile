@@ -1,0 +1,67 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "CommunicationChecks/1.0.0": {
+        "dependencies": {
+          "Sereinwhile.Communication": "1.0.0",
+          "Sereinwhile.Exploration": "1.0.0",
+          "Sereinwhile.Workspace": "1.0.0"
+        },
+        "runtime": {
+          "CommunicationChecks.dll": {}
+        }
+      },
+      "Sereinwhile.Communication/1.0.0": {
+        "runtime": {
+          "Sereinwhile.Communication.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "Sereinwhile.Exploration/1.0.0": {
+        "runtime": {
+          "Sereinwhile.Exploration.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "Sereinwhile.Workspace/1.0.0": {
+        "runtime": {
+          "Sereinwhile.Workspace.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "CommunicationChecks/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Sereinwhile.Communication/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Sereinwhile.Exploration/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Sereinwhile.Workspace/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

@@ -1,7 +1,69 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0071 committed on local main; supervisor verified)
-Updated by: supervised Round 14 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0072 committed on local main; supervisor verified)
+Updated by: supervised Round 15 implementation, verified by supervisor
+
+## SW-0072 communication, richer Radar and workspace operations (2026-12-15)
+
+Committed locally on `main`; no push/tag/release. Supervisor re-ran
+`node scripts/quality.mjs` and `node tests/contracts/SW-0072/runner.mjs`
+(all deterministic C#/backend/restart/browser phases passed, 19 screenshots).
+No Git identity change, `.env`/`certs/` edit, Docker volume destruction,
+live/paid/external call or background loop was added.
+
+- **Migration 18 (`communication-workspace-radar`, `0009-communication-workspace-radar.sql`):**
+  adds `communication_policy`, `communication_evaluation`,
+  `communication_receipt`, `local_notification`, `workspace_root` and
+  `workspace_grant`; extends `radar_topic` with `allowed_source_ids`,
+  `search_terms` and `version`; extends `host_audit_event` categories with
+  `communication`/`workspace`. Existing migrations untouched; SW-0056/SW-0057
+  expected catalog counts are now 18.
+- **Communication:** owner-authenticated/audited policy GET/PUT (default off,
+  timezone/quiet hours/daily limit/interval/value/local-inbox allowlist/muted
+  topics, optimistic version), evaluate endpoint reusing deterministic
+  `InboxService` evaluation with durable receipt history, durable evaluation
+  log, explicit `local-inbox` channel writing only an in-app
+  `local_notification` + `Delivered` receipt (no OS popup, focus theft or
+  network), notification list/read, evaluations/receipts list, duplicate/
+  default-off/paused/revoked/unauthorized-channel suppression and deferral.
+  No background communication loop is implemented; evaluation is explicitly
+  triggered and policy default-off.
+- **Radar:** reviewed source catalog endpoint, per-topic bounded source ids and
+  search terms, owner-auth guards, versioned update/opt-in (409 conflict),
+  audit update, explicit `SEREINWHILE_RADAR_ALLOW_LOOPBACK=1` dev/test opt-in
+  for loopback HTTP feeds only; HTTPS/allowlist/Host loop/per-Agent autonomy/
+  Available/opt-in gating remains. Browser never fetches sources.
+- **Workspace:** owner root registration/update/revoke and owner/Agent grant
+  issue/revoke (subset prefixes/operations, optional bounded expiry, optimistic
+  version, required audit), real read/list/stat/atomic UTF-8 write (64 KiB,
+  expected SHA-256 overwrite guard) and authorization-backed allowlisted
+  Execute via strict `SEREINWHILE_WORKSPACE_COMMANDS_FILE` (no shell, cleared
+  env, cwd/prefix/link rechecks, timeout/output caps; unavailable typed error
+  when unconfigured). Evidence: real path rechecks reject symlinks/junctions/
+  reparse points in any segment plus traversal/absolute/control/NUL/out-of-
+  prefix/secret names/expired/revoked/state/wrong-Agent with no side effects;
+  every operation audited fail-closed when audit storage is unavailable.
+  Remaining risk: path rechecks are not an OS handle-relative race-free
+  primitive (future native Device Runtime); writes are text-only, with no
+  delete/rename/directory-creation/streaming.
+- **UI:** Inbox adds communication policy/local notifications; Radar adds
+  reviewed source catalog + source ids/search terms create/edit/opt-in;
+  Workspace view (desktop sidebar + mobile overflow, six bottom-nav targets
+  unchanged) covers roots/grants/list/read/write-confirm/execute-confirm/revoke
+  with explicit permission/denial/loading/empty/error/offline/zh-CN states.
+  Existing 51 pinned beUI components only; no vendor/pin/exception changes.
+- **Evidence:** `node tests/contracts/SW-0072/runner.mjs` with `PG_BIN` passed
+  all phases (C# deterministic checks, disposable-PostgreSQL/loopback fixtures/
+  restart/secret scans, browser E2E with 19 screenshots under
+  `tests/contracts/SW-0072/screenshots/` using system Chrome fallback because
+  Python Playwright browser binary is absent); SW-0056, SW-0057, SW-0058,
+  SW-0017 and SW-0014-postgres runners passed; `node scripts/quality.mjs`
+  passed. Not Run: existing browser suites SW-0062/0063/0064/0065/0070/0071/
+  0075/SW-0017 browser/SW-0061 (same Playwright binary blocker; intentional
+  nav screenshot baselines may need refresh), native shells/real OS keyboard-
+  IME/physical safe areas/screen reader/high-contrast/200% zoom, Docker/
+  SW-0032, live/paid calls, release packaging. Details in
+  `tests/contracts/SW-0072/README.md`.
 
 ## SW-0071 plugins, Mind/Journal/Prompt Studio, Skill Studio and Lab (2026-12-15)
 

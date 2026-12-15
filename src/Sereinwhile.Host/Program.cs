@@ -128,6 +128,9 @@ if (configuration.WorldWatchConfigFile is not null)
     builder.Services.AddHostedService<HostWorldWatcher>();
 }
 builder.Services.AddSingleton(_ => new PostgresInboxStore(configuration.ConnectionString));
+builder.Services.AddSingleton(_ => new PostgresCommunicationStore(configuration.ConnectionString));
+builder.Services.AddSingleton(_ => new PostgresWorkspaceStore(configuration.ConnectionString));
+builder.Services.AddSingleton(_ => HostWorkspaceCommandCatalog.Load(configuration.WorkspaceCommandsFile));
 builder.Services.AddSingleton(new PostgresOutboxConsumer(configuration.ConnectionString, "host-inbox-projection"));
 builder.Services.AddSingleton<HostEventPublisher>();
 builder.Services.AddSingleton<HostInboxProjectionHandler>();
@@ -224,10 +227,16 @@ HostProfileEndpoints.Map(app, configuration);
 HostWorldEndpoints.Map(app, configuration);
 HostTaskEndpoints.Map(app, configuration);
 HostEvolutionEndpoints.Map(app, configuration);
-HostRadarEndpoints.Map(app, configuration);
+HostRadarEndpoints.Map(app, configuration, ownerAuth);
 HostCognitionEndpoints.Map(app, configuration);
 HostAutonomyEndpoints.Map(app, configuration, ownerAuth);
-HostInboxEndpoints.Map(app, configuration);
+HostInboxEndpoints.Map(app, configuration, ownerAuth);
+HostCommunicationEndpoints.Map(app, configuration, ownerAuth);
+HostWorkspaceEndpoints.Map(
+    app,
+    configuration,
+    ownerAuth,
+    app.Services.GetRequiredService<HostWorkspaceCommandCatalog>());
 HostToolEndpoints.Map(app, configuration);
 HostToolCallingEndpoints.Map(app, configuration, ownerAuth);
 HostMemoryExtractionEndpoints.Map(app, configuration, ownerAuth);

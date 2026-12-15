@@ -1456,6 +1456,8 @@ export interface RadarTopic {
   topicId: string;
   question: string;
   allowedSourceClasses: string[];
+  allowedSourceIds: string[];
+  searchTerms: string[];
   maxSources: number;
   maxDiscoveries: number;
   deadline: string;
@@ -1463,6 +1465,13 @@ export interface RadarTopic {
   optedIn: boolean;
   expiresAt?: string | null;
   lastExploredAt?: string | null;
+  version: number;
+}
+
+export interface RadarSource {
+  sourceId: string;
+  sourceClass: string;
+  host: string;
 }
 
 export interface RadarDiscovery {
@@ -1481,12 +1490,49 @@ export interface CreateRadarTopicInput {
   topicId?: string;
   question: string;
   allowedSourceClasses: string[];
+  allowedSourceIds?: string[];
+  searchTerms?: string[];
   maxSources: number;
   maxDiscoveries: number;
   deadline: string;
   minConfidence?: number;
   optedIn: boolean;
   expiresAt?: string;
+}
+
+export interface UpdateRadarTopicInput extends CreateRadarTopicInput {
+  expectedVersion: number;
+}
+
+export async function listRadarSources(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<RadarSource[]> {
+  const body = await requestJson<{ sources: RadarSource[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/radar/sources`,
+    { signal },
+  );
+  return body.sources ?? [];
+}
+
+export async function updateRadarTopic(
+  agentId: string,
+  topicId: string,
+  input: UpdateRadarTopicInput,
+  signal?: AbortSignal,
+): Promise<RadarTopic> {
+  const body = await requestJson<{ topic?: RadarTopic | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/radar/topics/${encodeURIComponent(topicId)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
+  if (!body.topic) {
+    throw new ApiRequestError(502, "Unexpected", locale.radar.errors.Unknown);
+  }
+  return body.topic;
 }
 
 export async function listRadarTopics(
@@ -1523,13 +1569,18 @@ export async function setRadarOptIn(
   agentId: string,
   topicId: string,
   optedIn: boolean,
+  expectedVersion?: number,
   signal?: AbortSignal,
 ): Promise<RadarTopic> {
   const body = await requestJson<{ topic?: RadarTopic | null }>(
     `/api/agents/${encodeURIComponent(agentId)}/radar/topics/${encodeURIComponent(topicId)}/opted-in`,
     {
       method: "POST",
-      body: JSON.stringify({ optedIn }),
+      body: JSON.stringify(
+        expectedVersion === undefined
+          ? { optedIn }
+          : { optedIn, expectedVersion },
+      ),
       signal,
     },
   );
@@ -2344,4 +2395,447 @@ export async function evaluateLab(agentId: string, input: EvaluateLabInput, sign
     throw new ApiRequestError(502, "Unexpected", locale.lab.errors.Unknown);
   }
   return body.run;
+}
+
+export interface CommunicationPolicy {
+  version: number;
+  proactiveEnabled: boolean;
+  timeZone: string;
+  quietStart?: string | null;
+  quietEnd?: string | null;
+  dailyLimit: number;
+  minimumIntervalMinutes: number;
+  minimumValue: number;
+  allowedChannels: string[];
+  mutedTopics: string[];
+  supportedChannels: string[];
+  updatedAt?: string | null;
+}
+
+export interface UpdateCommunicationPolicyInput {
+  expectedVersion: number;
+  proactiveEnabled: boolean;
+  timeZone: string;
+  quietStart?: string | null;
+  quietEnd?: string | null;
+  dailyLimit: number;
+  minimumIntervalMinutes: number;
+  minimumValue: number;
+  allowedChannels: string[];
+  mutedTopics: string[];
+}
+
+export interface CommunicationReceipt {
+  messageId: string;
+  channel: string;
+  policyVersion: string;
+  status: string;
+  at: string;
+  attempts: number;
+  reason?: string | null;
+}
+
+export interface LocalNotification {
+  notificationId: string;
+  messageId: string;
+  kind: string;
+  title: string;
+  body: string;
+  evidenceRefs: string[];
+  topic?: string | null;
+  channel: string;
+  status: string;
+  createdAt: string;
+  readAt?: string | null;
+  receipt: CommunicationReceipt;
+}
+
+export interface CommunicationEvaluation {
+  evaluationId: string;
+  messageId: string;
+  dedupeKey: string;
+  decision: string;
+  value: number;
+  reason: string;
+  deferUntil?: string | null;
+  policyVersion: string;
+  evaluatedAt: string;
+  notification?: LocalNotification | null;
+}
+
+export async function getCommunicationPolicy(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<CommunicationPolicy> {
+  return requestJson<CommunicationPolicy>(
+    `/api/agents/${encodeURIComponent(agentId)}/communication/policy`,
+    { signal },
+  );
+}
+
+export async function updateCommunicationPolicy(
+  agentId: string,
+  input: UpdateCommunicationPolicyInput,
+  signal?: AbortSignal,
+): Promise<CommunicationPolicy> {
+  return requestJson<CommunicationPolicy>(
+    `/api/agents/${encodeURIComponent(agentId)}/communication/policy`,
+    { method: "PUT", body: JSON.stringify(input), signal },
+  );
+}
+
+export async function listLocalNotifications(
+  agentId: string,
+  limit = 50,
+  signal?: AbortSignal,
+): Promise<LocalNotification[]> {
+  const body = await requestJson<{ notifications: LocalNotification[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/communication/notifications?limit=${limit}`,
+    { signal },
+  );
+  return body.notifications ?? [];
+}
+
+export async function markLocalNotificationRead(
+  agentId: string,
+  notificationId: string,
+  signal?: AbortSignal,
+): Promise<LocalNotification> {
+  return requestJson<LocalNotification>(
+    `/api/agents/${encodeURIComponent(agentId)}/communication/notifications/${encodeURIComponent(notificationId)}/read`,
+    { method: "POST", signal },
+  );
+}
+
+export async function listCommunicationEvaluations(
+  agentId: string,
+  limit = 20,
+  signal?: AbortSignal,
+): Promise<CommunicationEvaluation[]> {
+  const body = await requestJson<{ evaluations: CommunicationEvaluation[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/communication/evaluations?limit=${limit}`,
+    { signal },
+  );
+  return body.evaluations ?? [];
+}
+
+export interface EvaluateCommunicationInput {
+  messageId?: string;
+  kind: string;
+  title: string;
+  body: string;
+  evidenceRefs: string[];
+  topic?: string | null;
+  dedupeKey: string;
+  createdAt?: string;
+  expiresAt?: string;
+  score: {
+    relevance: number;
+    novelty: number;
+    importance: number;
+    actionability: number;
+    timeliness: number;
+    confidence: number;
+    interruption: number;
+    redundancy: number;
+  };
+  channel?: string;
+}
+
+export async function evaluateCommunication(
+  agentId: string,
+  input: EvaluateCommunicationInput,
+  signal?: AbortSignal,
+): Promise<CommunicationEvaluation> {
+  return requestJson<CommunicationEvaluation>(
+    `/api/agents/${encodeURIComponent(agentId)}/communication/evaluate`,
+    { method: "POST", body: JSON.stringify(input), signal },
+  );
+}
+
+export interface WorkspaceRoot {
+  workspaceId: string;
+  rootPath: string;
+  allowedPrefixes: string[];
+  allowedOperations: string[];
+  state: string;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  revokedAt?: string | null;
+}
+
+export interface WorkspaceGrant {
+  grantId: string;
+  workspaceId: string;
+  relativePrefixes: string[];
+  operations: string[];
+  issuedAt: string;
+  expiresAt?: string | null;
+  revokedAt?: string | null;
+  version: number;
+}
+
+export interface WorkspaceCommand {
+  name: string;
+  allowedArguments: string[];
+  maxExecutionSeconds: number;
+  maxOutputBytes: number;
+}
+
+export interface WorkspaceListEntry {
+  name: string;
+  relativePath: string;
+  kind: string;
+  sizeBytes?: number | null;
+}
+
+export interface WorkspaceListResult {
+  workspaceId: string;
+  relativePath: string;
+  truncated: boolean;
+  entries: WorkspaceListEntry[];
+}
+
+export interface WorkspaceStatResult {
+  workspaceId: string;
+  relativePath: string;
+  kind: string;
+  sizeBytes?: number | null;
+  sha256?: string | null;
+}
+
+export interface WorkspaceReadResult {
+  workspaceId: string;
+  relativePath: string;
+  sizeBytes: number;
+  sha256: string;
+  content: string;
+}
+
+export interface WorkspaceWriteResult {
+  workspaceId: string;
+  relativePath: string;
+  sizeBytes: number;
+  sha256: string;
+  created: boolean;
+}
+
+export interface WorkspaceExecuteResult {
+  workspaceId: string;
+  command: string;
+  relativePath: string;
+  exitCode?: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  outputTruncated: boolean;
+}
+
+export async function listWorkspaceRoots(signal?: AbortSignal): Promise<WorkspaceRoot[]> {
+  const body = await requestJson<{ roots: WorkspaceRoot[] }>("/api/workspace/roots", { signal });
+  return body.roots ?? [];
+}
+
+export async function registerWorkspaceRoot(
+  input: {
+    workspaceId: string;
+    rootPath: string;
+    allowedPrefixes: string[];
+    allowedOperations: string[];
+  },
+  signal?: AbortSignal,
+): Promise<WorkspaceRoot> {
+  const body = await requestJson<{ root?: WorkspaceRoot | null }>("/api/workspace/roots", {
+    method: "POST",
+    body: JSON.stringify(input),
+    signal,
+  });
+  if (!body.root) {
+    throw new ApiRequestError(502, "Unexpected", locale.workspace.errors.Unknown);
+  }
+  return body.root;
+}
+
+export async function updateWorkspaceRoot(
+  workspaceId: string,
+  input: {
+    expectedVersion: number;
+    allowedPrefixes: string[];
+    allowedOperations: string[];
+    state: string;
+  },
+  signal?: AbortSignal,
+): Promise<WorkspaceRoot> {
+  const body = await requestJson<{ root?: WorkspaceRoot | null }>(
+    `/api/workspace/roots/${encodeURIComponent(workspaceId)}`,
+    { method: "PUT", body: JSON.stringify(input), signal },
+  );
+  if (!body.root) {
+    throw new ApiRequestError(502, "Unexpected", locale.workspace.errors.Unknown);
+  }
+  return body.root;
+}
+
+export async function revokeWorkspaceRoot(
+  workspaceId: string,
+  expectedVersion: number,
+  signal?: AbortSignal,
+): Promise<WorkspaceRoot> {
+  const body = await requestJson<{ root?: WorkspaceRoot | null }>(
+    `/api/workspace/roots/${encodeURIComponent(workspaceId)}/revoke`,
+    { method: "POST", body: JSON.stringify({ expectedVersion }), signal },
+  );
+  if (!body.root) {
+    throw new ApiRequestError(502, "Unexpected", locale.workspace.errors.Unknown);
+  }
+  return body.root;
+}
+
+export async function listWorkspaceGrants(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<WorkspaceGrant[]> {
+  const body = await requestJson<{ grants: WorkspaceGrant[] }>(
+    `/api/agents/${encodeURIComponent(agentId)}/workspace/grants`,
+    { signal },
+  );
+  return body.grants ?? [];
+}
+
+export async function issueWorkspaceGrant(
+  agentId: string,
+  input: {
+    grantId?: string;
+    workspaceId: string;
+    relativePrefixes: string[];
+    operations: string[];
+    expiresAt?: string;
+  },
+  signal?: AbortSignal,
+): Promise<WorkspaceGrant> {
+  const body = await requestJson<{ grant?: WorkspaceGrant | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/workspace/grants`,
+    { method: "POST", body: JSON.stringify(input), signal },
+  );
+  if (!body.grant) {
+    throw new ApiRequestError(502, "Unexpected", locale.workspace.errors.Unknown);
+  }
+  return body.grant;
+}
+
+export async function revokeWorkspaceGrant(
+  agentId: string,
+  grantId: string,
+  expectedVersion: number,
+  signal?: AbortSignal,
+): Promise<WorkspaceGrant> {
+  const body = await requestJson<{ grant?: WorkspaceGrant | null }>(
+    `/api/agents/${encodeURIComponent(agentId)}/workspace/grants/${encodeURIComponent(grantId)}/revoke`,
+    { method: "POST", body: JSON.stringify({ expectedVersion }), signal },
+  );
+  if (!body.grant) {
+    throw new ApiRequestError(502, "Unexpected", locale.workspace.errors.Unknown);
+  }
+  return body.grant;
+}
+
+export async function listWorkspaceCommands(signal?: AbortSignal): Promise<WorkspaceCommand[]> {
+  const body = await requestJson<{ commands: WorkspaceCommand[] }>("/api/workspace/commands", { signal });
+  return body.commands ?? [];
+}
+
+async function workspaceOperation<T>(
+  agentId: string,
+  input: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<T> {
+  return requestJson<T>(
+    `/api/agents/${encodeURIComponent(agentId)}/workspace/operations`,
+    { method: "POST", body: JSON.stringify(input), signal },
+  );
+}
+
+export async function workspaceList(
+  agentId: string,
+  input: { grantId: string; relativePath: string },
+  signal?: AbortSignal,
+): Promise<WorkspaceListResult> {
+  return workspaceOperation<WorkspaceListResult>(
+    agentId,
+    { grantId: input.grantId, operation: "List", relativePath: input.relativePath },
+    signal,
+  );
+}
+
+export async function workspaceStat(
+  agentId: string,
+  input: { grantId: string; relativePath: string },
+  signal?: AbortSignal,
+): Promise<WorkspaceStatResult> {
+  return workspaceOperation<WorkspaceStatResult>(
+    agentId,
+    { grantId: input.grantId, operation: "Stat", relativePath: input.relativePath },
+    signal,
+  );
+}
+
+export async function workspaceRead(
+  agentId: string,
+  input: { grantId: string; relativePath: string },
+  signal?: AbortSignal,
+): Promise<WorkspaceReadResult> {
+  return workspaceOperation<WorkspaceReadResult>(
+    agentId,
+    { grantId: input.grantId, operation: "Read", relativePath: input.relativePath },
+    signal,
+  );
+}
+
+export async function workspaceWrite(
+  agentId: string,
+  input: {
+    grantId: string;
+    relativePath: string;
+    content: string;
+    expectedSha256?: string;
+    createOnly?: boolean;
+  },
+  signal?: AbortSignal,
+): Promise<WorkspaceWriteResult> {
+  return workspaceOperation<WorkspaceWriteResult>(
+    agentId,
+    {
+      grantId: input.grantId,
+      operation: "Write",
+      relativePath: input.relativePath,
+      content: input.content,
+      ...(input.expectedSha256 ? { expectedSha256: input.expectedSha256 } : {}),
+      ...(input.createOnly !== undefined ? { createOnly: input.createOnly } : {}),
+    },
+    signal,
+  );
+}
+
+export async function workspaceExecute(
+  agentId: string,
+  input: {
+    grantId: string;
+    relativePath: string;
+    command: string;
+    arguments: string[];
+  },
+  signal?: AbortSignal,
+): Promise<WorkspaceExecuteResult> {
+  return workspaceOperation<WorkspaceExecuteResult>(
+    agentId,
+    {
+      grantId: input.grantId,
+      operation: "Execute",
+      relativePath: input.relativePath,
+      command: input.command,
+      arguments: input.arguments,
+    },
+    signal,
+  );
 }

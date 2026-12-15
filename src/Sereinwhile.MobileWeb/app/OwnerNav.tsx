@@ -8,6 +8,7 @@ import {
   EnvelopeOpen,
   FileText,
   Flask,
+  FolderOpen,
   Globe,
   ListCheck,
   Person,
@@ -46,6 +47,7 @@ export type OwnerSection =
   | "prompts"
   | "plugins"
   | "skills"
+  | "workspace"
   | "account";
 
 interface OwnerNavProps {
@@ -73,6 +75,7 @@ const NAV_ITEMS: ReadonlyArray<{
   { section: "tasks", label: locale.shell.tasks, Icon: ListCheck },
   { section: "tools", label: locale.shell.tools, Icon: Wrench },
   { section: "inbox", label: locale.shell.inbox, Icon: EnvelopeOpen },
+  { section: "workspace", label: locale.shell.workspace, Icon: FolderOpen },
 ];
 
 type MobileMoreSection =
@@ -85,7 +88,8 @@ type MobileMoreSection =
   | "mind"
   | "prompts"
   | "skills"
-  | "plugins";
+  | "plugins"
+  | "workspace";
 
 const MOBILE_MORE_ITEMS: ReadonlyArray<{
   section: MobileMoreSection;
@@ -102,6 +106,7 @@ const MOBILE_MORE_ITEMS: ReadonlyArray<{
   { section: "prompts", label: locale.shell.prompts, Icon: FileText },
   { section: "skills", label: locale.shell.skills, Icon: Sparkles },
   { section: "plugins", label: locale.shell.plugins, Icon: Puzzle },
+  { section: "workspace", label: locale.shell.workspace, Icon: FolderOpen },
 ];
 
 export function DesktopNavButtons({ section, onNavigate }: OwnerNavProps) {
@@ -170,7 +175,8 @@ export function MobileSectionMenu({ section, onNavigate }: OwnerNavProps) {
               value === "mind" ||
               value === "prompts" ||
               value === "skills" ||
-              value === "plugins"
+              value === "plugins" ||
+              value === "workspace"
             ) {
               onNavigate(value);
             }

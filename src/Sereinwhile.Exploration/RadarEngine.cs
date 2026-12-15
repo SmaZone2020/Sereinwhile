@@ -136,7 +136,10 @@ public sealed class RadarEngine(RadarPolicy policy)
         !string.IsNullOrWhiteSpace(source.SourceId)
         && _policy.AllowedSourceIds.Contains(source.SourceId, StringComparer.Ordinal)
         && _policy.AllowedSourceClasses.Contains(source.SourceClass, StringComparer.Ordinal)
-        && topic.AllowedSourceClasses.Contains(source.SourceClass, StringComparer.Ordinal);
+        && topic.AllowedSourceClasses.Contains(source.SourceClass, StringComparer.Ordinal)
+        && (topic.AllowedSourceIds is null
+            || topic.AllowedSourceIds.Count == 0
+            || topic.AllowedSourceIds.Contains(source.SourceId, StringComparer.Ordinal));
 
     private bool IsCandidateAllowed(
         ResearchTopic topic,

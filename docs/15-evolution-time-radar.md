@@ -18,6 +18,10 @@ Runtime 原生时间服务：统一可信时钟、用户 IANA 时区、期限、
 
 聚合官方插件提供的公共/已授权只读事件，完成来源标记、去重、相关性初筛和优先级排序，再交给潜意识 Worker。来源由用户管理；邮件、文件、设备活动等私人数据须独立授权，不默认收集。Radar 不发送消息、不执行外部写操作；保留来源引用、时间和去重标识。
 
+## SW-0072 Personal Radar 实现注记
+
+- 所有者认证的 `GET /api/agents/{agentId}/radar/sources` 仅返回 Host 已配置已审核 feed 的 `sourceId/sourceClass/host`（`feed-N`、`web-feed`，不含 URL 凭据）。主题新增受限 `allowedSourceIds`（≤32）与 `searchTerms`（≤16，每项≤64 字符，匹配标题/摘要，未设置时沿用问题分词），并通过乐观 `version` 的 `PUT .../radar/topics/{topicId}` 与可选版本化 opt-in 控制；更新写审计 `radar.topic.update`。`RadarEngine`/`RadarHttpSource` 仍强制来源 id/类别与 Host 后缀白名单、HTTPS（`SEREINWHILE_RADAR_ALLOW_LOOPBACK=1` 仅显式允许回环 HTTP 测试 feed）、来源/发现/截止预算与 URL/哈希去重；Host Radar 循环仍要求 `SEREINWHILE_RADAR_INTERVAL_SECONDS`+feeds、逐 Agent `radar` 自主开关、Agent Available、主题 opt-in 且未过期。Radar 不发送消息、不执行写操作，浏览器不抓取来源；发现仍发布到 Outbox→Inbox。详见 API_CONTRACT/DATABASE_SCHEMA 与 `tests/contracts/SW-0072/README.md`。
+
 ## 5. Evolution Engine
 
 经验记录 → Reflection → Improvement Proposal → 隔离评估 → 宿主校验与必要的用户审批 → 版本化应用 → 监测与回滚。可提出知识、非核心偏好、工作方法、Prompt、Skill 或 Workflow 的改进草案。默认不自动修改生产 Prompt、可执行技能、插件、核心代码和权限；可选自动适应只针对用户预先授权的有限非核心参数。禁止自动扩权。改进应具备可验证目标、成本上限、证据、可撤销的配置变更和审计记录。

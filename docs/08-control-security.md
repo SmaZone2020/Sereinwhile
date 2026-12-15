@@ -58,6 +58,13 @@ Pause：停止新自主活动，运行任务按取消策略处理；Mute：关�
 - 工具调用与记忆提取默认关闭并复用 owner 认证的逐 Agent autonomy API/UI；工具调用额外要求 `modelCognition` 开启、Host `SEREINWHILE_TOOL_CALLING=1`、Agent `Available`、自有运行中任务、活动模型授权/硬预算以及 Host MCP 白名单。调用运行经幂等 `commandId` 与有界模型步骤（每运行最多 2 次模型调用、严格 JSON 仅允许 `CallTool`/`Finish`），所有工具调用执行前均做结构化预检（工具白名单、活动 grant 的工具/资源前缀/类别/过期/撤销、任务所有权与运行状态/期限、类别策略）。仅 `ReadOnly` 且匹配活动授权的调用可自动执行；`Mutating`/`External` 或需审批调用只创建/复用审批卡且停止，所有者批准后仍只能通过既有任务工具执行端点（再次校验任务/授权/审批范围）执行。错误、格式错误、越权或任务不匹配均失败关闭并记录类型化审计，绝不记录模型输出、隐藏推理、工具参数/结果或密钥。
 - 自动记忆提取仅在 Host `SEREINWHILE_MEMORY_EXTRACTION_INTERVAL_SECONDS`、逐 Agent 开关与 `Available` 同时满足时处理开启后完成的聊天轮次，使用既有硬预算/授权/账本边界且有界严格 JSON；候选仅以 `Pending` 持久化并带来源会话/消息/周期/模型元数据，绝不自动提交为记忆或画像事实。审核接受经既有 `IMemoryStore` 路径写入并保留来源，冲突返回 409 保持待审；忽略/删除永久移除候选记录；所有候选审核与开关写入均 owner 认证（dev no-auth 403）并审计，审计不可用时写入失败关闭。暂停/撤销/关闭开关始终优先（包括模型调用进行中），失败/撤销/预算拒绝在调用前不产生 provider 请求，日志/审计/运行状态与候选周期表不包含私有推理或密钥（候选事实正文除外，仅供所有者审核）。
 
+## SW-0072 实现注记
+
+- 沟通策略/本地通知、Radar 来源/搜索控制与工作区根目录/授权/操作路由全部复用 owner 管理认证（未认证 401；显式 dev no-auth 403 `ManagementRequiresOwnerAuth`），写操作使用管理/Radar 速率限制并在修改前写入必需审计（不可用 503 `AuditUnavailable`，不产生业务写入或文件系统副作用）。审计类别新增 `communication`/`workspace`；审计只保存有界 ID/动作/结果/相对路径，不保存消息正文、文件内容、命令输出、凭据、绝对工作区根路径或私有推理。
+- 沟通评估由 Host 时钟驱动，默认关闭并由策略门控；Agent Paused/Revoked、未授权渠道、静音、重复、过期均不产生本地通知。唯一显式渠道 `local-inbox` 仅在 Sereinwhile 内记录本地通知与回执，不弹 OS 通知、不抢焦点、不访问外部网络；外发渠道需未来独立授权与实现。没有新增后台沟通循环。
+- Radar 维持显式来源类别/来源 id/Host 后缀白名单与 HTTPS（显式测试 opt-in `SEREINWHILE_RADAR_ALLOW_LOOPBACK=1` 仅允许回环 HTTP，且测试 fixture 仍仅被 Host 配置读取，浏览器不抓取）；每主题来源/搜索词与更新严格有界并受乐观版本保护，自主开关/opt-in/Available/Host env 仍共同门控。
+- 工作区注册根目录必须为已存在、绝对、非重解析点且非文件系统根的目录；授权只能收窄根目录前缀与操作并可有界过期/撤销/版本。操作在授权后仍做真实路径与目标重新检查，拒绝绝对路径/穿越/反斜杠/NUL/控制字符、任意路径段中的符号链接/junction/重解析点、越前缀路径、过期/撤销/锁定/离线/错误 owner 或 Agent 及密钥类文件名（`.env*`、密钥/证书、`.git`、`.ssh`、`id_*`）；读取仅限 ≤64 KiB UTF-8 文本，拒绝二进制/超限；写入使用同目录临时文件+原子重命名，覆盖必须提供匹配的 `expectedSha256`。Execute 仅运行 Host 严格配置的命名白名单命令（绝对可执行文件、固定参数、精确请求参数白名单、无 shell、清理环境、授权根内 cwd、1-30 秒超时与 256-65536 字节输出上限及进程树终止）；未配置时经真实授权判断后返回 `WorkspaceExecutionUnavailable`，绝不运行任意 shell。路径检查为打开/重命名前重新检查而非 OS 句柄相对无竞争原语，该 TOCTOU 残余风险留待未来原生 Device Runtime 适配实现；Device Runtime 配对/远程桥接仍不在本轮。
+
 ## SW-0071 实现注记
 
 - 插件、Mind/Journal/Prompt Studio、Skill Studio/Lab 新路由全部复用 owner 管理认证边界（未认证 401；显式 dev no-auth 403 `ManagementRequiresOwnerAuth`），写操作使用管理速率限制并在修改前写入必需审计（审计不可用 503 `AuditUnavailable` 且不写业务行）。插件按 owner、Agent 工作室按 owner/Agent 隔离。

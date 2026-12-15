@@ -31,16 +31,29 @@ public sealed record InboxListDto(IReadOnlyList<InboxItemDto> Items);
 
 internal static class HostInboxEndpoints
 {
-    public static void Map(WebApplication app, HostConfiguration configuration)
+    public static void Map(
+        WebApplication app,
+        HostConfiguration configuration,
+        OwnerAuthService authService)
     {
         app.MapGet(
             "/api/agents/{agentId:guid}/inbox",
             async (
+                HttpContext context,
                 Guid agentId,
                 AgentControlService control,
                 PostgresInboxStore inbox,
                 CancellationToken cancellationToken) =>
             {
+                if (await HostManagementEndpoints.RequireManagementAsync(
+                        context,
+                        configuration,
+                        authService,
+                        cancellationToken).ConfigureAwait(false) is { } denied)
+                {
+                    return denied;
+                }
+
                 (AgentSnapshot? agent, IResult? error) = await HostAgentGuard.RequireAsync(
                     control,
                     configuration.OwnerUserId,
@@ -69,12 +82,22 @@ internal static class HostInboxEndpoints
         app.MapPost(
             "/api/agents/{agentId:guid}/inbox/{messageId:guid}/read",
             async (
+                HttpContext context,
                 Guid agentId,
                 Guid messageId,
                 AgentControlService control,
                 PostgresInboxStore inbox,
                 CancellationToken cancellationToken) =>
             {
+                if (await HostManagementEndpoints.RequireManagementAsync(
+                        context,
+                        configuration,
+                        authService,
+                        cancellationToken).ConfigureAwait(false) is { } denied)
+                {
+                    return denied;
+                }
+
                 (AgentSnapshot? agent, IResult? error) = await HostAgentGuard.RequireAsync(
                     control,
                     configuration.OwnerUserId,

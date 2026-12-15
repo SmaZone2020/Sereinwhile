@@ -23,23 +23,32 @@ public sealed record RadarTopicDto(
     Guid TopicId,
     string Question,
     IReadOnlyList<string> AllowedSourceClasses,
+    IReadOnlyList<string> AllowedSourceIds,
+    IReadOnlyList<string> SearchTerms,
     int MaxSources,
     int MaxDiscoveries,
     DateTimeOffset Deadline,
     double MinConfidence,
     bool OptedIn,
     DateTimeOffset? ExpiresAt,
-    DateTimeOffset? LastExploredAt);
+    DateTimeOffset? LastExploredAt,
+    long Version);
 
 public sealed record RadarTopicListDto(IReadOnlyList<RadarTopicDto> Topics);
 
 public sealed record RadarTopicResponseDto(RadarTopicDto? Topic);
+
+public sealed record RadarSourceDto(string SourceId, string SourceClass, string Host);
+
+public sealed record RadarSourceListDto(IReadOnlyList<RadarSourceDto> Sources);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CreateRadarTopicRequest(
     Guid? TopicId,
     string Question,
     IReadOnlyList<string> AllowedSourceClasses,
+    IReadOnlyList<string>? AllowedSourceIds,
+    IReadOnlyList<string>? SearchTerms,
     int MaxSources,
     int MaxDiscoveries,
     DateTimeOffset Deadline,
@@ -48,21 +57,73 @@ public sealed record CreateRadarTopicRequest(
     DateTimeOffset? ExpiresAt);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SetRadarOptInRequest(bool OptedIn);
+public sealed record UpdateRadarTopicRequest(
+    long? ExpectedVersion,
+    string Question,
+    IReadOnlyList<string> AllowedSourceClasses,
+    IReadOnlyList<string>? AllowedSourceIds,
+    IReadOnlyList<string>? SearchTerms,
+    int MaxSources,
+    int MaxDiscoveries,
+    DateTimeOffset Deadline,
+    double? MinConfidence,
+    bool OptedIn,
+    DateTimeOffset? ExpiresAt);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SetRadarOptInRequest(bool? OptedIn, long? ExpectedVersion = null);
 
 internal static class HostRadarEndpoints
 {
-    public static void Map(WebApplication app, HostConfiguration configuration)
+    private const int MaximumSourceIds = 32;
+    private const int MaximumSearchTerms = 16;
+
+    public static void Map(WebApplication app, HostConfiguration configuration, OwnerAuthService authService)
     {
+        app.MapGet(
+            "/api/agents/{agentId:guid}/radar/sources",
+            async (
+                HttpContext context,
+                Guid agentId,
+                AgentControlService control,
+                CancellationToken cancellationToken) =>
+            {
+                if (await RequireManagementAsync(context, configuration, authService, cancellationToken)
+                    .ConfigureAwait(false) is { } denied)
+                {
+                    return denied;
+                }
+
+                if (await RejectAgentAsync(control, configuration, agentId, cancellationToken) is { } agentError)
+                {
+                    return agentError;
+                }
+
+                var sources = configuration.RadarFeeds
+                    .Select((feed, index) => new RadarSourceDto(
+                        $"feed-{index}",
+                        "web-feed",
+                        feed.Host))
+                    .ToArray();
+                return Results.Ok(new RadarSourceListDto(sources));
+            });
+
         app.MapGet(
             "/api/agents/{agentId:guid}/radar/discoveries",
             async (
+                HttpContext context,
                 Guid agentId,
                 Guid? topicId,
                 AgentControlService control,
                 PostgresDiscoveryStore discoveries,
                 CancellationToken cancellationToken) =>
             {
+                if (await RequireManagementAsync(context, configuration, authService, cancellationToken)
+                    .ConfigureAwait(false) is { } denied)
+                {
+                    return denied;
+                }
+
                 if (await RejectAgentAsync(control, configuration, agentId, cancellationToken) is { } agentError)
                 {
                     return agentError;
@@ -101,11 +162,18 @@ internal static class HostRadarEndpoints
         app.MapGet(
             "/api/agents/{agentId:guid}/radar/topics",
             async (
+                HttpContext context,
                 Guid agentId,
                 AgentControlService control,
                 PostgresRadarTopicStore topics,
                 CancellationToken cancellationToken) =>
             {
+                if (await RequireManagementAsync(context, configuration, authService, cancellationToken)
+                    .ConfigureAwait(false) is { } denied)
+                {
+                    return denied;
+                }
+
                 if (await RejectAgentAsync(control, configuration, agentId, cancellationToken) is { } agentError)
                 {
                     return agentError;
@@ -135,8 +203,15 @@ internal static class HostRadarEndpoints
                 PostgresRadarTopicStore topics,
                 HostAuditRecorder audit,
                 HostRateLimiter rateLimiter,
+                TimeProvider clock,
                 CancellationToken cancellationToken) =>
             {
+                if (await RequireManagementAsync(context, configuration, authService, cancellationToken)
+                    .ConfigureAwait(false) is { } denied)
+                {
+                    return denied;
+                }
+
                 if (HostRateLimitHttp.Check(context, rateLimiter, HostRateLimiter.RadarTopicWrite) is { } limited)
                 {
                     return limited;
@@ -150,7 +225,17 @@ internal static class HostRadarEndpoints
                 if (request is null
                     || request.Question is null
                     || request.AllowedSourceClasses is null
-                    || request.AllowedSourceClasses.Any(value => value is null))
+                    || request.AllowedSourceClasses.Any(value => value is null)
+                    || !TryNormalizeOptionalList(
+                        request.AllowedSourceIds,
+                        out IReadOnlyList<string> sourceIds,
+                        out _)
+                    || !TryNormalizeOptionalList(
+                        request.SearchTerms,
+                        out IReadOnlyList<string> searchTerms,
+                        out _)
+                    || !IsValidSourceIds(sourceIds)
+                    || !IsValidSearchTerms(searchTerms))
                 {
                     await RecordTopicAsync(
                         audit,
@@ -163,7 +248,7 @@ internal static class HostRadarEndpoints
                     return Results.BadRequest(new ApiError("InvalidRequest", "The Radar topic is invalid."));
                 }
 
-                DateTimeOffset now = DateTimeOffset.UtcNow;
+                DateTimeOffset now = clock.GetUtcNow();
                 var topic = new ResearchTopic(
                     request.TopicId ?? Guid.NewGuid(),
                     configuration.OwnerUserId,
@@ -176,7 +261,11 @@ internal static class HostRadarEndpoints
                         request.Deadline,
                         request.MinConfidence ?? 0.5),
                     request.OptedIn,
-                    request.ExpiresAt);
+                    request.ExpiresAt,
+                    null,
+                    sourceIds,
+                    searchTerms,
+                    1);
                 try
                 {
                     RadarTopicResult result = await topics.CreateAsync(topic, now, cancellationToken);
@@ -211,6 +300,128 @@ internal static class HostRadarEndpoints
                 }
             });
 
+        app.MapPut(
+            "/api/agents/{agentId:guid}/radar/topics/{topicId:guid}",
+            async (
+                HttpContext context,
+                Guid agentId,
+                Guid topicId,
+                UpdateRadarTopicRequest request,
+                AgentControlService control,
+                PostgresRadarTopicStore topics,
+                HostAuditRecorder audit,
+                HostRateLimiter rateLimiter,
+                TimeProvider clock,
+                CancellationToken cancellationToken) =>
+            {
+                if (await RequireManagementAsync(context, configuration, authService, cancellationToken)
+                    .ConfigureAwait(false) is { } denied)
+                {
+                    return denied;
+                }
+
+                if (HostRateLimitHttp.Check(context, rateLimiter, HostRateLimiter.RadarTopicWrite) is { } limited)
+                {
+                    return limited;
+                }
+
+                if (await RejectAgentAsync(control, configuration, agentId, cancellationToken) is { } agentError)
+                {
+                    return agentError;
+                }
+
+                if (topicId == Guid.Empty
+                    || request is null
+                    || request.ExpectedVersion is not { } expectedVersion
+                    || expectedVersion < 1
+                    || request.Question is null
+                    || request.AllowedSourceClasses is null
+                    || request.AllowedSourceClasses.Any(value => value is null)
+                    || !TryNormalizeOptionalList(
+                        request.AllowedSourceIds,
+                        out IReadOnlyList<string> sourceIds,
+                        out _)
+                    || !TryNormalizeOptionalList(
+                        request.SearchTerms,
+                        out IReadOnlyList<string> searchTerms,
+                        out _)
+                    || !IsValidSourceIds(sourceIds)
+                    || !IsValidSearchTerms(searchTerms))
+                {
+                    await RecordTopicAsync(
+                        audit,
+                        agentId,
+                        "radar.topic.update",
+                        topicId.ToString("D"),
+                        "Failed",
+                        "InvalidRequest",
+                        cancellationToken).ConfigureAwait(false);
+                    return Results.BadRequest(new ApiError("InvalidRequest", "The Radar topic is invalid."));
+                }
+
+                DateTimeOffset now = clock.GetUtcNow();
+                var topic = new ResearchTopic(
+                    topicId,
+                    configuration.OwnerUserId,
+                    agentId,
+                    request.Question,
+                    request.AllowedSourceClasses.ToArray(),
+                    new ExplorationBudget(
+                        request.MaxSources,
+                        request.MaxDiscoveries,
+                        request.Deadline,
+                        request.MinConfidence ?? 0.5),
+                    request.OptedIn,
+                    request.ExpiresAt,
+                    null,
+                    sourceIds,
+                    searchTerms,
+                    expectedVersion);
+                try
+                {
+                    RadarTopicResult result = await topics.UpdateAsync(
+                        configuration.OwnerUserId,
+                        agentId,
+                        topicId,
+                        expectedVersion,
+                        topic,
+                        now,
+                        cancellationToken);
+                    await RecordTopicAsync(
+                        audit,
+                        agentId,
+                        "radar.topic.update",
+                        topicId.ToString("D"),
+                        result.Error == RadarTopicError.None ? "Succeeded" : "Failed",
+                        result.Error == RadarTopicError.None ? null : result.Error.ToString(),
+                        cancellationToken).ConfigureAwait(false);
+                    return result.Error switch
+                    {
+                        RadarTopicError.None when result.Topic is not null =>
+                            Results.Ok(new RadarTopicResponseDto(FromTopic(result.Topic))),
+                        RadarTopicError.NotFound =>
+                            Results.NotFound(new ApiError("NotFound", "The Radar topic was not found.")),
+                        RadarTopicError.VersionConflict =>
+                            Results.Conflict(new ApiError(
+                                "VersionConflict",
+                                "The Radar topic version does not match expectedVersion.")),
+                        _ => Results.BadRequest(new ApiError("InvalidRequest", "The Radar topic is invalid.")),
+                    };
+                }
+                catch (NpgsqlException)
+                {
+                    await RecordTopicAsync(
+                        audit,
+                        agentId,
+                        "radar.topic.update",
+                        topicId.ToString("D"),
+                        "Failed",
+                        "StoreFailure",
+                        cancellationToken).ConfigureAwait(false);
+                    return StoreUnavailable();
+                }
+            });
+
         app.MapPost(
             "/api/agents/{agentId:guid}/radar/topics/{topicId:guid}/opted-in",
             async (
@@ -224,6 +435,12 @@ internal static class HostRadarEndpoints
                 HostRateLimiter rateLimiter,
                 CancellationToken cancellationToken) =>
             {
+                if (await RequireManagementAsync(context, configuration, authService, cancellationToken)
+                    .ConfigureAwait(false) is { } denied)
+                {
+                    return denied;
+                }
+
                 if (HostRateLimitHttp.Check(context, rateLimiter, HostRateLimiter.RadarTopicWrite) is { } limited)
                 {
                     return limited;
@@ -234,7 +451,7 @@ internal static class HostRadarEndpoints
                     return agentError;
                 }
 
-                if (request is null)
+                if (request is null || request.OptedIn is not { } optedIn || request.ExpectedVersion is < 1)
                 {
                     await RecordTopicAsync(
                         audit,
@@ -253,8 +470,9 @@ internal static class HostRadarEndpoints
                         configuration.OwnerUserId,
                         agentId,
                         topicId,
-                        request.OptedIn,
+                        optedIn,
                         DateTimeOffset.UtcNow,
+                        request.ExpectedVersion,
                         cancellationToken);
                     await RecordTopicAsync(
                         audit,
@@ -270,6 +488,10 @@ internal static class HostRadarEndpoints
                             Results.Ok(new RadarTopicResponseDto(FromTopic(result.Topic))),
                         RadarTopicError.NotFound =>
                             Results.NotFound(new ApiError("NotFound", "The Radar topic was not found.")),
+                        RadarTopicError.VersionConflict =>
+                            Results.Conflict(new ApiError(
+                                "VersionConflict",
+                                "The Radar topic version does not match expectedVersion.")),
                         _ => Results.BadRequest(new ApiError("InvalidRequest", "The Radar request is invalid.")),
                     };
                 }
@@ -288,18 +510,74 @@ internal static class HostRadarEndpoints
             });
     }
 
+    private static bool TryNormalizeOptionalList(
+        IReadOnlyList<string>? values,
+        out IReadOnlyList<string> normalized,
+        out string error)
+    {
+        normalized = [];
+        error = string.Empty;
+        if (values is null)
+        {
+            return true;
+        }
+
+        var result = new List<string>(values.Count);
+        foreach (string value in values)
+        {
+            if (value is null || string.IsNullOrWhiteSpace(value) || value.Any(char.IsControl))
+            {
+                error = "invalid list value";
+                return false;
+            }
+
+            string trimmed = value.Trim();
+            if (!result.Contains(trimmed, StringComparer.Ordinal))
+            {
+                result.Add(trimmed);
+            }
+        }
+
+        normalized = result;
+        return true;
+    }
+
+    private static bool IsValidSourceIds(IReadOnlyList<string> values) =>
+        values.Count <= MaximumSourceIds
+        && values.All(value => value.Length <= 128
+            && value.All(character => char.IsAsciiLetterOrDigit(character)
+                || character is '-' or '_' or '.'));
+
+    private static bool IsValidSearchTerms(IReadOnlyList<string> values) =>
+        values.Count <= MaximumSearchTerms
+        && values.All(value => value.Length <= 64);
+
+    private static async Task<IResult?> RequireManagementAsync(
+        HttpContext context,
+        HostConfiguration configuration,
+        OwnerAuthService authService,
+        CancellationToken cancellationToken) =>
+        await HostManagementEndpoints.RequireManagementAsync(
+            context,
+            configuration,
+            authService,
+            cancellationToken).ConfigureAwait(false);
+
     private static RadarTopicDto FromTopic(ResearchTopic topic) =>
         new(
             topic.TopicId,
             topic.Question,
             topic.AllowedSourceClasses.ToArray(),
+            (topic.AllowedSourceIds ?? []).ToArray(),
+            (topic.SearchTerms ?? []).ToArray(),
             topic.Budget.MaxSources,
             topic.Budget.MaxDiscoveries,
             topic.Budget.Deadline,
             topic.Budget.MinConfidence,
             topic.OptedIn,
             topic.ExpiresAt,
-            topic.LastExploredAt);
+            topic.LastExploredAt,
+            topic.Version);
 
     private static async Task<IResult?> RejectAgentAsync(
         AgentControlService control,

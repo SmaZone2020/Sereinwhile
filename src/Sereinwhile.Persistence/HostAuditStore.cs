@@ -51,7 +51,7 @@ public sealed class HostAuditStore
     }
 
     public static bool IsValidCategory(string? category) =>
-        category is "management" or "tool" or "radar" or "auth";
+        category is "management" or "tool" or "radar" or "auth" or "communication" or "workspace";
 
     public static bool IsValidToolClass(string? toolClass) =>
         toolClass is null or "ReadOnly" or "Mutating" or "External";

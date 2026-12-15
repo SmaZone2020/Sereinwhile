@@ -13,7 +13,10 @@ public sealed record ResearchTopic(
     ExplorationBudget Budget,
     bool OptedIn,
     DateTimeOffset? ExpiresAt,
-    DateTimeOffset? LastExploredAt = null);
+    DateTimeOffset? LastExploredAt = null,
+    IReadOnlyList<string>? AllowedSourceIds = null,
+    IReadOnlyList<string>? SearchTerms = null,
+    long Version = 1);
 
 public sealed record ExplorationBudget(int MaxSources, int MaxDiscoveries, DateTimeOffset Deadline, double MinConfidence = 0.5);
 
