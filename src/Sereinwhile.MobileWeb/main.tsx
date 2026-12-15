@@ -9,7 +9,7 @@ import {
   type ShellView,
   type Theme,
 } from "./app/fixtures";
-import locale from "./locale.en.json";
+import { language, locale } from "./app/i18n";
 import "./style.css";
 
 const parameters = new URLSearchParams(window.location.search);
@@ -55,6 +55,8 @@ const initialState = readChoice<FixtureState>(
 
 document.documentElement.classList.toggle("dark", initialTheme === "dark");
 document.documentElement.style.colorScheme = initialTheme;
+document.documentElement.lang = language;
+document.documentElement.dataset.locale = language;
 document.title =
   initialMode === "fixture" ? locale.documentTitle : locale.real.documentTitle;
 

@@ -4,7 +4,7 @@ import { PromptInput } from "@/components/agents/prompt-input";
 import { cn } from "@/lib/utils";
 import type { FixtureState } from "./fixtures";
 import { longDraft, messagesFor } from "./fixtures";
-import locale from "../locale.en.json";
+import { locale } from "./i18n";
 
 interface ChatPanelProps {
   state: FixtureState;
@@ -24,7 +24,8 @@ export function ChatPanel({ state, variant }: ChatPanelProps) {
   return (
     <section
       aria-label={locale.views.chat}
-      className="flex min-h-0 flex-1 flex-col"
+      className="view-reveal flex min-h-0 flex-1 flex-col"
+      data-chat-panel="fixture"
     >
       <div
         role="log"
@@ -53,7 +54,7 @@ export function ChatPanel({ state, variant }: ChatPanelProps) {
               {messages.map((message) => (
                 <li
                   key={message.id}
-                  className="border-b border-border py-3 first:pt-0 last:border-b-0"
+                  className="message-reveal border-b border-border py-3 first:pt-0 last:border-b-0"
                 >
                   <p className="text-xs text-muted-foreground">
                     {message.role === "user" ? locale.you : locale.appName}
@@ -82,7 +83,7 @@ export function ChatPanel({ state, variant }: ChatPanelProps) {
               type="button"
               variant="secondary"
               size="lg"
-              className="mt-2 h-11 px-4"
+              className="shape-control control-outline mt-2 h-11 px-4"
               onClick={() => {
                 setErrorVisible(false);
                 setNotice(locale.chat.retried);
@@ -123,6 +124,7 @@ export function ChatPanel({ state, variant }: ChatPanelProps) {
         <PromptInput
           aria-label={locale.prompt.label}
           defaultValue={state === "long" ? longDraft : undefined}
+          className="shape-input composer-surface"
           minRows={2}
           maxRows={variant === "mobile" ? 6 : 8}
           loading={loading}

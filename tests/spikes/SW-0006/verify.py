@@ -100,6 +100,7 @@ def open_case(browser, profile: dict, theme: str):
         has_touch=mobile,
         color_scheme=theme,
         reduced_motion="reduce",
+        locale="en-US",
     )
     page = context.new_page()
     errors: list[str] = []

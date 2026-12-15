@@ -1,5 +1,5 @@
 import type { FixtureState } from "./fixtures";
-import locale from "../locale.en.json";
+import { locale } from "./i18n";
 
 function StatusRow({
   label,

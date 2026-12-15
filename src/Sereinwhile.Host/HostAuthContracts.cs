@@ -47,7 +47,7 @@ public sealed record FirstAgentDto(
 
 public static class HostOnboardingDefaults
 {
-    public const long DefaultFirstAgentBudgetUnits = 10_000;
+    public const long DefaultFirstAgentBudgetUnits = 100_000;
     public const int FirstAgentGrantLifetimeDays = 365;
 
     /// <summary>

@@ -83,7 +83,7 @@ public sealed class HostBootstrap
                 ResourceScope.ForScope(configuration.ScopeId),
                 configuration.DemoGrantExpiry,
                 ApprovalMode.PreApproved);
-            var budget = new BudgetAllocationDefinition(BudgetCategory.UserInteraction, 10_000);
+            var budget = new BudgetAllocationDefinition(BudgetCategory.UserInteraction, 100_000);
             var command = new CreateAgentCommand(
                 configuration.OwnerUserId,
                 seed.AgentId,

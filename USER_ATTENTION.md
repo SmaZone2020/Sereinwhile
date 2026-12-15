@@ -1,7 +1,71 @@
 # User attention and pending decisions
 
-Last updated: 2026-12-15 (SW-0058 committed on local main)
-Updated by: supervised Round 5 implementation, verified by supervisor
+Last updated: 2026-12-15 (SW-0060 committed on local main; supervisor verified)
+Updated by: supervised Round 6 implementation, verified by supervisor
+
+## SW-0060 beUI + superellipse Digital Humanism foundation (2026-12-15)
+
+Committed locally on `main`; no push/tag/release. No vendor, `.env`/`certs/`,
+Docker volume or release files changed. Supervisor raised the default
+user-interaction budget (first-Agent + demo seed) from 10,000 to 100,000 so the
+Lvy Ma prompt reservation plus retained cancellation holds no longer exhausts
+the demo budget; SW-0055 assertions/docs updated.
+
+- **Approved token system:** `config/design-tokens.json` is now `approved-v1`
+  (2026-12-15) with moss/forest/warm/sage/gold palette, semantic light/dark
+  roles, radius/superellipse tokens (8/12/14/18/20/24/28/32 px), space,
+  motion/easing, effect budget and 20 contrast checks. `style.css` maps beUI
+  semantic tokens to Digital Humanism light/dark, adds fallback
+  `border-radius` `.shape-*` utilities plus `@supports (corner-shape: squircle)`,
+  token focus ring/composer focus/placeholder AA, shell/ambient styles, reveal
+  and real-busy status pulse with reduced-motion disabling CSS motion.
+- **Applied to real/fixture chat shells:** documented `className` on approved
+  Base Button (`.shape-control`) and Prompt Input (`.shape-input composer-surface`),
+  message bubble/avatar shape classes and shell surfaces on existing real and
+  fixture desktop/mobile components. No new visible controls/components, no
+  feature pages, no vendor file edits. Recorded gaps: Prompt Input's internal
+  send/stop Button keeps official `rounded-full` and 32×32 target (no official
+  slot/className); dialogs/sheets do not exist in this slice (`shape-dialog`/
+  `shape-sheet` defined for future beUI overlays).
+- **i18n:** `app/i18n.ts`, `locale.en.json`, `locale.zh-CN.json` with identical
+  keys/placeholders; automatic `navigator.languages` detection, `?lang=`
+  (`en`/`zh-CN`/`zh*`/`en*`) override, unknown-language fallback to English;
+  all current real/fixture UI strings, status labels, error fallbacks and
+  synthetic fixture copy localized; `html[lang]`/`data-locale` synced.
+  `tests/spikes/SW-0006/verify.py` now sets context `locale="en-US"` so its
+  English assertions are deterministic on a zh-CN host.
+- **Component provenance:** rechecked llms.txt, registry index, Base Button and
+  Prompt Input docs/detail and theme.css on 2026-12-15 in
+  `config/component-registry.json`. Prompt Input docs updated 2026-12-14; local
+  44-file snapshot still matches `registry-pins.json` (not refreshed). Upstream
+  `components/motion/tooltip.tsx` changed (`44EA2763...` pinned vs `7BF1F53F...`
+  current); explicitly not adopted this round.
+- **Verification in working tree (2026-12-15):** all passed — strict
+  `npm --prefix src/Sereinwhile.MobileWeb run build`, `npm run verify` (44
+  pinned files), `node tests/spikes/SW-0060/check-foundation.mjs` (20 contrast
+  checks, locale parity, built shape/focus/reduced-motion rules),
+  `py -3 tests/spikes/SW-0060/verify.py` (0 failures; 11 screenshots under
+  `tests/spikes/SW-0060/screenshots/` incl. desktop/mobile light/dark,
+  reduced-motion, zh-CN auto/query, focus, simulated fallback shape),
+  `py -3 tests/spikes/SW-0006/verify.py` (64 matrix cases, 0 failures; refreshed
+  67 tracked baseline screenshots), `node scripts/quality.mjs`
+  (`[quality] all checks passed`), `PG_BIN=C:\Program Files\PostgreSQL\18\bin
+  node tests/contracts/SW-0017/runner.mjs` (backend chat checks passed).
+- **Resolved blocker (supervisor):** unmodified `node
+  tests/contracts/SW-0017/browser.mjs` initially hit `BudgetDenied` because the
+  Lvy Ma prompt reservation plus retained cancellation holds exceeded the old
+  10,000-unit demo budget. Raised default first-Agent/demo budget to 100,000;
+  supervisor re-ran the full real-Host browser matrix (40 matrix cases + resume
+  after restart, 0 failures) and `node tests/contracts/SW-0055/runner.mjs`
+  (passed).
+- **Not Run:** native WebView/MAUI, real OS keyboard/IME, real device safe
+  areas, screen reader/high-contrast/200% zoom, Docker UI smoke, live/paid
+  calls, release packaging.
+- **Supervisor attention:** review CSS `className` token overrides against
+  component policy (no internals edited), the Prompt Input internal button gap,
+  upstream tooltip drift, SW-0006 locale test change/refreshed 67 screenshot
+  baseline, and the SW-0017 browser `BudgetDenied` observation; verify and
+  commit atomically with `Refs: SW-0060`.
 
 ## SW-0058 automated confidence: contract tests, CI and bounded loop restarts (2026-12-15)
 
@@ -179,7 +243,7 @@ Committed locally on `main`; no push, tag or release was made.
   and returns only setup/workspace booleans, provider/model names, route/secret/
   readiness booleans and guidance keys/text; no endpoint, key name, secret or
   paid test call. `POST /api/setup/agent` is owner-authenticated, empty-workspace
-  and provider-ready gated; defaults to Lvy Ma, 10,000 user-interaction units,
+  and provider-ready gated; defaults to Lvy Ma, 100,000 user-interaction units,
   Available status and one explicit `model.completion` grant, with all autonomy
   loops off. Existing Agents preserve setup skip behavior; provider-pending
   setups complete but chat fails closed with `ConfigurationUnavailable` guidance.

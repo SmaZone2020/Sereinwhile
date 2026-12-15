@@ -7,7 +7,7 @@ import {
   HomeSection,
   MoreSection,
 } from "./sections";
-import locale from "../locale.en.json";
+import { locale } from "./i18n";
 
 interface DesktopShellProps {
   view: ShellView;
@@ -23,8 +23,8 @@ export function DesktopShell({
   onViewChange,
 }: DesktopShellProps) {
   return (
-    <div className="app-shell flex flex-col bg-background text-foreground" data-shell="desktop">
-      <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
+    <div className="app-shell workstation-shell flex flex-col bg-background text-foreground" data-shell="desktop">
+      <header className="workstation-header flex h-12 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
         <div className="flex min-w-0 items-baseline gap-2">
           <h1 className="truncate font-heading text-lg">{locale.appName}</h1>
           <span className="shrink-0 text-xs text-muted-foreground">
@@ -37,7 +37,7 @@ export function DesktopShell({
         <nav
           aria-label={locale.primaryNavigation}
           data-navigation="desktop"
-          className="flex w-60 shrink-0 flex-col gap-1 border-r border-border p-2"
+          className="workstation-sidebar flex w-60 shrink-0 flex-col gap-1 border-r border-border p-2"
         >
           {navigationItems.map((item) => (
             <NavigationButton
@@ -60,7 +60,7 @@ export function DesktopShell({
               {view === "chat" ? (
                 <ChatPanel state={state} variant="desktop" />
               ) : (
-                <div className="scroll-region flex-1 px-5 py-4">
+                <div className="scroll-region view-reveal flex-1 px-5 py-4">
                   {view === "home" ? <HomeSection /> : null}
                   {view === "discovery" ? <DiscoverySection /> : null}
                   {view === "more" ? <MoreSection theme={theme} /> : null}

@@ -16,6 +16,7 @@ import {
   listConversations,
   streamMessage,
 } from "./api";
+import { locale } from "./i18n";
 
 export type LoadState = "loading" | "ready" | "error";
 
@@ -63,7 +64,7 @@ function failureFrom(error: unknown): ChatFailure {
   }
   return {
     code: "Unexpected",
-    message: "The request failed.",
+    message: locale.real.fallback.requestFailed,
     userMessagePersisted: false,
     reservationRetained: false,
   };
@@ -138,7 +139,9 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
           return;
         }
         setAgentsState("error");
-        setAgentsError(error instanceof Error ? error.message : "The roster failed to load.");
+        setAgentsError(
+          error instanceof Error ? error.message : locale.real.fallback.rosterLoad,
+        );
       });
     return () => controller.abort();
   }, []);
@@ -191,7 +194,7 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
         }
         setConversationsState("error");
         setConversationsError(
-          error instanceof Error ? error.message : "The conversations failed to load.",
+          error instanceof Error ? error.message : locale.real.fallback.conversationsLoad,
         );
       });
     return () => controller.abort();
@@ -224,7 +227,7 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
         }
         setConversationState("error");
         setConversationError(
-          error instanceof Error ? error.message : "The conversation failed to load.",
+          error instanceof Error ? error.message : locale.real.fallback.conversationLoad,
         );
       });
     return () => controller.abort();
@@ -328,7 +331,7 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
       return true;
     } catch (error) {
       setConversationsError(
-        error instanceof Error ? error.message : "The conversation could not be created.",
+        error instanceof Error ? error.message : locale.real.fallback.conversationCreate,
       );
       return false;
     } finally {
@@ -516,7 +519,7 @@ export function useChatWorkspace(autoSelectConversation: boolean) {
             usage: null,
             failure: {
               code: "Interrupted",
-              message: "The stream ended before a validated completion.",
+              message: locale.real.fallback.streamInterrupted,
               userMessagePersisted: true,
               reservationRetained: false,
             },

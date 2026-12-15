@@ -1,0 +1,249 @@
+{
+  "documentTitle": "SW-0006 移动端 UX 与 WebView 验证",
+  "appName": "Sereinwhile",
+  "fixture": "本地夹具",
+  "views": {
+    "home": "首页",
+    "chat": "对话",
+    "discovery": "发现",
+    "more": "更多"
+  },
+  "home": {
+    "agent": {
+      "label": "代理",
+      "value": "已暂停",
+      "detail": "当前没有模型请求在运行。"
+    },
+    "approvals": {
+      "label": "审批",
+      "value": "1 项待处理",
+      "detail": "此本地验证未实现审批路由。"
+    },
+    "discovery": {
+      "label": "最近发现",
+      "value": "本地运行时记录",
+      "detail": "合成条目；未发起网络请求。"
+    }
+  },
+  "chat": {
+    "logLabel": "对话",
+    "errorTitle": "较早的消息未加载。",
+    "errorBody": "这是本地错误夹具。",
+    "retry": "重试",
+    "loading": "正在准备本地加载预览。",
+    "empty": "暂无消息。",
+    "emptyHelp": "在下方输入消息以测试输入框。",
+    "submitted": "未连接提供方。{count} 字符的草稿未发送。",
+    "stopped": "本地加载预览已停止。",
+    "retried": "已在本地模拟重试。未发起网络请求。"
+  },
+  "prompt": {
+    "label": "消息",
+    "placeholder": "给 Sereinwhile 发消息",
+    "send": "发送消息",
+    "stop": "停止预览"
+  },
+  "discovery": {
+    "items": [
+      {
+        "title": "本地运行时记录",
+        "source": "合成来源 A"
+      },
+      {
+        "title": "WebView 键盘检查清单",
+        "source": "合成来源 B"
+      },
+      {
+        "title": "安全区域测量记录",
+        "source": "合成来源 C"
+      }
+    ]
+  },
+  "more": {
+    "provider": {
+      "label": "提供方",
+      "value": "未连接",
+      "detail": "此本地验证不会发起任何模型或网络请求。"
+    },
+    "data": {
+      "label": "数据",
+      "value": "本地合成夹具"
+    },
+    "native": {
+      "label": "原生 WebView",
+      "value": "未测试",
+      "detail": "Android WebView、iOS WKWebView 和原生键盘不可用。"
+    },
+    "theme": {
+      "label": "主题",
+      "light": "浅色",
+      "dark": "深色"
+    }
+  },
+  "desktop": {
+    "inspectorTitle": "会话",
+    "viewLabel": "视图",
+    "viewValue": "桌面工作台",
+    "stateLabel": "夹具状态",
+    "note": "桌面与移动外壳共享夹具数据，不共享布局或导航。",
+    "status": "未连接提供方 · 本地合成夹具"
+  },
+  "backToHome": "返回首页",
+  "primaryNavigation": "主导航",
+  "you": "你",
+  "real": {
+    "documentTitle": "Sereinwhile 对话",
+    "agents": "代理",
+    "conversations": "对话",
+    "conversation": "对话",
+    "chat": "对话",
+    "host": "主机",
+    "session": "会话",
+    "newConversation": "新建对话",
+    "creatingConversation": "正在创建对话…",
+    "loadingAgents": "正在加载代理…",
+    "loadingConversations": "正在加载对话…",
+    "loadingConversation": "正在加载对话…",
+    "rosterError": "代理列表未加载。",
+    "conversationsError": "对话列表未加载。",
+    "conversationError": "对话未加载。",
+    "noAgents": "暂无代理",
+    "noAgentsHelp": "请先在主机上创建代理再进行对话。浏览器无法创建代理或选择所有者。",
+    "noConversations": "暂无对话",
+    "noConversationsHelp": "与此代理开始一个新对话。",
+    "noConversationSelected": "选择一个对话或新建对话。",
+    "selectAgent": "选择一个代理。",
+    "selectConversation": "选择一个对话。",
+    "emptyConversation": "有什么可以帮你？",
+    "emptyConversationHelp": "在下方输入第一条消息。",
+    "logLabel": "对话记录",
+    "you": "你",
+    "assistant": "代理",
+    "sources": "来源",
+    "messageLabel": "消息",
+    "prompt": {
+      "label": "消息",
+      "placeholder": "给 Sereinwhile 发消息",
+      "send": "发送消息",
+      "stop": "停止回复"
+    },
+    "composerHint": "按 Enter 发送 · Shift+Enter 换行",
+    "retry": "重试",
+    "restoredDraft": "草稿未保存，已恢复。",
+    "reservationRetained": "由于提供方结果不明确，预算仍处于预留状态。",
+    "usageLine": "用量：{input} 输入 + {output} 输出 token · {units} 预算单位",
+    "usageShort": "{input} 输入 + {output} 输出 token",
+    "actualUnitsLine": "已结算 {units} 预算单位",
+    "budgetLine": "可用 {available} / 共 {limit} 单位",
+    "budgetDetail": "已结算 {settled} · 已预留 {reserved}",
+    "status": "状态",
+    "model": "模型",
+    "budget": "预算",
+    "grants": "授权",
+    "grantCount": "已配置 {count} 项",
+    "lastTurn": "上一轮",
+    "usage": "用量",
+    "messages": "条消息",
+    "messageSingular": "1 条消息",
+    "messagePlural": "{count} 条消息",
+    "notAvailable": "不可用",
+    "completed": "已完成",
+    "localShort": "本地主机",
+    "localHost": "本地单用户主机",
+    "noAgentSelected": "未选择代理",
+    "footer": "仅本地主机 · 回环 · 单所有者 · 无后台任务",
+    "hostMode": "主机模式",
+    "authentication": "身份验证",
+    "authenticationValue": "未实现。主机仅限回环访问，并从主机配置解析唯一所有者。更大范围暴露需要单独的身份决策。",
+    "agentCount": "已配置 {count} 项",
+    "backToAgents": "返回代理列表",
+    "backToConversations": "返回对话列表",
+    "conversationChatLabel": "{title} 对话",
+    "revokedSuffix": "（已撤销）",
+    "statuses": {
+      "Available": "可用",
+      "Paused": "已暂停",
+      "Revoked": "已撤销"
+    },
+    "fallback": {
+      "rosterLoad": "代理列表加载失败。",
+      "conversationsLoad": "对话列表加载失败。",
+      "conversationLoad": "对话加载失败。",
+      "conversationCreate": "无法创建对话。",
+      "requestFailed": "请求失败。",
+      "requestFailedStatus": "请求失败（{status}）。",
+      "streamingUnavailable": "流式响应不可用。",
+      "streamInterrupted": "响应流在验证完成前中断。"
+    },
+    "activity": {
+      "sending": "正在发送消息…",
+      "accepted": "消息已保存。正在授权…",
+      "authorized": "已授权。正在流式接收回复…",
+      "streaming": "正在流式接收回复…",
+      "stopping": "正在停止…",
+      "completed": "回复完成。",
+      "cancelled": "已停止。未保存助手回复。",
+      "interrupted": "上一轮未完成。未保存助手回复。"
+    },
+    "errorCodes": {
+      "InvalidRequest": "请求无效。",
+      "AgentNotFound": "未找到该代理。",
+      "AgentPaused": "该代理已暂停。请先在主机上恢复后再发送。",
+      "AgentRevoked": "该代理已撤销，无法执行模型工作。",
+      "ConversationNotFound": "未找到属于该所有者的对话。",
+      "ConversationRevoked": "该代理已撤销，无法开始新对话。",
+      "ContextTooLong": "此对话超出已配置的上下文长度。请开始新对话。",
+      "TurnInProgress": "使用此请求键的一轮对话正在进行中。",
+      "IdempotencyConflict": "请求键与现有轮次冲突。",
+      "ConfigurationUnavailable": "主机没有此代理模型的可信路由或凭据。",
+      "PolicyDenied": "能力策略拒绝了此请求。",
+      "BudgetDenied": "硬性预算拒绝了此请求。",
+      "ProviderFailure": "提供方调用失败。未保存助手回复。",
+      "EmptyResponse": "提供方未返回助手文本。未保存回复。",
+      "Interrupted": "响应流在验证完成前中断。未保存助手回复。",
+      "Cancelled": "请求已取消。未保存助手回复。",
+      "DeadlineExceeded": "提供方已超时。未保存助手回复。",
+      "StoreFailure": "本地对话存储不可用。",
+      "Unexpected": "请求失败。未保存助手回复。"
+    }
+  },
+  "fixtureChat": {
+    "normalMessages": [
+      {
+        "role": "user",
+        "body": "总结当前待处理的审批。"
+      },
+      {
+        "role": "agent",
+        "body": "夹具回复：有一项范围内的审批正在等待。此预览不会调用模型。"
+      },
+      {
+        "role": "user",
+        "body": "让移动端输入框保持在键盘上方。"
+      },
+      {
+        "role": "agent",
+        "body": "夹具说明：输入框仅报告本地提交，不保留对话历史。"
+      }
+    ],
+    "longExtra": [
+      {
+        "role": "user",
+        "body": "https://example.invalid/research/runtime/2026/12/safe-area-and-keyboard-measurements?source=synthetic-fixture&note=this-url-is-intentionally-long"
+      },
+      {
+        "role": "agent",
+        "body": "夹具回复：这一段刻意写得很长，用于验证消息列表能自动换行而不会撑宽页面或遮住输入框。其中包含窄屏检查、上方的长 URL、下方不可断行的令牌，以及用于测试换行断点的混合文本。"
+      },
+      {
+        "role": "agent",
+        "body": "夹具回复：下方不可断行的令牌与上方的长 URL 用于验证换行仅发生在消息列表内部：abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789。"
+      },
+      {
+        "role": "user",
+        "body": "unbroken-fixture-token-abcdefghijklmnopqrstuvwxyz-0123456789-abcdefghijklmnopqrstuvwxyz-0123456789"
+      }
+    ],
+    "longDraft": "用于测试输入框增长的长草稿。\n这一行验证文本域达到最大高度后出现滚动。\nhttps://example.invalid/composer/draft?fixture=long&token=abcdefghijklmnopqrstuvwxyz0123456789"
+  }
+}

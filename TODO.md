@@ -214,7 +214,7 @@ packaging that the wizard consumes.
 
 ### Round 6 — UI foundation (P0)
 
-- [ ] **SW-0060 — beUI and superellipse design foundation.**
+- [x] **SW-0060 — beUI and superellipse design foundation.**
   Re-verify https://beui.dev/llms.txt, registry index and every chosen official
   component doc/slug/variant/export/license/hash; record the reviewed snapshot.
   Implement the approved global superellipse token system (`corner-shape:
@@ -225,6 +225,28 @@ packaging that the wizard consumes.
   desktop/mobile light/dark baseline screenshots and reduced-motion evidence.
   Acceptance: no custom visible controls or unapproved libraries; all
   superellipse uses pass component policy; visual baseline recorded.
+  Status: Done (2026-12-15; supervisor verified quality, foundation check and
+  real-Host browser matrix after raising default user-interaction budget to
+  100,000 to cover Lvy Ma prompt reservations plus cancellation holds).
+  Evidence: `config/design-tokens.json` approved-v1 (2026-12-15; semantic
+  light/dark roles, 8 superellipse radius tokens, motion/easing, effect budget,
+  20 contrast checks); `src/Sereinwhile.MobileWeb/style.css` theme mapping,
+  `.shape-*` fallback + `@supports (corner-shape: squircle)`, focus/composer/
+  shell/reveal/status-pulse/reduced-motion rules; `app/i18n.ts` +
+  `locale.en.json`/`locale.zh-CN.json` auto browser detection + `?lang=`
+  override; existing Base Button/Prompt Input and real/fixture chat shells use
+  documented className props only (no vendor edits, no new controls; Prompt
+  Input internal send/stop shape/32px gap recorded). Registry re-verified
+  2026-12-15, Prompt Input docs updated 2026-12-14, upstream `tooltip.tsx`
+  drift `7BF1F53F...` not adopted. `tests/spikes/SW-0060/check-foundation.mjs`
+  passed; `tests/spikes/SW-0060/verify.py` 0 failures (11 screenshots incl.
+  desktop/mobile light/dark, reduced-motion, zh-CN auto/query, focus, fallback
+  shape); `tests/spikes/SW-0006/verify.py` 64 cases 0 failures (en-US context
+  fix; refreshed 67 baseline screenshots); `node scripts/quality.mjs` passed;
+  SW-0017 backend runner passed; unmodified SW-0017 browser runner not passed
+  (host demo `BudgetDenied` after first sends; partial output reverted; no
+  backend change). Native/real IME/screen-reader/zoom Not Run; details in
+  `tests/spikes/SW-0060/README.md`.
 
 ### Round 7 — Chat product UI (P0)
 

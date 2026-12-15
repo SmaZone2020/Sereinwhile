@@ -4,7 +4,7 @@ import { PromptInput } from "@/components/agents/prompt-input";
 import { cn } from "@/lib/utils";
 import type { ChatMessage, ChatTurn, Conversation } from "./api";
 import type { LoadState, StreamPhase, StreamState } from "./useChatWorkspace";
-import locale from "../locale.en.json";
+import { locale } from "./i18n";
 
 const errorCodes = locale.real.errorCodes as Record<string, string>;
 
@@ -85,8 +85,8 @@ function MessageItem({
   const assistant = message.role === "assistant";
   if (!assistant) {
     return (
-      <li className="flex justify-end" data-message-role={message.role}>
-        <div className="max-w-[min(85%,42rem)] rounded-3xl bg-muted px-4 py-2.5">
+      <li className="message-reveal flex justify-end" data-message-role={message.role}>
+        <div className="shape-message max-w-[min(85%,42rem)] bg-muted px-4 py-2.5">
           <p className="whitespace-pre-wrap text-[15px] leading-7 text-break">
             {message.content}
           </p>
@@ -97,12 +97,12 @@ function MessageItem({
 
   return (
     <li
-      className="flex gap-3"
+      className="message-reveal flex gap-3"
       data-message-role={message.role}
     >
       <span
         aria-hidden="true"
-        className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground"
+        className="shape-control mt-0.5 flex size-7 shrink-0 items-center justify-center bg-muted text-[11px] font-medium text-muted-foreground"
       >
         {agentName.slice(0, 1).toUpperCase()}
       </span>
@@ -171,7 +171,7 @@ export function ChatView({
 
   if (conversationState === "loading") {
     return (
-      <section aria-label={locale.real.conversation} className="flex min-h-0 flex-1 flex-col">
+      <section aria-label={locale.real.conversation} className="view-reveal flex min-h-0 flex-1 flex-col">
         <p role="status" className="px-4 py-4 text-sm text-muted-foreground">
           {locale.real.loadingConversation}
         </p>
@@ -181,7 +181,7 @@ export function ChatView({
 
   if (conversationState === "error") {
     return (
-      <section aria-label={locale.real.conversation} className="flex min-h-0 flex-1 flex-col">
+      <section aria-label={locale.real.conversation} className="view-reveal flex min-h-0 flex-1 flex-col">
         <div role="alert" className="px-4 py-4">
           <p className="text-sm text-muted-foreground">
             {conversationError ?? locale.real.conversationError}
@@ -193,7 +193,7 @@ export function ChatView({
 
   if (conversation === null) {
     return (
-      <section aria-label={locale.real.conversation} className="flex min-h-0 flex-1 flex-col">
+      <section aria-label={locale.real.conversation} className="view-reveal flex min-h-0 flex-1 flex-col">
         <p className="px-4 py-4 text-sm text-muted-foreground">
           {locale.real.selectConversation}
         </p>
@@ -204,7 +204,7 @@ export function ChatView({
   return (
     <section
       aria-label={locale.real.conversation}
-      className="flex min-h-0 flex-1 flex-col"
+      className="view-reveal flex min-h-0 flex-1 flex-col"
       data-chat="conversation"
       data-agent-id={conversation.agentId}
       data-conversation-id={conversation.conversationId}
@@ -257,9 +257,9 @@ export function ChatView({
 
           {busy && !streamingAssistant ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground" aria-hidden="true">
-              <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/60" />
-              <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/40" />
-              <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/20" />
+              <span className="status-pulse size-1.5 rounded-full bg-muted-foreground" />
+              <span className="status-pulse size-1.5 rounded-full bg-muted-foreground" />
+              <span className="status-pulse size-1.5 rounded-full bg-muted-foreground" />
             </div>
           ) : null}
         </div>
@@ -277,7 +277,7 @@ export function ChatView({
       ) : null}
 
       {failure !== null ? (
-        <div role="alert" className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6" data-chat="failure">
+        <div role="alert" className="view-reveal mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6" data-chat="failure">
           <p className="text-sm text-destructive">
             {failureText(failure.code, failure.message)}
           </p>
@@ -286,7 +286,7 @@ export function ChatView({
               type="button"
               variant="secondary"
               size="lg"
-              className="mt-2 h-8 px-3 text-xs"
+              className="shape-control control-outline mt-2 h-8 px-3 text-xs"
               onClick={onRetry}
             >
               {locale.real.retry}
@@ -305,6 +305,7 @@ export function ChatView({
           <PromptInput
             key={draftKey}
             aria-label={locale.real.messageLabel}
+            className="shape-input composer-surface"
             defaultValue={restoredDraft}
             minRows={1}
             maxRows={variant === "mobile" ? 6 : 10}

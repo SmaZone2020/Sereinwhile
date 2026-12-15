@@ -8,7 +8,7 @@ import {
 import { Button } from "@/components/motion/button";
 import { cn } from "@/lib/utils";
 import type { ShellView } from "./fixtures";
-import locale from "../locale.en.json";
+import { locale } from "./i18n";
 
 export const navigationItems: ReadonlyArray<{
   view: ShellView;
@@ -61,6 +61,7 @@ export function NavigationButton({
       aria-current={active ? "page" : undefined}
       onClick={() => onSelect(view)}
       className={cn(
+        "shape-control",
         layout === "bar"
           ? "h-14 min-w-0 flex-1 flex-col gap-0.5 px-1 text-xs"
           : "w-full justify-start gap-2 px-3 text-sm",

@@ -1,5 +1,6 @@
 {
-  "status": "proposed-values",
+  "status": "approved-v1",
+  "approvedAt": "2026-12-15",
   "font": {
     "heading": "Source Han Serif SC",
     "body": "vivo Sans",
@@ -16,6 +17,21 @@
     "dialog": 28,
     "sheet": 32
   },
+  "superellipse": {
+    "cssShape": "squircle",
+    "detection": "@supports (corner-shape: squircle)",
+    "fallback": "border-radius using the matching radius token",
+    "utilities": {
+      "small": ".shape-small -> --radius-small",
+      "control": ".shape-control -> --radius-control",
+      "input": ".shape-input -> --radius-input",
+      "message": ".shape-message -> --radius-message",
+      "card": ".shape-card -> --radius-card",
+      "surface": ".shape-surface -> --radius-surface",
+      "dialog": ".shape-dialog -> --radius-dialog",
+      "sheet": ".shape-sheet -> --radius-sheet"
+    }
+  },
   "space": [
     4,
     8,
@@ -30,11 +46,252 @@
     "normal": 180,
     "slow": 280
   },
+  "easing": {
+    "standard": "cubic-bezier(0.2, 0, 0, 1)",
+    "spring": "cubic-bezier(0.22, 1.2, 0.36, 1)"
+  },
   "palette": {
     "moss": "#78966B",
     "forest": "#151D19",
     "warm": "#F6F7F2",
     "sage": "#B6C9A5",
     "gold": "#C9A76C"
+  },
+  "semantic": {
+    "light": {
+      "background": "#F6F7F2",
+      "foreground": "#151D19",
+      "card": "#FCFCF8",
+      "muted": "#ECEFE6",
+      "mutedForeground": "#4F5E53",
+      "border": "rgba(21, 29, 25, 0.10)",
+      "borderStrong": "#7D8F83",
+      "controlBorder": "#7D8F83",
+      "primary": "#78966B",
+      "primaryForeground": "#101712",
+      "secondary": "#FCFCF8",
+      "secondaryForeground": "#151D19",
+      "accent": "#C9A76C",
+      "accentForeground": "#151D19",
+      "destructive": "#A93F2D",
+      "success": "#3E774C",
+      "warning": "#876114",
+      "ring": "#6B5120",
+      "sidebar": "#F0F3EA",
+      "composer": "#FCFCF8"
+    },
+    "dark": {
+      "background": "#151D19",
+      "foreground": "#F6F7F2",
+      "card": "#1D2822",
+      "muted": "#212E27",
+      "mutedForeground": "#A9B7AC",
+      "border": "rgba(246, 247, 242, 0.10)",
+      "borderStrong": "#66766B",
+      "controlBorder": "#66766B",
+      "primary": "#B6C9A5",
+      "primaryForeground": "#151D19",
+      "secondary": "#1D2822",
+      "secondaryForeground": "#F6F7F2",
+      "accent": "#C9A76C",
+      "accentForeground": "#151D19",
+      "destructive": "#F2A48E",
+      "success": "#8BC89A",
+      "warning": "#E5C17D",
+      "ring": "#E2C88F",
+      "sidebar": "#121915",
+      "composer": "#1D2822"
+    }
+  },
+  "contrastChecks": [
+    {
+      "id": "light-body-text",
+      "theme": "light",
+      "foreground": "foreground",
+      "background": "background",
+      "min": 4.5,
+      "ratio": 15.97,
+      "result": "pass"
+    },
+    {
+      "id": "light-muted-text",
+      "theme": "light",
+      "foreground": "mutedForeground",
+      "background": "muted",
+      "min": 4.5,
+      "ratio": 5.9,
+      "result": "pass"
+    },
+    {
+      "id": "light-primary-control",
+      "theme": "light",
+      "foreground": "primaryForeground",
+      "background": "primary",
+      "min": 4.5,
+      "ratio": 5.53,
+      "result": "pass"
+    },
+    {
+      "id": "light-accent",
+      "theme": "light",
+      "foreground": "accentForeground",
+      "background": "accent",
+      "min": 4.5,
+      "ratio": 7.55,
+      "result": "pass"
+    },
+    {
+      "id": "light-destructive",
+      "theme": "light",
+      "foreground": "destructive",
+      "background": "background",
+      "min": 4.5,
+      "ratio": 5.68,
+      "result": "pass"
+    },
+    {
+      "id": "light-success-status",
+      "theme": "light",
+      "foreground": "success",
+      "background": "background",
+      "min": 3,
+      "ratio": 4.94,
+      "result": "pass"
+    },
+    {
+      "id": "light-warning-status",
+      "theme": "light",
+      "foreground": "warning",
+      "background": "background",
+      "min": 3,
+      "ratio": 5.2,
+      "result": "pass"
+    },
+    {
+      "id": "light-focus-ring",
+      "theme": "light",
+      "foreground": "ring",
+      "background": "background",
+      "min": 3,
+      "ratio": 6.91,
+      "result": "pass"
+    },
+    {
+      "id": "light-control-border",
+      "theme": "light",
+      "foreground": "controlBorder",
+      "background": "composer",
+      "min": 3,
+      "ratio": 3.33,
+      "result": "pass"
+    },
+    {
+      "id": "light-primary-boundary",
+      "theme": "light",
+      "foreground": "primary",
+      "background": "background",
+      "min": 3,
+      "ratio": 3.06,
+      "result": "pass"
+    },
+    {
+      "id": "dark-body-text",
+      "theme": "dark",
+      "foreground": "foreground",
+      "background": "background",
+      "min": 4.5,
+      "ratio": 15.97,
+      "result": "pass"
+    },
+    {
+      "id": "dark-muted-text",
+      "theme": "dark",
+      "foreground": "mutedForeground",
+      "background": "muted",
+      "min": 4.5,
+      "ratio": 6.77,
+      "result": "pass"
+    },
+    {
+      "id": "dark-primary-control",
+      "theme": "dark",
+      "foreground": "primaryForeground",
+      "background": "primary",
+      "min": 4.5,
+      "ratio": 9.73,
+      "result": "pass"
+    },
+    {
+      "id": "dark-accent",
+      "theme": "dark",
+      "foreground": "accentForeground",
+      "background": "accent",
+      "min": 4.5,
+      "ratio": 7.55,
+      "result": "pass"
+    },
+    {
+      "id": "dark-destructive",
+      "theme": "dark",
+      "foreground": "destructive",
+      "background": "background",
+      "min": 4.5,
+      "ratio": 8.58,
+      "result": "pass"
+    },
+    {
+      "id": "dark-success-status",
+      "theme": "dark",
+      "foreground": "success",
+      "background": "background",
+      "min": 3,
+      "ratio": 8.86,
+      "result": "pass"
+    },
+    {
+      "id": "dark-warning-status",
+      "theme": "dark",
+      "foreground": "warning",
+      "background": "background",
+      "min": 3,
+      "ratio": 10.03,
+      "result": "pass"
+    },
+    {
+      "id": "dark-focus-ring",
+      "theme": "dark",
+      "foreground": "ring",
+      "background": "background",
+      "min": 3,
+      "ratio": 10.55,
+      "result": "pass"
+    },
+    {
+      "id": "dark-control-border",
+      "theme": "dark",
+      "foreground": "controlBorder",
+      "background": "composer",
+      "min": 3,
+      "ratio": 3.17,
+      "result": "pass"
+    },
+    {
+      "id": "dark-primary-boundary",
+      "theme": "dark",
+      "foreground": "primary",
+      "background": "background",
+      "min": 3,
+      "ratio": 9.73,
+      "result": "pass"
+    }
+  ],
+  "effectBudget": {
+    "ambient": "One low-alpha moss/gold radial wash on the workstation shell; no blur, glass, neon, particles or continuous shell motion.",
+    "reveal": "One 4px translate plus opacity reveal for message/panel entry using --motion-normal/--motion-slow and --ease-standard.",
+    "press": "beUI Button spring press retained; no hover scale or decorative ripple (ripple stays off).",
+    "statusPulse": "Calm three-dot opacity pulse only while a real stream is busy; static dots for real Agent status; never on idle surfaces.",
+    "focus": "2px ring token with 2px offset on keyboard focus and composer focus-within; color is never the only status signal.",
+    "reducedMotion": "prefers-reduced-motion disables reveal, status pulse and CSS transitions; vendored Motion components use useReducedMotion.",
+    "performance": "No backdrop-filter, no continuous shell animation, no hidden controls and no hardcoded colors in business components where tokens exist."
   }
 }

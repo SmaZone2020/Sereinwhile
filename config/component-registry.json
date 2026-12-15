@@ -1,8 +1,8 @@
 {
   "status": "verified-slices",
   "source": "https://beui.dev/llms.txt",
-  "verifiedAt": "2026-12-12",
-  "recheckedAt": "2026-12-12",
+  "verifiedAt": "2026-12-15",
+  "recheckedAt": "2026-12-15",
   "sw0017Review": "SW-0017 rechecked https://beui.dev/llms.txt and the official Base Button and Prompt Input docs. The real chat uses only these two documented components plus semantic content HTML. No additional visible component, custom control or vendored file was added.",
   "policy": "Only components documented by the official beUI index are authorized.",
   "components": [
@@ -18,7 +18,9 @@
         "docs": "https://beui.dev/components/motion/button/base.md",
         "registry": "https://beui.dev/r/button-base",
         "raw": "https://beui.dev/r/button-base/raw",
-        "theme": "https://beui.dev/theme.css"
+        "theme": "https://beui.dev/theme.css",
+        "registryDocs": "https://beui.dev/r/button-base.md",
+        "detail": "https://beui.dev/r/button-base"
       },
       "license": "MIT",
       "licenseUrl": "https://github.com/starc007/ui-components/blob/main/LICENSE",
@@ -41,9 +43,10 @@
       "usedBy": [
         "SW-0003",
         "SW-0006",
-        "SW-0017"
+        "SW-0017",
+        "SW-0060"
       ],
-      "notes": "Only the base variant is vendored. The page's other install slugs are not authorized by this review.",
+      "notes": "Only the base variant is vendored. The SW-0003 probe pins remain historical; the active MobileWeb product uses the 44-file snapshot whose base.tsx matches the current official source. SW-0060 applies the approved superellipse shape through the documented className prop.",
       "pins": {
         "file": "src/Sereinwhile.Web/registry-pins.json",
         "files": {
@@ -56,6 +59,14 @@
           "lib/sounds/engine.ts": "F8B0391E25B1A72D66D120A865B50BA4E33714F1A5E9F8C525A8CF10B63C3A1C",
           "theme.css": "2F1B46DC7AA2E09B060F3F83F0AC513E54CEEC2A1F8FDE6C5177CC84E4612A84"
         }
+      },
+      "reverifiedAt": "2026-12-15",
+      "officialDocsUpdatedAt": "2026-11-25",
+      "officialRawHash": "846D8B787D7CDB5F90B824A4D1917C63696B4AB1D26AE64238A116BB72A4D0D7",
+      "mobileWebSnapshot": {
+        "file": "src/Sereinwhile.MobileWeb/vendor/components/motion/button/base.tsx",
+        "sha256": "846D8B787D7CDB5F90B824A4D1917C63696B4AB1D26AE64238A116BB72A4D0D7",
+        "matchesCurrentOfficialRaw": true
       }
     },
     {
@@ -70,7 +81,9 @@
         "docs": "https://beui.dev/components/agents/prompt-input.md",
         "registry": "https://beui.dev/r/prompt-input",
         "raw": "https://beui.dev/r/prompt-input/raw",
-        "theme": "https://beui.dev/theme.css"
+        "theme": "https://beui.dev/theme.css",
+        "registryDocs": "https://beui.dev/r/prompt-input.md",
+        "detail": "https://beui.dev/r/prompt-input"
       },
       "license": "MIT",
       "licenseUrl": "https://github.com/starc007/ui-components/blob/main/LICENSE",
@@ -107,9 +120,10 @@
       },
       "usedBy": [
         "SW-0006",
-        "SW-0017"
+        "SW-0017",
+        "SW-0060"
       ],
-      "notes": "SW-0017 uses the official composer for the real chat path. models, actions, commands and leadingAction are not supplied, so model and slash menus stay hidden; per-Agent model selection is host configuration displayed as text. Transport is the SW-0017 Host API, not the component.",
+      "notes": "SW-0017 uses the official composer for the real chat path. models, actions, commands and leadingAction are not supplied, so model and slash menus stay hidden; per-Agent model selection is host configuration displayed as text. Transport is the SW-0017 Host API, not the component. SW-0060 passes labels and the documented className for superellipse/focus theming without altering vendor files.",
       "pins": {
         "file": "src/Sereinwhile.MobileWeb/registry-pins.json",
         "files": {
@@ -158,7 +172,26 @@
           "lib/favicon.ts": "FFDF23B912E14C58113CA7B4749230FFE2F15594FA21811EFA338F05683BCE27",
           "theme.css": "2F1B46DC7AA2E09B060F3F83F0AC513E54CEEC2A1F8FDE6C5177CC84E4612A84"
         }
-      }
+      },
+      "reverifiedAt": "2026-12-15",
+      "officialDocsUpdatedAt": "2026-12-14",
+      "sw0060Review": {
+        "docsUpdatedAt": "2026-12-14",
+        "registryDetailSlug": "prompt-input",
+        "registryDetailFileCount": 44,
+        "promptInputSourceHash": "C9375D1E77C332173F616E0D99C182B0026D916778FC2571F8C9D7F091788286",
+        "localSnapshotPinsFile": "src/Sereinwhile.MobileWeb/registry-pins.json",
+        "localSnapshotUnchanged": true,
+        "upstreamChangesNotAdopted": [
+          {
+            "file": "components/motion/tooltip.tsx",
+            "pinned": "44EA276319D1ACADB7CDF055C1EC804DB3D82DE9E88CC80833631EE4F5AC59BD",
+            "currentOfficial": "7BF1F53F6DA2A23D3F51475B2B669DF09323CCD691640D7A047A669EA3C7E682"
+          }
+        ],
+        "note": "Prompt Input docs updated 2026-12-14; the pinned prompt-input.tsx hash still matches the current registry detail. The official raw endpoint omits the top comment line, so the registry content hash is authoritative. No vendor file or pin was refreshed."
+      },
+      "componentGap": "The internal send/stop Button is rounded-full inside Prompt Input and exposes no className/slot for its own shape; the composer form takes the approved shape-input className, while the internal button keeps its official shape and 32x32 target. Do not modify internals without an official update or approved exception."
     }
   ],
   "iconLibraries": [
@@ -169,7 +202,8 @@
       "license": "MIT",
       "source": "https://github.com/gravity-ui/icons",
       "usedFor": "All app-owned navigation, back and status icons.",
-      "approval": "Repository default icon library."
+      "approval": "Repository default icon library.",
+      "verifiedAt": "2026-12-15"
     },
     {
       "id": "lucide-react",
@@ -178,7 +212,22 @@
       "license": "ISC",
       "source": "https://github.com/lucide-icons/lucide",
       "usedFor": "Official Prompt Input built-in icons only.",
-      "approval": "Explicit user approval in the SW-0006 task on 2026-12-12; see config/component-exceptions.json."
+      "approval": "Explicit user approval in the SW-0006 task on 2026-12-12; see config/component-exceptions.json.",
+      "verifiedAt": "2026-12-15"
     }
-  ]
+  ],
+  "sw0060Review": "SW-0060 rechecked https://beui.dev/llms.txt, https://beui.dev/r, https://beui.dev/r/button-base.md, https://beui.dev/r/prompt-input.md, the two registry detail JSONs and https://beui.dev/theme.css on 2026-12-15. The active MobileWeb 44-file vendor snapshot still matches registry-pins.json and was not modified or refreshed. Official Prompt Input docs now show updatedAt 2026-12-14; upstream registry content still matches the pinned prompt-input source, while upstream components/motion/tooltip.tsx changed from the pinned 44EA2763... to 7BF1F53F... and was not adopted this round. Only already-authorized Base Button and Prompt Input are used. Superellipse shapes use documented className props plus approved global theme tokens/CSS; the internal Prompt Input send/stop button cannot take an external shape without editing internals and remains a recorded component gap.",
+  "theme": {
+    "id": "beui-theme",
+    "name": "beUI theme tokens",
+    "sourceUrls": {
+      "theme": "https://beui.dev/theme.css",
+      "docs": "https://beui.dev/docs/theme.md"
+    },
+    "license": "MIT",
+    "licenseUrl": "https://github.com/starc007/ui-components/blob/main/LICENSE",
+    "verifiedAt": "2026-12-15",
+    "hash": "2F1B46DC7AA2E09B060F3F83F0AC513E54CEEC2A1F8FDE6C5177CC84E4612A84",
+    "note": "Vendored theme.css is unchanged and pinned; Digital Humanism approved-v1 token overrides live in src/Sereinwhile.MobileWeb/style.css."
+  }
 }

@@ -581,13 +581,13 @@ async function phaseFreshSetup() {
         && created.body?.status === "Available"
         && created.body?.provider === "synthetic"
         && created.body?.model === "fixture-model"
-        && created.body?.budgetLimitUnits === 10_000
+        && created.body?.budgetLimitUnits === 100_000
         && Array.isArray(created.body?.grants)
         && created.body.grants.length === 1
         && created.body.grants[0]?.capability === "model.completion"
         && created.body.grants[0]?.operation === "invoke"
         && created.body.grants[0]?.revoked === false,
-      "first Agent defaults to Lvy Ma, 10000 budget and an explicit model.completion grant.",
+      "first Agent defaults to Lvy Ma, 100000 budget and an explicit model.completion grant.",
     );
     for (const forbidden of [SECRET_NAME, SECRET_VALUE, ENDPOINT, "secretKeyName", "ownerUserId"]) {
       assert(!created.text.includes(forbidden), `first-Agent response exposed '${forbidden}'`);
@@ -606,7 +606,7 @@ async function phaseFreshSetup() {
         + "AND category = 'UserInteraction'",
       DATABASES.fresh,
     );
-    assert(budgetLimit === "10000", "the first Agent hard budget allocation is persisted.");
+    assert(budgetLimit === "100000", "the first Agent hard budget allocation is persisted.");
     const secondAgent = await request(host.baseUrl, "api/setup/agent", {
       method: "POST",
       cookie: firstCookie.cookie,

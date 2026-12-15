@@ -3,7 +3,7 @@ import { Button } from "@/components/motion/button";
 import { ChatView } from "./ChatView";
 import { AgentRoster, ConversationList } from "./WorkspaceLists";
 import type { useChatWorkspace } from "./useChatWorkspace";
-import locale from "../locale.en.json";
+import { locale } from "./i18n";
 
 type Workspace = ReturnType<typeof useChatWorkspace>;
 
@@ -39,12 +39,12 @@ export function RealMobileShell({
 
   return (
     <div
-      className="app-shell flex flex-col bg-background pl-[var(--safe-left)] pr-[var(--safe-right)] text-foreground"
+      className="app-shell workstation-shell flex flex-col bg-background pl-[var(--safe-left)] pr-[var(--safe-right)] text-foreground"
       data-shell="mobile"
       data-mode="chat"
       data-mobile-view={view}
     >
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 pt-[var(--safe-top)]">
+      <header className="workstation-header flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 pt-[var(--safe-top)]">
         {backTarget !== null ? (
           <Button
             type="button"
@@ -55,7 +55,7 @@ export function RealMobileShell({
                 ? locale.real.backToAgents
                 : locale.real.backToConversations
             }
-            className="size-9 shrink-0 rounded-lg px-0"
+            className="shape-control size-11 shrink-0 px-0"
             onClick={() => onViewChange(backTarget)}
           >
             <ArrowLeft aria-hidden="true" className="size-5" />
@@ -70,7 +70,7 @@ export function RealMobileShell({
 
       <main className="flex min-h-0 flex-1 flex-col">
         {view === "roster" ? (
-          <div className="scroll-region flex-1 px-2 py-3">
+          <div className="scroll-region view-reveal flex-1 px-2 py-3">
             <AgentRoster
               agents={workspace.agents}
               state={workspace.agentsState}
@@ -85,7 +85,7 @@ export function RealMobileShell({
         ) : null}
 
         {view === "conversations" ? (
-          <div className="flex min-h-0 flex-1 flex-col px-2 py-3">
+          <div className="view-reveal flex min-h-0 flex-1 flex-col px-2 py-3">
             <ConversationList
               conversations={workspace.conversations}
               state={workspace.conversationsState}
@@ -109,7 +109,7 @@ export function RealMobileShell({
 
         {view === "chat" ? (
           workspace.selectedConversationId === null ? (
-            <p className="px-4 py-4 text-sm text-muted-foreground">
+            <p className="view-reveal px-4 py-4 text-sm text-muted-foreground">
               {locale.real.selectConversation}
             </p>
           ) : (

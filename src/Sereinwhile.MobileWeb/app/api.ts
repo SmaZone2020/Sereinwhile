@@ -1,3 +1,5 @@
+import { locale } from "./i18n";
+
 export interface SourceReference {
   title: string;
   url: string;
@@ -112,19 +114,26 @@ export class ApiRequestError extends Error {
   }
 }
 
+function requestFailedText(status: number): string {
+  return locale.real.fallback.requestFailedStatus.replace(
+    "{status}",
+    String(status),
+  );
+}
+
 async function readError(response: Response): Promise<ApiRequestError> {
   try {
     const body = (await response.json()) as { error?: string; message?: string };
     return new ApiRequestError(
       response.status,
       body.error ?? "HttpError",
-      body.message ?? `Request failed (${response.status}).`,
+      body.message ?? requestFailedText(response.status),
     );
   } catch {
     return new ApiRequestError(
       response.status,
       "HttpError",
-      `Request failed (${response.status}).`,
+      requestFailedText(response.status),
     );
   }
 }
@@ -226,7 +235,11 @@ export async function streamMessage(
     throw await readError(response);
   }
   if (response.body === null) {
-    throw new ApiRequestError(502, "StreamUnavailable", "Streaming is unavailable.");
+    throw new ApiRequestError(
+      502,
+      "StreamUnavailable",
+      locale.real.fallback.streamingUnavailable,
+    );
   }
 
   const reader = response.body.getReader();

@@ -39,7 +39,7 @@ Compose default requires owner setup/session authentication, while
 - **First Agent:** `POST /api/setup/agent` requires owner auth, an empty
   workspace and a ready provider. It accepts only an optional name and
   `budgetLimitUnits` (unknown fields such as owner/provider/credentials are
-  rejected), defaults to `Lvy Ma`, 10,000 user-interaction units, Available
+  rejected), defaults to `Lvy Ma`, 100,000 user-interaction units, Available
   status and one explicit `model.completion` grant, and keeps all autonomy loops
   off. Existing workspace data preserves Agents and returns 409
   `ExistingWorkspace`; owner credential setup still succeeds. A provider-pending

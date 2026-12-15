@@ -1,10 +1,12 @@
 import type { Budget, ChatAgent, Conversation } from "./api";
 import type { StreamState } from "./useChatWorkspace";
 import { failureText } from "./ChatView";
-import locale from "../locale.en.json";
+import { agentStatusLabel, language, locale } from "./i18n";
+
+const numberFormat = new Intl.NumberFormat(language);
 
 function formatUnits(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
+  return numberFormat.format(value);
 }
 
 function Row({
@@ -75,7 +77,11 @@ export function SessionInspector({
       <dl className="mt-2">
         <Row
           label={locale.real.status}
-          value={agent?.status ?? locale.real.notAvailable}
+          value={
+            agent === null
+              ? locale.real.notAvailable
+              : agentStatusLabel(agent.status)
+          }
         />
         <Row
           label={locale.real.model}
@@ -147,7 +153,7 @@ export function SessionInspector({
                   .map(
                     (grant) =>
                       `${grant.capability}.${grant.operation}${
-                        grant.revoked ? " (revoked)" : ""
+                        grant.revoked ? locale.real.revokedSuffix : ""
                       }`,
                   )
                   .join(", ")

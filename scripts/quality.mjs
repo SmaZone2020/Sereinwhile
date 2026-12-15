@@ -366,6 +366,11 @@ const steps = [
   },
   { label: "mobile web strict build", ...npm(["--prefix", mobileWeb, "run", "build"]) },
   { label: "mobile web build verification", ...npm(["--prefix", mobileWeb, "run", "verify"]) },
+  {
+    label: "SW-0060 design foundation verification",
+    command: process.execPath,
+    args: [join(root, "tests", "spikes", "SW-0060", "check-foundation.mjs")],
+  },
 ];
 
 for (const step of steps) {

@@ -3,7 +3,7 @@ import { Button } from "@/components/motion/button";
 import { cn } from "@/lib/utils";
 import type { ChatAgent, ConversationSummary } from "./api";
 import type { LoadState } from "./useChatWorkspace";
-import locale from "../locale.en.json";
+import { agentStatusLabel, locale } from "./i18n";
 
 interface RosterProps {
   agents: ChatAgent[];
@@ -59,7 +59,7 @@ export function AgentRoster({
               aria-current={active ? "true" : undefined}
               onClick={() => onSelect(agent.agentId)}
               className={cn(
-                "h-11 w-full justify-start gap-2 rounded-lg px-2 py-0 text-left font-normal md:h-9",
+                "shape-control h-11 w-full justify-start gap-2 px-2 py-0 text-left font-normal md:h-9",
                 active && "bg-muted",
               )}
               data-agent-id={agent.agentId}
@@ -69,14 +69,14 @@ export function AgentRoster({
                 className={cn(
                   "size-1.5 shrink-0 rounded-full",
                   agent.status === "Available"
-                    ? "bg-emerald-500"
+                    ? "bg-success"
                     : agent.status === "Paused"
-                      ? "bg-amber-500"
+                      ? "bg-warning"
                       : "bg-muted-foreground/40",
                 )}
               />
               <span className="truncate text-sm">{agent.name}</span>
-              <span className="sr-only">{agent.status}</span>
+              <span className="sr-only">{agentStatusLabel(agent.status)}</span>
             </Button>
           </li>
         );
@@ -111,7 +111,7 @@ export function ConversationList({
           type="button"
           variant="secondary"
           size="lg"
-          className="h-11 w-full justify-start gap-2 rounded-lg px-2 font-normal md:h-9"
+          className="shape-control control-outline h-11 w-full justify-start gap-2 px-2 font-normal md:h-9"
           onClick={onCreate}
           disabled={creating}
         >
@@ -155,11 +155,14 @@ export function ConversationList({
                   type="button"
                   variant="ghost"
                   size="lg"
-                  aria-label={`${conversation.title} chat`}
+                  aria-label={locale.real.conversationChatLabel.replace(
+                    "{title}",
+                    conversation.title,
+                  )}
                   aria-current={active ? "true" : undefined}
                   onClick={() => onSelect(conversation.conversationId)}
                   className={cn(
-                    "h-11 w-full justify-start rounded-lg px-2 py-0 text-left font-normal md:h-9",
+                    "shape-control h-11 w-full justify-start px-2 py-0 text-left font-normal md:h-9",
                     active && "bg-muted",
                   )}
                   data-conversation-id={conversation.conversationId}

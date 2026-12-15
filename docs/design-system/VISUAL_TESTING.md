@@ -13,3 +13,7 @@ UI 任务交付真实截图和交互记录，不得以 mockup 或编译代替。
 | Wide | 2560×1440, 3440×1440 |
 
 每个改动至少覆盖相关标准与窄尺寸、明暗、长/空/错误/loading、真实交互；发布前全矩阵。Native Windows DPI 100/125/150/200%，多显示器、拖动、Snap、最大化/还原；Android/iOS 键盘、安全区、旋转、返回；WebView2/Android WebView/WKWebView 分别记录。WCAG 2.2 AA 为目标（对比、焦点、可访问名称、reflow、减少动画）；专业二维内容可局部滚动。未经实测记 Not Run，不能 Done。验收报告记录 screenshots、viewport、locale、theme、browser/runtime、checks、failures。
+
+## SW-0060 baseline — Digital Humanism beUI foundation (2026-12-15)
+
+实际渲染证据和命令见 [tests/spikes/SW-0060/README.md](../../tests/spikes/SW-0060/README.md)。基线截图在 `tests/spikes/SW-0060/screenshots/`：desktop 1440×900 / mobile 390×844 的 light/dark chat、reduced-motion、zh-CN（浏览器自动与 `?lang=zh-CN` override）、键盘焦点（桌面导航与移动端 composer）、以及模拟 `corner-shape: round` 降级。SW-0006 fixture 64-case 矩阵（显式 `locale="en-US"` 以保持英文断言确定性）会更新 `tests/spikes/SW-0006/screenshots/` 基线。浏览器检查记录：Chrome 158.0.8127.108 headless、superellipse 计算值、`@supports` 规则、token 对比、light/dark 切换、焦点 `:focus-visible` outline、composer focus-within、无水平溢出/外部请求、reduced-motion 禁用 CSS 动画与过渡、locale 自动检测与 query 覆盖。Native、真实 OS IME、屏幕阅读器、200% zoom/high-contrast 与真实主机 SW-0017 全矩阵未在本轮通过，详见 SW-0060 README。

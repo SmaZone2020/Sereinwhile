@@ -1,7 +1,7 @@
 import { ChatView } from "./ChatView";
 import { AgentRoster, ConversationList } from "./WorkspaceLists";
 import type { useChatWorkspace } from "./useChatWorkspace";
-import locale from "../locale.en.json";
+import { locale } from "./i18n";
 
 type Workspace = ReturnType<typeof useChatWorkspace>;
 
@@ -16,16 +16,16 @@ export function RealDesktopShell({ workspace }: { workspace: Workspace }) {
 
   return (
     <div
-      className="app-shell flex bg-background text-foreground"
+      className="app-shell workstation-shell flex bg-background text-foreground"
       data-shell="desktop"
       data-mode="chat"
     >
       <aside
         aria-label={locale.primaryNavigation}
-        className="flex w-[264px] shrink-0 flex-col border-r border-border/70 bg-muted/20"
+        className="workstation-sidebar flex w-[264px] shrink-0 flex-col border-r border-border/70"
         data-navigation="desktop"
       >
-        <div className="flex h-14 shrink-0 items-center px-4">
+        <div className="workstation-header flex h-14 shrink-0 items-center px-4">
           <span className="font-heading text-lg tracking-tight">
             {locale.appName}
           </span>
@@ -65,7 +65,7 @@ export function RealDesktopShell({ workspace }: { workspace: Workspace }) {
       </aside>
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border/70 px-6">
+        <header className="workstation-header flex h-14 shrink-0 items-center gap-3 border-b border-border/70 px-6">
           <h1 className="min-w-0 flex-1 truncate font-heading text-xl">
             {title}
           </h1>
@@ -92,7 +92,7 @@ export function RealDesktopShell({ workspace }: { workspace: Workspace }) {
           />
         ) : (
           <div
-            className="flex flex-1 flex-col items-center justify-center px-6 pb-24 text-center"
+            className="view-reveal flex flex-1 flex-col items-center justify-center px-6 pb-24 text-center"
             data-chat="placeholder"
           >
             <h2 className="font-heading text-3xl tracking-tight">

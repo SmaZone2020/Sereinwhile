@@ -16,7 +16,121 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --app-height: 100dvh;
+
+  --radius-small: 8px;
+  --radius-control: 12px;
+  --radius-input: 14px;
+  --radius-message: 18px;
+  --radius-card: 20px;
+  --radius-surface: 24px;
+  --radius-dialog: 28px;
+  --radius-sheet: 32px;
+
+  --motion-fast: 120ms;
+  --motion-normal: 180ms;
+  --motion-slow: 280ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /* Digital Humanism approved-v1: light */
+  --background: #F6F7F2;
+  --foreground: #151D19;
+  --card: #FCFCF8;
+  --muted: #ECEFE6;
+  --muted-foreground: #4F5E53;
+  --border: rgba(21, 29, 25, 0.10);
+  --border-strong: #7D8F83;
+  --control-border: #7D8F83;
+  --primary: #78966B;
+  --primary-foreground: #101712;
+  --secondary: #FCFCF8;
+  --secondary-foreground: #151D19;
+  --accent: #C9A76C;
+  --accent-fg: #151D19;
+  --accent-foreground: #151D19;
+  --danger: #A93F2D;
+  --destructive: #A93F2D;
+  --success: #3E774C;
+  --warning: #876114;
+  --ring: #6B5120;
+  --neon: #78966B;
+  --input: #7D8F83;
+  --sidebar: #F0F3EA;
+  --composer: #FCFCF8;
+  --glass-bg: rgba(246, 247, 242, 0.86);
+  --glass-border: rgba(21, 29, 25, 0.10);
+  --glass-strong-bg: rgba(252, 252, 248, 0.92);
+  --glass-thin-bg: rgba(246, 247, 242, 0.78);
+  --ambient-moss: rgba(120, 150, 107, 0.10);
+  --ambient-gold: rgba(201, 167, 108, 0.07);
+  --elevation-composer: 0 1px 2px rgba(21, 29, 25, 0.04),
+    0 18px 48px -32px rgba(21, 29, 25, 0.18);
+  --elevation-composer-focus: 0 1px 2px rgba(21, 29, 25, 0.05),
+    0 20px 52px -30px rgba(21, 29, 25, 0.22);
 }
+
+.dark {
+  /* Digital Humanism approved-v1: dark */
+  --background: #151D19;
+  --foreground: #F6F7F2;
+  --card: #1D2822;
+  --muted: #212E27;
+  --muted-foreground: #A9B7AC;
+  --border: rgba(246, 247, 242, 0.10);
+  --border-strong: #66766B;
+  --control-border: #66766B;
+  --primary: #B6C9A5;
+  --primary-foreground: #151D19;
+  --secondary: #1D2822;
+  --secondary-foreground: #F6F7F2;
+  --accent: #C9A76C;
+  --accent-fg: #151D19;
+  --accent-foreground: #151D19;
+  --danger: #F2A48E;
+  --destructive: #F2A48E;
+  --success: #8BC89A;
+  --warning: #E5C17D;
+  --ring: #E2C88F;
+  --neon: #B6C9A5;
+  --input: #66766B;
+  --sidebar: #121915;
+  --composer: #1D2822;
+  --glass-bg: rgba(21, 29, 25, 0.86);
+  --glass-border: rgba(246, 247, 242, 0.10);
+  --glass-strong-bg: rgba(29, 40, 34, 0.92);
+  --glass-thin-bg: rgba(21, 29, 25, 0.78);
+  --ambient-moss: rgba(182, 201, 165, 0.08);
+  --ambient-gold: rgba(201, 167, 108, 0.06);
+  --elevation-composer: 0 1px 0 rgba(246, 247, 242, 0.04) inset,
+    0 24px 60px -36px rgba(0, 0, 0, 0.60);
+  --elevation-composer-focus: 0 1px 0 rgba(246, 247, 242, 0.05) inset,
+    0 24px 60px -34px rgba(0, 0, 0, 0.66);
+}
+
+@supports (corner-shape: squircle) {
+  .shape-small,
+  .shape-control,
+  .shape-input,
+  .shape-message,
+  .shape-card,
+  .shape-surface,
+  .shape-dialog,
+  .shape-sheet {
+    corner-shape: squircle;
+  }
+}
+
+/* Approved superellipse shape utilities: the radius is always the fallback. */
+.shape-small { border-radius: var(--radius-small); }
+.shape-control { border-radius: var(--radius-control); }
+.shape-input { border-radius: var(--radius-input); }
+.shape-message { border-radius: var(--radius-message); }
+.shape-card { border-radius: var(--radius-card); }
+.shape-surface { border-radius: var(--radius-surface); }
+.shape-dialog { border-radius: var(--radius-dialog); }
+.shape-sheet { border-radius: var(--radius-sheet); }
 
 html,
 body,
@@ -38,6 +152,23 @@ body {
   min-height: 0;
 }
 
+.workstation-shell {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(72rem 34rem at 8% -12%, var(--ambient-moss), transparent 62%),
+    radial-gradient(52rem 28rem at 100% 0%, var(--ambient-gold), transparent 58%);
+  color: var(--foreground);
+}
+
+.workstation-sidebar {
+  background-color: var(--sidebar);
+  border-color: var(--border);
+}
+
+.workstation-header {
+  border-color: var(--border);
+}
+
 .scroll-region {
   min-height: 0;
   overflow-y: auto;
@@ -48,4 +179,99 @@ body {
 .text-break {
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.shape-control {
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+.control-outline {
+  border-color: var(--control-border);
+}
+
+.composer-surface {
+  background-color: var(--composer);
+  border-color: var(--control-border);
+  box-shadow: var(--elevation-composer);
+  transition:
+    border-color var(--motion-normal) var(--ease-standard),
+    box-shadow var(--motion-normal) var(--ease-standard);
+}
+
+.composer-surface textarea::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+.composer-surface:focus-within {
+  border-color: var(--ring);
+  box-shadow: var(--elevation-composer-focus);
+  outline: var(--focus-ring-width) solid var(--ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.app-shell :where(button, a, [tabindex]):focus-visible {
+  outline: var(--focus-ring-width) solid var(--ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.message-reveal {
+  animation: sw-reveal var(--motion-slow) var(--ease-standard) both;
+}
+
+.view-reveal {
+  animation: sw-reveal var(--motion-normal) var(--ease-standard) both;
+}
+
+@keyframes sw-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.status-pulse {
+  animation: sw-status-pulse 1.8s var(--ease-standard) infinite;
+}
+
+.status-pulse:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+.status-pulse:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+@keyframes sw-status-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-reveal,
+  .view-reveal,
+  .status-pulse {
+    animation: none;
+  }
+
+  .status-pulse {
+    opacity: 0.75;
+  }
+
+  .shape-control,
+  .composer-surface {
+    transition: none;
+  }
 }
