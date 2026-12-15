@@ -465,14 +465,23 @@ packaging that the wizard consumes.
 
 ### Round 12 — Real autonomy core (P0/P1)
 
-- [ ] **SW-0070 — Model-driven cognition, tool calling and memory extraction.**
-  Turn the deterministic cognitive loop into an opt-in model-driven cycle with
-  strict typed proposals, budgets, grants/approvals, durable motivation
-  snapshots/pending reflections and scheduler integration; add a model tool-call
-  loop with preflight authorization; add reviewed automatic memory extraction
-  from chat with user review/disable controls. Acceptance: default off, mock
-  model tests deterministic, paused/revoked fails closed, no silent external
-  action, private reasoning never logged.
+- [ ] **SW-0070 — Per-Agent autonomy settings and model-driven cognition cycle.**
+  Add durable per-Agent autonomy settings (default all false) with an owner-
+  authenticated API and Cognition UI controls; require explicit opt-in for all
+  existing and new loops in addition to Host opt-in env and Agent Available
+  status. Turn the deterministic cognitive cycle into an opt-in model-driven
+  cycle using the existing budget/grant/ledger execution boundary, strict typed
+  proposals/validation, bounded output/deadline/rate, durable motivation
+  snapshots and pending reflections, restart persistence and audit. Acceptance:
+  default off, deterministic/synthetic-model tests, paused/revoked/budget-denied
+  fail closed, no private reasoning or prompt/response secrets in logs.
+- [ ] **SW-0075 — Model tool-calling loop and reviewed memory extraction.**
+  Add an opt-in model tool-call loop with structured preflight authorization
+  (active grant/approval, task ownership, scope, no automatic external action
+  without approved policy), and reviewed automatic memory extraction from chat
+  with user review/disable/delete controls and provenance. Acceptance: default
+  off, mock model/tool tests deterministic, paused/revoked/revoked-grant fail
+  closed, no unaudited side effects, no private reasoning logged.
 
 ### Round 13 — Plugins and studios (P1)
 
